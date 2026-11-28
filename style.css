@@ -140,3 +140,66 @@ thead th{font-size:12px;color:var(--soft);font-weight:600}
 #fs{right:10px}#fx{right:104px}#snd{right:206px}
 body.playing #fs,body.playing #fx,body.playing #snd{opacity:.3}body.playing #fs:hover,body.playing #fx:hover,body.playing #snd:hover,body.playing #fs:focus-visible,body.playing #fx:focus-visible,body.playing #snd:focus-visible{opacity:1}
 @media(max-width:700px){.slots{grid-template-columns:repeat(2,minmax(0,1fr))}.slot{min-height:220px}.pick strong{font-size:13px}.pick .mini{min-width:28px;padding:0 6px}.stats{font-size:10px;gap:2px 5px}}
+/* ---------- touch: phones and tablets (body.touch) ---------- */
+html,body{overscroll-behavior:none;-webkit-text-size-adjust:100%}
+#stage,#views,#touch{touch-action:none}
+button,#lobby,#dlg,#sdlg{touch-action:manipulation}
+#lobby,#dlg,#sdlg{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+body.touch{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body.touch input{-webkit-user-select:text;user-select:text}
+body.touch #focus,body.touch #keydbg,body.touch #hint:empty{display:none!important}
+#touch{display:none}
+body.touch.playing #touch{display:block;position:fixed;inset:0;z-index:5;pointer-events:none}
+#touch .tzone,#touch .tpad,#touch .tquit,#touch .tmenu{pointer-events:auto}
+#touch .tzone{position:absolute;left:0;top:0;bottom:0;width:48%;display:none}
+#touch .tbase{position:absolute;left:0;top:0;width:116px;height:116px;margin:-58px 0 0 -58px;border-radius:50%;border:3px solid rgba(251,248,240,.75);background:rgba(43,38,34,.22);opacity:0;transition:opacity .12s;pointer-events:none}
+#touch .tbase.on{opacity:1}
+#touch .tknob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:var(--paper);border:3px solid var(--ink);box-shadow:0 3px 0 rgba(43,38,34,.4)}
+/* a ghost of the stick shows where to put the thumb until the first touch */
+#touch .tzone::after{content:"";position:absolute;left:max(70px,calc(env(safe-area-inset-left) + 60px));bottom:70px;width:96px;height:96px;border-radius:50%;border:3px dashed rgba(251,248,240,.55);pointer-events:none}
+#touch .tzone:has(.tbase.on)::after{display:none}
+#touch .tpad{position:absolute;right:calc(env(safe-area-inset-right) + 14px);bottom:calc(env(safe-area-inset-bottom) + 14px);display:none;grid-template-columns:auto auto;grid-template-areas:"item drift" "brake gas";gap:12px;align-items:end}
+#touch.drive .tzone{display:block}#touch.drive .tpad{display:grid}
+#touch .tb{width:74px;height:74px;min-height:0;padding:0;border-radius:50%;font:800 14px Rubik,sans-serif;color:var(--ink);background:rgba(247,240,223,.82);border:3px solid var(--ink);box-shadow:0 4px 0 rgba(43,38,34,.45);touch-action:none}
+#touch .tb.on{transform:translateY(3px) scale(.94);box-shadow:0 1px 0 rgba(43,38,34,.45);background:#fff}
+#touch .tb.drift{grid-area:drift;width:88px;height:88px;background:rgba(247,210,28,.88)}
+#touch .tb.item{grid-area:item;background:rgba(184,51,153,.85);color:#fff}
+#touch .tb.gas{grid-area:gas;width:88px;height:88px;background:rgba(47,174,74,.88);color:#fff}
+#touch .tb.brake{grid-area:brake;background:rgba(224,57,45,.85);color:#fff}
+/* point-the-way: the stick sets speed too, so Gas goes and Brake (stop and reverse) gets smaller */
+#touch[data-mode=point] .tb.gas{display:none}
+#touch[data-mode=point] .tpad{grid-template-areas:"item drift" ". brake"}
+#touch[data-mode=point] .tb.brake{width:62px;height:62px;font-size:12px;justify-self:center}
+#touch .tquit{position:absolute;left:calc(env(safe-area-inset-left) + 8px);top:calc(env(safe-area-inset-top) + 8px);min-height:40px;width:44px;padding:0;font-size:20px;background:rgba(43,38,34,.7);box-shadow:none}
+#touch .tquit.ask{width:auto;padding:0 12px;font-size:13px;background:var(--red)}
+#touch .tquit.ask::after{content:" Tap again to leave"}
+#touch .tmenu{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);display:none;gap:10px}
+#touch.over .tmenu{display:flex}#touch.over .tpad,#touch.over .tzone{display:none}
+#touch .tmenu button{min-height:52px;font-size:18px;padding:0 22px}#touch .tmenu button[hidden]{display:none}
+body.touch.playing #fs,body.touch.playing #fx,body.touch.playing #snd{display:none}
+.slot .tjoin{min-height:40px;font-size:15px;margin:2px 0 4px}
+#turn{display:none}
+@media (orientation:portrait){body.touch.playing #turn{display:block;position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 56px);transform:translateX(-50%) rotate(-1deg);z-index:6;background:#f7d21c;color:var(--ink);font:800 14px Rubik,sans-serif;padding:8px 14px;border-radius:4px;box-shadow:0 2px 0 rgba(43,38,34,.4);pointer-events:none;white-space:nowrap}}
+/* small landscape screens (phones on their side): a compact lobby that fits without much scrolling */
+@media (max-height:520px){
+  #lobby{padding:6px calc(env(safe-area-inset-right) + 8px) 48px calc(env(safe-area-inset-left) + 8px)}
+  .inner{padding:10px 12px}
+  h1{font-size:24px}.tagline{display:none}.curb{height:7px}
+  .slots{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .slot{min-height:0;padding:5px 6px 6px;gap:4px;border-top-width:7px}
+  .slot b{font-size:14px}.slot .who{font-size:10px}
+  .slot canvas{aspect-ratio:16/8}
+  .stats{display:none}
+  .pick strong{font-size:12px}.pick .mini{min-width:30px;min-height:30px;padding:0 6px}
+  .slot .steer{min-height:30px;font-size:11px}
+  .slot.empty span{font-size:11px}.slot.empty .ghost{width:46%;font-size:22px}
+  .slot .addcpu{min-height:30px;margin-top:3px;font-size:12px}
+  #lobby .row.main{margin-top:8px;gap:8px}
+  #lobby button#start{min-height:44px;font-size:17px;padding:0 18px}
+  #lobby .row button.opt{min-height:44px;padding:0 10px}
+  #lobbyNote{margin-top:6px;font-size:12px}
+  #lobby .row.sub{margin-top:6px;padding-top:6px}
+  #chips{top:4px;gap:5px}.chip{padding:2px 7px 2px 3px}.chip img.car{width:38px;height:24px}.chip b{font-size:11px}.chip .pts{font-size:11px}
+  #msg{padding-top:9vh}#small{font-size:13px;padding:5px 10px}
+  #dlg,#sdlg{padding:6px;place-items:start center}
+}

@@ -33,6 +33,10 @@ Every key can be changed in the lobby under **Help & keys**. Each player also pi
 - **Classic**: up is gas, down is brake and reverse, left and right turn the car from its own point of view.
 - **Point the way**: hold the direction on screen you want to go.
 
+### Phones and tablets
+
+On a touch screen the lobby shows **Tap to join** on the first empty card. That seats one touch player per device, goes fullscreen and asks for landscape where the browser allows it (iPhone Safari has no fullscreen for pages; adding the game to the home screen gets close). Touch players start with point-the-way steering: put your left thumb down anywhere on the left half of the screen and push toward where you want to go. **Drift** and **Item** sit on the right, plus a small **Brake** (stop and reverse). With classic steering the stick only steers and **Gas** and **Brake** appear. **☰** at the top left, tapped twice, goes back to the lobby; at the end of a match **Rematch** and **Lobby** buttons appear. A phone can join a network game the same way as any other device: Network play, Join, then Tap to join. Pinch zoom, double-tap zoom and pull-to-refresh are switched off on the game, and sound starts with the first tap. On Android a hard hit buzzes the phone.
+
 ## Modes
 
 The **Mode** button in the lobby switches between three modes.

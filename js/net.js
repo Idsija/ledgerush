@@ -285,7 +285,7 @@ function netMsg(p,m){
         p.ready=true;netSend(p,netTrackMsg(),true);netSend(p,netLobbyMsg(p),true);
         if(state!=='lobby')netSend(p,netStartMsg(p),true); // a match is running: let the new device watch it
         renderSlots();break;
-      case'join':if(state==='lobby'&&p.ready&&typeof m.src==='string'&&/^(kb|gp)\d$/.test(m.src))join('n'+p.no+':'+m.src,{car:m.car|0,mode:m.mode});break;
+      case'join':if(state==='lobby'&&p.ready&&typeof m.src==='string'&&/^(kb|gp|tc)\d$/.test(m.src))join('n'+p.no+':'+m.src,{car:m.car|0,mode:m.mode});break;
       case'slot':{const k=slots.findIndex(s=>s.src==='n'+p.no+':'+m.src);if(k>=0&&['leave','prev','next','mode'].includes(m.a))slotAction(k,m.a);break}
       case'in':
         if(Array.isArray(m.i))for(const a of m.i.slice(0,4)){if(!Array.isArray(a))continue;
@@ -307,7 +307,7 @@ function netMsg(p,m){
         net.lobbyOk=true;clearTimeout(net.joinT);net.me=m.you|0;
         gameMode=MODES.includes(m.gm)?m.gm:'race';battleWin=WINS.includes(m.bw)?m.bw:'lives';trackMode=TRACKMODES.includes(m.tm)?m.tm:'classic';trackSeed=m.seed|0;
         if(THEMES[m.th]&&m.th!==themeId)applyTheme(m.th); // the host's look, not saved as this device's own choice
-        slots=(Array.isArray(m.slots)?m.slots:[]).slice(0,4).map((s,k)=>{s=s||{};const own=s.o===net.me&&/^(kb|gp)\d$/.test(s.ls);
+        slots=(Array.isArray(m.slots)?m.slots:[]).slice(0,4).map((s,k)=>{s=s||{};const own=s.o===net.me&&/^(kb|gp|tc)\d$/.test(s.ls);
           return{src:own?s.ls:s.o<0?'cpu'+k:'x'+(s.o|0),own,car:clamp(s.car|0,0,SPECS.length-1),mode:s.mode==='point'?'point':'turn'}});
         for(const s of slots)if(s.own)prefs[s.src]={car:s.car,mode:s.mode};
         store.set('lr2-prefs',prefs);
