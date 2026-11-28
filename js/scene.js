@@ -10,7 +10,7 @@ const srgb=c=>new THREE.Color(c).convertSRGBToLinear();
 const scene=new THREE.Scene(),SKY=0xe6d3b6;
 scene.background=srgb(SKY);scene.fog=new THREE.Fog(srgb(SKY),135,410);
 const camera=new THREE.PerspectiveCamera(42,1,20,1400);
-scene.add(new THREE.HemisphereLight(srgb(0xfff0d4),srgb(0x2d4532),.68));
+const hemi=new THREE.HemisphereLight(srgb(0xfff0d4),srgb(0x2d4532),.68);scene.add(hemi);
 const sun=new THREE.DirectionalLight(srgb(0xffe1b0),1.08);
 sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
 Object.assign(sun.shadow.camera,{left:-75,right:75,top:75,bottom:-75,near:1,far:260});
@@ -105,7 +105,7 @@ function makeCabin(wallCol,roofCol,s=1){
   const gab=new THREE.Mesh(gabG,lam(wallCol));gab.castShadow=true;gab.receiveShadow=true;g.add(gab);
   const zf=d/2+.06*s;
   bx(1.7*s,2.9*s,.18*s,0xede3d2,0,1.75*s,zf,g);
-  for(const sx of[-1,1])bx(1.3*s,1.3*s,.18*s,0xf6e6be,sx*2.8*s,3.2*s,zf,g);
+  for(const sx of[-1,1])bx(1.3*s,1.3*s,.18*s,0xf6e6be,sx*2.8*s,3.2*s,zf,g,TH.windowM);
   return g;
 }
 const pineTopG=new THREE.ConeGeometry(2.1,6.4,5),pineBotG=new THREE.ConeGeometry(3.0,5.8,5),trunkG=new THREE.CylinderGeometry(.45,.62,2.4,5);
@@ -120,9 +120,9 @@ function buildScenery(T){
   };
   // 1. 3 quiet Nordic cabins tucked out on the outer hillsides
   const cabinSpots=[
-    [-195,-145,0x9c3b32,0x2a2f36,.32,1.05],
-    [188,-138,0xc4914a,0x2a2f36,-.38,1.02],
-    [-176,162,0x4c6878,0x2a2f36,-.45,.98]];
+    [-195,-145,0x9c3b32,TH.roof,.32,1.05],
+    [188,-138,0xc4914a,TH.roof,-.38,1.02],
+    [-176,162,0x4c6878,TH.roof,-.45,.98]];
   const cabins=[];
   for(const[cx,cz,wc,rc,rot,sc]of cabinSpots){
     const g=groundAt(cx,cz);
@@ -154,9 +154,9 @@ function buildScenery(T){
     if(treeCoords.length>=76)break;
   }
   const nT=treeCoords.length,half=Math.ceil(nT/2);
-  const tops=[new THREE.InstancedMesh(pineTopG,lam(0x2d533a),half),new THREE.InstancedMesh(pineTopG,lam(0x244530),nT-half)];
-  const bots=[new THREE.InstancedMesh(pineBotG,lam(0x274a33),half),new THREE.InstancedMesh(pineBotG,lam(0x1f3d2a),nT-half)];
-  const trunks=new THREE.InstancedMesh(trunkG,lam(0x5b412e),nT);
+  const tops=[new THREE.InstancedMesh(pineTopG,lam(TH.pine[0]),half),new THREE.InstancedMesh(pineTopG,lam(TH.pine[1]),nT-half)];
+  const bots=[new THREE.InstancedMesh(pineBotG,lam(TH.pine[2]),half),new THREE.InstancedMesh(pineBotG,lam(TH.pine[3]),nT-half)];
+  const trunks=new THREE.InstancedMesh(trunkG,lam(TH.trunk),nT);
   treeCoords.forEach(([x,gy,z],k)=>{
     const s=.78+r()*.58,sy=s*(.96+r()*.36),ry=r()*Math.PI;
     q.setFromEuler(eu.set(0,ry,0));sv.set(s,sy,s);
@@ -174,7 +174,7 @@ function buildScenery(T){
     if(rockCoords.some(([rx,,rz])=>Math.hypot(x-rx,z-rz)<14))continue;
     rockCoords.push([x,g.y,z]);
   }
-  const rockIM=new THREE.InstancedMesh(rockG,lam(0x6d7579),rockCoords.length);
+  const rockIM=new THREE.InstancedMesh(rockG,lam(TH.rock),rockCoords.length);
   rockIM.castShadow=true;rockIM.receiveShadow=true;
   rockCoords.forEach(([x,gy,z],k)=>{
     const sx=.85+r()*1.1,sy=.55+r()*.55,sz=.85+r()*1.1;
@@ -182,54 +182,50 @@ function buildScenery(T){
     mx.compose(new THREE.Vector3(x,gy+.35*sy,z),q,sv);rockIM.setMatrixAt(k,mx);
   });
   sceneryGroup.add(rockIM);
+  themeDecor(T); // lamps, snow banks and the like for the current theme (js/theme.js)
 }
-{ // Build the smooth undulating low-poly Scandinavian valley + calm Nordic tarn water plane
-  const SIZE=1600,SEGS=88;
-  const gGeo=new THREE.PlaneGeometry(SIZE,SIZE,SEGS,SEGS);
-  gGeo.rotateX(-Math.PI/2);
-  const pos=gGeo.attributes.position,cols=new Float32Array(pos.count*3);
-  const cShore=srgb(0x4b5d47),cValley=srgb(0x3a5b40),cMid=srgb(0x4a6d4b),cHill=srgb(0x5d7e52),cTmp=new THREE.Color();
+// The smooth undulating low-poly valley, the tarn water plane and the gradient sky dome.
+// Their colours come from the theme: paintGround and paintSky are called by applyTheme (js/theme.js).
+const GROUND_SIZE=1600;
+const groundGeo=new THREE.PlaneGeometry(GROUND_SIZE,GROUND_SIZE,88,88);groundGeo.rotateX(-Math.PI/2);
+{const pos=groundGeo.attributes.position;for(let i=0;i<pos.count;i++)pos.setY(i,hillY(pos.getX(i),pos.getZ(i)));
+  groundGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(pos.count*3),3));groundGeo.computeVertexNormals()}
+const ground=new THREE.Mesh(groundGeo,new THREE.MeshLambertMaterial({vertexColors:true,map:grassTex,flatShading:true}));
+ground.receiveShadow=true;scene.add(ground);
+// shore, valley floor, mid slopes and hill tops
+function paintGround(shore,valley,mid,hill){
+  const pos=groundGeo.attributes.position,cols=groundGeo.attributes.color.array;
+  const cShore=srgb(shore),cValley=srgb(valley),cMid=srgb(mid),cHill=srgb(hill),cTmp=new THREE.Color();
   for(let i=0;i<pos.count;i++){
-    const x=pos.getX(i),z=pos.getZ(i),y=hillY(x,z);
-    pos.setY(i,y);
-    if(y<WATER_Y+1.0){
-      const f=clamp((y-(WATER_Y-1.5))/2.5,0,1);
-      cTmp.copy(cShore).lerp(cValley,f);
-    }else if(y<FLOOR+4){
-      const f=clamp((y-(WATER_Y+1.0))/(FLOOR+4-(WATER_Y+1.0)),0,1);
-      cTmp.copy(cValley).lerp(cMid,f);
-    }else{
-      const f=clamp((y-(FLOOR+4))/22,0,1);
-      cTmp.copy(cMid).lerp(cHill,f);
-    }
+    const y=pos.getY(i);
+    if(y<WATER_Y+1.0)cTmp.copy(cShore).lerp(cValley,clamp((y-(WATER_Y-1.5))/2.5,0,1));
+    else if(y<FLOOR+4)cTmp.copy(cValley).lerp(cMid,clamp((y-(WATER_Y+1.0))/(FLOOR+4-(WATER_Y+1.0)),0,1));
+    else cTmp.copy(cMid).lerp(cHill,clamp((y-(FLOOR+4))/22,0,1));
     cols[i*3]=cTmp.r;cols[i*3+1]=cTmp.g;cols[i*3+2]=cTmp.b;
   }
-  gGeo.setAttribute('color',new THREE.BufferAttribute(cols,3));
-  gGeo.computeVertexNormals();
-  const ground=new THREE.Mesh(gGeo,new THREE.MeshLambertMaterial({vertexColors:true,map:grassTex,flatShading:true}));
-  ground.receiveShadow=true;scene.add(ground);
-
-  // Calm deep Nordic tarn/stream surface resting naturally in the valley depression
-  const waterMat=new THREE.MeshPhongMaterial({color:srgb(0xffffff),map:waterTex,specular:srgb(0x5c6866),shininess:8});
-  const water=new THREE.Mesh(new THREE.PlaneGeometry(SIZE,SIZE,8,8),waterMat);
-  water.rotation.x=-Math.PI/2;water.position.y=WATER_Y;water.receiveShadow=true;scene.add(water);
-
-  // Golden-hour gradient sky dome (warm apricot horizon fading smoothly into pale Nordic slate-blue overhead)
-  const skyGeo=new THREE.SphereGeometry(950,24,16),sp=skyGeo.attributes.position,sc=new Float32Array(sp.count*3);
-  const cSkyHor=srgb(SKY),cSkyMid=srgb(0xc6d3d6),cSkyZen=srgb(0x88aac2),cSky=new THREE.Color();
+  groundGeo.attributes.color.needsUpdate=true;
+}
+const waterMat=new THREE.MeshPhongMaterial({color:srgb(0xffffff),map:waterTex,specular:srgb(0x5c6866),shininess:8});
+const water=new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE,GROUND_SIZE,8,8),waterMat);
+water.rotation.x=-Math.PI/2;water.position.y=WATER_Y;water.receiveShadow=true;scene.add(water);
+const skyGeo=new THREE.SphereGeometry(950,24,16);
+skyGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(skyGeo.attributes.position.count*3),3));
+scene.add(new THREE.Mesh(skyGeo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false,depthWrite:false})));
+// horizon, a third of the way up, and straight overhead
+function paintSky(hor,midC,zen){
+  const sp=skyGeo.attributes.position,sc=skyGeo.attributes.color.array,cH=srgb(hor),cM=srgb(midC),cZ=srgb(zen),cSky=new THREE.Color();
   for(let i=0;i<sp.count;i++){
     const h=clamp(sp.getY(i)/950,0,1);
-    if(h<.32)cSky.copy(cSkyHor).lerp(cSkyMid,h/.32);
-    else cSky.copy(cSkyMid).lerp(cSkyZen,(h-.32)/.68);
+    if(h<.32)cSky.copy(cH).lerp(cM,h/.32);else cSky.copy(cM).lerp(cZ,(h-.32)/.68);
     sc[i*3]=cSky.r;sc[i*3+1]=cSky.g;sc[i*3+2]=cSky.b;
   }
-  skyGeo.setAttribute('color',new THREE.BufferAttribute(sc,3));
-  scene.add(new THREE.Mesh(skyGeo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false,depthWrite:false})));
+  skyGeo.attributes.color.needsUpdate=true;
 }
 // Soft slow-drifting low-poly Nordic clouds high above the valley
 const cloudGroup=new THREE.Group();scene.add(cloudGroup);
+const cloudMat=new THREE.MeshBasicMaterial({color:srgb(0xfaf0df),transparent:true,opacity:.68,fog:false});
 {
-  const cMat=new THREE.MeshBasicMaterial({color:srgb(0xfaf0df),transparent:true,opacity:.68,fog:false});
+  const cMat=cloudMat;
   const cr=mulberry(313);
   for(let k=0;k<7;k++){
     const cg=new THREE.Group(),ang=k/7*Math.PI*2+cr()*.4,rad=340+cr()*220,y=145+cr()*55;

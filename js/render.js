@@ -61,7 +61,7 @@ function drawView(dt,v,multi){
   if(v&&v.over)v.H=Math.max(v.bx/(.73*camera.aspect),v.bz/.66);
   const dist=aimCamera(dt,v);
   placeTags(dt,multi?(v.car?[v.car]:[]):cars);
-  scene.fog.near=dist+(state==='lobby'?140:45);scene.fog.far=dist+(state==='lobby'?420:250);
+  scene.fog.near=(dist+(state==='lobby'?140:45))*TH.fogK;scene.fog.far=(dist+(state==='lobby'?420:250))*TH.fogK;
   const ct=state==='lobby'?origin:v?v.t:camT;
   sun.position.set(ct.x+52,98,ct.z-32);sun.target.position.copy(ct);
   const sc=sun.shadow.camera,e=state==='lobby'?170:v&&v.over?Math.min(280,v.H*1.3):Math.min(280,Math.max(60,viewReach*1.05));
@@ -164,6 +164,7 @@ function sync(dt){
   }
   waterTex.offset.y=(waterTex.offset.y-dt*.03)%1;
   cloudGroup.rotation.y+=dt*.004;
+  themeTick(dt);
   updateFx(dt);
   if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity=0}
   if(state!=='lobby'&&views.length){
