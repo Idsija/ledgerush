@@ -259,6 +259,61 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  // ---------- themes ----------
+  test('the lobby Theme button cycles day, night and winter, and the choice is remembered', async () => {
+    let page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day' } });
+    const names = await page.evaluate(() => {
+      const out = [];
+      for (let k = 0; k < 4; k++) { out.push(document.querySelector('#theme span').textContent + ':' + __game.theme); document.getElementById('theme').click(); }
+      return out;
+    });
+    assert.deepEqual(names, ['Day:day', 'Night:night', 'Winter:winter', 'Day:day']);
+    assert.equal(await page.evaluate(() => localStorage.getItem('lr2-theme')), '"night"'); // four clicks: back round to night
+    assert.deepEqual(page.errors, []);
+    await page.close();
+    page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'night' } });
+    assert.equal(await page.evaluate(() => __game.theme + ':' + document.querySelector('#theme span').textContent), 'night:Night');
+    await page.close();
+  });
+
+  for (const theme of ['night', 'winter']) {
+    test(`a ${theme} match draws in classic and in four-way split-screen battle, with handling unchanged`, async () => {
+      const run = async (th, mode, srcs) => {
+        const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': mode, 'lr2-track': 'ridge', 'lr2-theme': th } });
+        const out = await page.evaluate(srcs => {
+          // three.js spends Math.random on ids for every new object, and each theme builds different ones, so seed afresh here
+          let a = 99; Math.random = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+          slots = srcs.map((src, k) => ({ src, car: k, mode: 'turn' })); startMatch(); __game.sim(6);
+          for (let k = 0; k < 10; k++) sync(1 / 60);
+          const lit = cars.filter(c => c.mesh.night && c.mesh.night.beam.visible).length;
+          return { views: views.length, lit, pos: cars.map(c => [c.x, c.z].map(v => v.toFixed(4)).join(',')).join(';') };
+        }, srcs);
+        assert.deepEqual(page.errors, []);
+        await page.close();
+        return out;
+      };
+      const cpus = ['cpu0', 'cpu1', 'cpu2', 'cpu3'];
+      const a = await run(theme, 'race', cpus), b = await run('day', 'race', cpus);
+      assert.equal(a.pos, b.pos, 'the theme must not change how cars drive');
+      if (theme === 'night') assert.ok(a.lit >= 3, 'headlights on at night'); else assert.equal(a.lit, 0);
+      const c = await run(theme, 'battle', ['kb0', 'kb1', 'gp0', 'gp1']);
+      assert.equal(c.views, 4);
+    });
+  }
+
+  test('a network guest takes the host\'s theme without saving it as its own', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day' } });
+    const r = await page.evaluate(() => {
+      setTheme('winter'); const sent = netLobbyMsg({ no: 1 }).th; setTheme('day');
+      const host = { id: 'h' }; net.role = 'guest'; net.host = host;
+      netMsg(host, { t: 'lobby', v: NETV, you: 1, gm: 'race', bw: 'lives', tm: 'classic', seed: 0, th: 'night', open: true, slots: [] });
+      return { sent, now: __game.theme, saved: localStorage.getItem('lr2-theme') };
+    });
+    assert.deepEqual(r, { sent: 'winter', now: 'night', saved: '"day"' });
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
   test('each hand-made track keeps its own record book', async () => {
     const page = await race('pretzel', [0]);
     const r = await page.evaluate(() => {

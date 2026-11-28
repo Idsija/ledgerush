@@ -174,7 +174,7 @@ function netDropPeer(id){
   renderSlots();
 }
 const netSeat=s=>({o:isCpu(s.src)?-1:netNo(s.src),ls:s.src[0]==='n'?s.src.slice(s.src.indexOf(':')+1):'',car:s.car,mode:s.mode});
-const netLobbyMsg=p=>({t:'lobby',v:NETV,you:p.no,gm:gameMode,bw:battleWin,tm:trackMode,seed:trackSeed,open:state==='lobby',slots:slots.map(netSeat)});
+const netLobbyMsg=p=>({t:'lobby',v:NETV,you:p.no,gm:gameMode,bw:battleWin,tm:trackMode,seed:trackSeed,th:themeId,open:state==='lobby',slots:slots.map(netSeat)});
 const netTrackMsg=()=>({t:'track',cp:curTrack.cp,shift:curTrack.shift,seed:curTrack.seed|0});
 const netStartMsg=p=>Object.assign(netLobbyMsg(p),{t:'start',mid:net.mid,practice});
 function netAll(make,reliable){for(const p of net.peers.values())if(p.ready)netSend(p,make(p),reliable)}
@@ -265,6 +265,7 @@ function netLeave(why){
   setTimeout(()=>{for(const s of sigs)if(s)s.close();for(const pc of pcs)try{pc.close()}catch(e){}},300);
   if(role==='guest'){ // back to this device's own lobby and settings
     slots=[];gameMode=savedMode();battleWin=store.get('lr2-battle','lives');if(!WINS.includes(battleWin))battleWin='lives';trackMode=savedTrack();
+    applyTheme(store.get('lr2-theme','day'));
     if(state!=='lobby')toLobby();
     rollTrack();
   }else if(role==='host'){
@@ -305,6 +306,7 @@ function netMsg(p,m){
         if(m.v!==NETV){netLeave('This device runs a different version of the game than the host. Reload the page on both.');return}
         net.lobbyOk=true;clearTimeout(net.joinT);net.me=m.you|0;
         gameMode=MODES.includes(m.gm)?m.gm:'race';battleWin=WINS.includes(m.bw)?m.bw:'lives';trackMode=TRACKMODES.includes(m.tm)?m.tm:'classic';trackSeed=m.seed|0;
+        if(THEMES[m.th]&&m.th!==themeId)applyTheme(m.th); // the host's look, not saved as this device's own choice
         slots=(Array.isArray(m.slots)?m.slots:[]).slice(0,4).map((s,k)=>{s=s||{};const own=s.o===net.me&&/^(kb|gp)\d$/.test(s.ls);
           return{src:own?s.ls:s.o<0?'cpu'+k:'x'+(s.o|0),own,car:clamp(s.car|0,0,SPECS.length-1),mode:s.mode==='point'?'point':'turn'}});
         for(const s of slots)if(s.own)prefs[s.src]={car:s.car,mode:s.mode};

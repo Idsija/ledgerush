@@ -97,9 +97,10 @@ function renderSlots(){
   $('gmode').innerHTML='<small>Mode</small><span>'+MODENAME[gameMode]+'</span>';
   $('bwin').innerHTML='<small>Win by</small><span>'+winName(battleWin)+'</span>';$('bwin').hidden=gameMode!=='battle';
   $('tmode').innerHTML='<small>Track</small><span>'+TRACKNAME[trackMode]+(trackMode==='random'&&trackSeed?' #'+trackSeed:'')+'</span>';
+  $('theme').innerHTML='<small>Theme</small><span>'+TH.name+'</span>';
   $('reroll').hidden=trackMode!=='random'||guest;
   $('start').textContent=guest?'Host starts':'Start '+(gameMode==='race'?'race':gameMode);
-  for(const id of['start','gmode','bwin','tmode'])$(id).disabled=guest;
+  for(const id of['start','gmode','bwin','tmode','theme'])$(id).disabled=guest;
   renderCpuLevel(guest);
   // one short line about the mode in the lobby; the full how-to lives behind "Help & keys"
   $('lobbyNote').textContent=gameMode==='practice'?'Practice: drive freely, falling off just puts you back.':
@@ -109,6 +110,7 @@ function renderSlots(){
   $('howto').innerHTML=`<p><b>Join:</b> press any of your keys (${layouts}) or <kbd>A</kbd> on a gamepad. On your card, left and right pick a car, down switches steering and your drift key leaves.</p>`+
     `<p><b>Start:</b> `+(guest?'the host starts the race and picks the mode and the track.':'<kbd>Enter</kbd> or <kbd>Space</kbd> starts, <kbd>C</kbd> adds a CPU car, <kbd>Esc</kbd> comes back to the lobby.')+`</p>`+
     `<p><b>Modes:</b> Classic is one shared screen: fall off the road or stay off screen for 2 seconds and you are out; first to ${WIN} points wins. Battle gives everyone their own view: knock the others off the road, `+(battleWin==='lives'?LIVES+' crashes and you are out.':'and when the clock runs out the best score wins (+1 for a knock-off, −1 each time you fall).')+` Practice has no eliminations.</p>`+
+    `<p><b>Themes:</b> Day, Night or Winter change the look of any track, never how the cars handle. At night, watch for red brake lights ahead.</p>`+
     `<p><b>Power-ups:</b> purple gems hold a power-up. Grab one, then press your item key.</p>`;
   netBar();netLobbyChanged();
 }
@@ -138,6 +140,7 @@ $('start').onclick=()=>quickStart();
 $('gmode').onclick=()=>{gameMode=MODES[(MODES.indexOf(gameMode)+1)%MODES.length];store.set('lr2-mode',gameMode);renderSlots()};
 $('bwin').onclick=()=>{battleWin=WINS[(WINS.indexOf(battleWin)+1)%WINS.length];store.set('lr2-battle',battleWin);renderSlots()};
 $('tmode').onclick=()=>{trackMode=TRACKMODES[(TRACKMODES.indexOf(trackMode)+1)%TRACKMODES.length];store.set('lr2-track',trackMode);rollTrack();renderSlots()};
+$('theme').onclick=()=>{setTheme(THEMEORDER[(THEMEORDER.indexOf(themeId)+1)%THEMEORDER.length]);renderSlots()};
 $('reroll').onclick=()=>{rollTrack();renderSlots()};
 $('fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}};
 // controls dialog

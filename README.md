@@ -166,6 +166,16 @@ The **Look** button switches between the PS1 filter (low resolution, dithering, 
 
 A car hidden under a bridge deck (or behind anything else) shows through it as a see-through silhouette in its player colour, so you never lose your car under a bridge. The silhouette is drawn with the depth test reversed and a stencil mask, so it only appears where the car itself cannot be seen. Boosting cars trail white speed lines, the countdown numbers bounce in (3 red, 2 yellow, 1 blue, GO green), and the knock-off that wins a round plays in slow motion for about a second. Slow motion only changes how much game time each drawn frame covers: the game still runs in fixed steps, so round times, lap times and records are untouched, and a network guest slows its own drawing when it sees the round end.
 
+## Themes
+
+The Theme button in the lobby plays any track, hand-made or random, as **Day**, **Night** or **Winter**. Themes change the look only; every car handles the same in all three.
+
+- **Day** is the original warm meadow.
+- **Night** has a dark blue sky with stars and a moon, street lamps with pools of light on the road, and working car lights: each car throws a headlight beam ahead and its tail lights flare red when it brakes, so you can see who is slowing down in the dark.
+- **Winter** has snow on the ground and on the pines, snow banks behind the rails, ice floes on the water and falling snow.
+
+The host's theme is used by everyone in a network game; a guest's own choice comes back when they leave. Both the PS1 and clean looks work with every theme. Add a theme by adding a row to `THEMES` in `js/theme.js`.
+
 ## Sound
 
 Everything you hear is made in the browser with WebAudio; there are no audio files. Each car has an engine that rises with speed (each car type has its own pitch) and a tyre squeal when it slides. Picking up and using every power-up, hits, rail scrapes, landings, falls, wrecks, splashes, mines, the countdown, round wins and the match win all have their own sound, and a short four-bar music loop plays in the lobby (bass, chords, hats) and fills out with drums and a lead during a race.
@@ -201,6 +211,7 @@ There is no build step. `index.html` holds the page markup and loads `style.css`
 | `js/road.js` | The current track (`N`, `PX`, `PZ`, `PY`, `TX`, `TZ`, `NX`, `NZ`, `HW`, `RAIL`, `CROSS`, `CROSSINGS`, `BRIDGE`), `buildTrack` (road mesh, rails, trestles), and road queries (`nearest`, `surfY`, `slopeAt`, `deckAt`, `baseY`) |
 | `js/cars.js` | Car models, wreck flames, dents, and the lobby car previews |
 | `js/props.js` | Meshes for pickups and items on the road, paper particles, tyre marks |
+| `js/theme.js` | Track themes (`THEMES`): sky, fog, lights and scenery colours, night car lights and lamps, snow |
 | `js/input.js` | Keyboard layouts (`KB`), key binding, gamepads, steering styles, `readInput` |
 | `js/game.js` | Game state, the lobby, modes and track choice, the help dialog, the power-up table (`ITEMS`) |
 | `js/records.js` | Records, achievements and totals (`STATS_STORE`) |
@@ -239,6 +250,7 @@ npm test
 - the page loads with no errors each way, and the server serves the game files and nothing else;
 - every car nears but never passes its top speed on the level and brakes to a stop, hills pull, a head-on hit keeps momentum and moves the lighter car more, rails hold, open edges drop you to the ground, bridges and the road under them each keep their car, a drop off Ridge or Switchback lands on the road below and counts as a short cut, the Leap hump clears the canyon at top speed and not at 30, and a drop that skips too much of a lap costs a lap;
 - the lobby Track button reaches every track, and a record set on a hand-made track goes into that track's own book;
+- the Theme button cycles day, night and winter and is remembered; night and winter draw without errors in classic and four-way split-screen battle, night cars have their headlights on, cars drive exactly the same in every theme, and a network guest takes the host's theme without saving it;
 - four CPU cars (one of each type) each do two laps at racing pace on every hand-made track and on five random tracks, hard CPU drivers lap faster than easy ones, a hard one takes the Ridge and Switchback drops on purpose, the plan finds the drops and the Leap jump in the track data, the lobby's CPU button cycles and is remembered, and a classic match and a two-minute battle run to the end;
 - a car under a bridge shows through the deck in its colour while a car in the open looks the same with its silhouette on; the round-winning slow motion slows frames but not the game clock; the countdown numbers bounce in;
 - sound waits for a key press, then a whole match plays engines, countdown, stings, hits and item sounds; the Sound button setting survives a reload; and in split-screen each player's car is panned to their side.
@@ -247,4 +259,4 @@ To use a Chromium that Playwright did not install, set `CHROMIUM_PATH`.
 
 ## Status
 
-Prototype. Six hand-made tracks plus generated ones, placeholder papercraft visuals, sound and music made in the browser. Automated checks cover tracks and physics (`npm test`). Network play has been tested with two browsers on one machine, not yet on separate devices or against the public pairing server.
+Prototype. Six hand-made tracks plus generated ones in day, night and winter themes, sound and music made in the browser. Automated checks cover tracks and physics (`npm test`). Network play has been tested with two browsers on one machine, not yet on separate devices or against the public pairing server.
