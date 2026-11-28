@@ -1,0 +1,156 @@
+// Ledge Rush · Track recipes (CLASSIC, RIDGE), turning a recipe into a sampled loop, the random track generator
+// and analyzeLoop. Pure maths on plain arrays, no meshes, so the tests can load it in Node.
+// ================= track =================
+// A track is a closed loop of control points [x, z, half-width, rail, height, hump].
+// rail=1 puts cardboard walls on both edges of the stretch after the point; everywhere else is an open taped drop-off.
+// height (optional, default 0) lifts the road: the road eases smoothly from one point's height to the next.
+// hump (optional) puts a short, steep crest of that height on the point; taken fast, it throws the car into the air.
+// Where the loop crosses itself the two arms either meet flat at a crossroads (heights within 2 of each other there),
+// or the higher arm becomes a railed bridge and the road is reshaped so the lower arm passes underneath (shapeHeights).
+// Where two stretches run close side by side, the higher one is a ridge: drop off its edge and you land on the lower one.
+const CLASSIC=[ // the figure-8: a climb onto a bridge over its own road, a dip through the far bend, a hump before passing under the bridge, a high sweep home
+  [-68,-6,9,0,0],[-32,-2,8.5,0,3.5],[0,0,8.5,0,8],[44,0,8.5,0,7],[92,-16,8,1,3],[124,-56,8,1,-1],[104,-104,7,0,-3],[52,-114,6,0,-2],[10,-86,7,0,0],
+  [0,-44,8.5,0,0,2.8],[0,0,8.5,0,0],[-4,46,8.5,0,1],[-22,92,8,1,4],[-70,112,7,0,7],[-118,90,6,0,6],[-136,42,7.5,0,3],[-116,-4,8.5,1,.5]];
+// Ridge: a long high ridge that sweeps into a descending curl, passes under its own bridge and runs back
+// right beside the ridge, low down. Drop off the ridge's open south edge to cut the curl short.
+const RIDGE=[
+  [20,150,8,0,2],[90,148,8,0,3,3],[140,135,7.5,1,6],[168,108,7.5,1,9],[170,80,7.5,1,11],[150,62,7.5,0,12],[100,60,7,0,12],[50,60,7,0,12],
+  [20,60,7,0,12],[1,52,7.5,1,11.5],[-6,34,7.5,1,10.5],[1,16,7.5,1,8],[20,8,7.5,0,6],[50,8,8,0,3.5],[78,8,7.5,1,2.5],[92,13,7,1,2.2],[97,25,7,1,2],[92,37,7,1,1.8],
+  [78,42,7.5,0,1.5],[50,42,7.5,0,1.5],[20,42,7.5,0,1.5],[-25,42,7.5,0,1.5],[-60,46,7.5,0,1],[-85,62,7.5,1,0],[-92,95,7.5,1,-2],[-78,128,7.5,0,0],[-40,146,8,0,1.5]];
+const TRACKS={classic:CLASSIC,ridge:RIDGE},TRACKNAME={classic:'Classic',ridge:'Ridge',random:'Random'};
+const CLEAR=8,LEDGE=4.5; // height between the two decks of a bridge, and the least drop from a ridge to the road beside it
+const circDist=(n,a,b)=>{const d=Math.abs(a-b);return Math.min(d,n-d)};
+function sampleLoop(CP){
+  const M=CP.length,curve=new THREE.CatmullRomCurve3(CP.map(p=>new THREE.Vector3(p[0],0,p[1])),true,'centripetal');
+  curve.arcLengthDivisions=M*60;
+  const len=curve.getLength(),n=Math.round(len/SPACING),F=()=>new Float32Array(n);
+  const T={n,len,px:F(),pz:F(),py:F(),tx:F(),tz:F(),nx:F(),nz:F(),hw:F(),rail:new Uint8Array(n),seg:new Uint16Array(n)};
+  const cy=k=>+CP[((k%M)+M)%M][4]||0,hump=[];
+  for(let i=0;i<n;i++){
+    const t=curve.getUtoTmapping(i/n),p=curve.getPoint(t),g=curve.getTangent(t),l=Math.hypot(g.x,g.z)||1;
+    T.px[i]=p.x;T.pz[i]=p.z;T.tx[i]=g.x/l;T.tz[i]=g.z/l;T.nx[i]=-T.tz[i];T.nz[i]=T.tx[i];
+    const s=t*M,a=Math.floor(s)%M,b=(a+1)%M,f=s-Math.floor(s),e=f*f*(3-2*f);
+    T.hw[i]=CP[a][2]*(1-e)+CP[b][2]*e;T.rail[i]=CP[a][3];T.seg[i]=a;
+    const y0=cy(a-1),y1=cy(a),y2=cy(b),y3=cy(a+2); // Catmull-Rom through the point heights
+    T.py[i]=.5*(2*y1+(y2-y0)*f+(2*y0-5*y1+4*y2-y3)*f*f+(3*y1-y0-3*y2+y3)*f*f*f);
+    if(+CP[a][5]&&(i===0||T.seg[i-1]!==a))hump.push([i,+CP[a][5]]);
+  }
+  for(const[c,H]of hump)for(let k=-HUMP;k<=HUMP;k++){const i=((c+k)%n+n)%n;T.py[i]+=H*.5*(1+Math.cos(Math.PI*k/HUMP))}
+  T.cp=CP;T.shift=0;T.seed=0; // the recipe: enough for another device to rebuild the same loop
+  shapeHeights(T);
+  return T;
+}
+const HUMP=14; // half-length of a hump crest, in samples
+// Where the loop crosses itself: arms that meet nearly level are evened out into a flat crossroads; otherwise the
+// higher arm is lifted and the lower one sunk until the bridge clears the road underneath by CLEAR.
+function shapeHeights(T){
+  const n=T.n,ease=d=>d<=26?1:d>=86?0:.5+.5*Math.cos(Math.PI*(d-26)/60);
+  for(const[ci,cj]of crossPairs(T)){
+    const a=T.py[ci],b=T.py[cj],up=a>=b?ci:cj,lo=a>=b?cj:ci,dy=Math.abs(a-b),add=new Float32Array(n);
+    if(dy<2){const m=(a+b)/2;
+      for(let i=0;i<n;i++){const da=circDist(n,i,ci),db=circDist(n,i,cj);add[i]=da<db?ease(da)*(m-a):ease(db)*(m-b)}}
+    else{const need=CLEAR+.4-dy;if(need<=0)continue;
+      for(let i=0;i<n;i++){const du=circDist(n,i,up),dl=circDist(n,i,lo);add[i]=du<dl?ease(du)*need*.6:-ease(dl)*need*.4}}
+    for(let i=0;i<n;i++)T.py[i]+=add[i];
+  }
+}
+// the places where the loop crosses itself, by the line alone: [sample on one arm, sample on the other]
+function crossPairs(T){
+  const n=T.n,gap=Math.ceil(46/SPACING),out=[];let pairs=[];
+  for(let i=0;i<n;i+=2)for(let j=i+gap;j<n;j+=2){
+    if(n-(j-i)<gap)break;
+    const dx=T.px[i]-T.px[j],dz=T.pz[i]-T.pz[j];
+    if(dx*dx+dz*dz<9)pairs.push([i,j,dx*dx+dz*dz]);
+  }
+  while(pairs.length){
+    let best=pairs[0];for(const p of pairs)if(p[2]<best[2])best=p;
+    out.push([best[0],best[1]]);
+    pairs=pairs.filter(([i,j])=>!(circDist(n,i,best[0])<40&&circDist(n,j,best[1])<40));
+  }
+  return out;
+}
+const turnOf=(T,i,j)=>Math.abs(Math.atan2(T.tx[i]*T.tz[j]-T.tz[i]*T.tx[j],T.tx[i]*T.tx[j]+T.tz[i]*T.tz[j]));
+// Inspects bends, slopes and the places where the loop comes close to itself. Allowed: one flat crossroads,
+// bridges (arms at least CLEAR apart in height, crossing at a clear angle) and ridges (stretches side by side,
+// not overlapping, at least LEDGE apart in height). Anything else is too close.
+// crossings: [{ci, cj, x, z, hwA, hwB, bridge}]; on a bridge ci is the upper arm. ledges: [[upper, lower], ...]
+function analyzeLoop(T,allowCross=true){
+  const n=T.n,gap=Math.ceil(46/SPACING),py=T.py||new Float32Array(n),bad=why=>({ok:false,crossings:[],ledges:[],why});
+  for(let i=0;i<n;i++){const a=turnOf(T,i,(i+4)%n);if(a>1e-4&&4*SPACING/a<T.hw[i]+3.5)return bad('bend '+i)}
+  for(let i=0;i<n;i++)if(Math.abs(py[(i+1)%n]-py[i])>.4*SPACING)return bad('steep '+i); // too steep to drive
+  let pairs=[];const ledges=[];
+  for(let i=0;i<n;i+=2)for(let j=i+gap;j<n;j+=2){
+    if(n-(j-i)<gap)break;
+    const dx=T.px[i]-T.px[j],dz=T.pz[i]-T.pz[j],d2=dx*dx+dz*dz,m=T.hw[i]+T.hw[j]+7;
+    if(d2>=m*m)continue;
+    const dy=Math.abs(py[i]-py[j]),apart=T.hw[i]+T.hw[j]+.5;
+    if(dy>=LEDGE&&d2>=apart*apart){if(dy<CLEAR+6)ledges.push(py[i]>py[j]?[i,j]:[j,i]);continue} // side by side, one above the other
+    pairs.push([i,j,d2,dy,d2<(Math.max(T.hw[i],T.hw[j])+1)**2]);
+  }
+  const crossings=[];
+  while(pairs.length){
+    let best=pairs[0];for(const p of pairs)if(p[2]<best[2])best=p;
+    const[ci,cj,bd2,dy]=best,bridge=dy>=CLEAR-.05;
+    if(bd2>9||circDist(n,ci,cj)<110)return bad('close '+ci+'/'+cj+' d='+Math.sqrt(bd2).toFixed(1)+' dy='+dy.toFixed(1));
+    const dot=Math.abs(T.tx[ci]*T.tx[cj]+T.tz[ci]*T.tz[cj]);
+    if(dot>(bridge?.7:.58))return bad('graze '+ci+'/'+cj); // must cross sharply, never graze
+    if(!bridge&&(!allowCross||crossings.some(c=>!c.bridge)))return bad('second crossroads '+ci+'/'+cj+' dy='+dy.toFixed(1)); // one flat crossroads at most
+    const near=([i,j])=>(circDist(n,i,ci)<=32&&circDist(n,j,cj)<=32)||(circDist(n,i,cj)<=32&&circDist(n,j,ci)<=32);
+    if(bridge&&pairs.some(p=>near(p)&&p[4]&&p[3]<CLEAR-1.5))return bad('low bridge '+ci+'/'+cj); // the bridge must clear the whole width of the road below
+    const up=!bridge||py[ci]>=py[cj]?ci:cj,lo=up===ci?cj:ci;
+    crossings.push({ci:up,cj:lo,x:(T.px[ci]+T.px[cj])/2,z:(T.pz[ci]+T.pz[cj])/2,hwA:T.hw[up],hwB:T.hw[lo],bridge});
+    pairs=pairs.filter(p=>!near(p));
+  }
+  return{ok:true,crossings,ledges};
+}
+const validLoop=(T,allowCross=true)=>analyzeLoop(T,allowCross).ok;
+function shiftLoop(T,s){
+  const rot=a=>{const b=new a.constructor(a.length);for(let i=0;i<a.length;i++)b[i]=a[(i+s)%a.length];return b};
+  for(const k of['px','pz','py','tx','tz','nx','nz','hw','rail','seg'])T[k]=rot(T[k]);return T;
+}
+// Procedural track: generates crossy figure-8 loops (lemniscate + harmonic variation) with rolling hills,
+// usually a bridge where it crosses itself (sometimes a flat crossroads), often a hump to jump,
+// and picks a straight starting stretch well clear of the crossing.
+function randomTrack(seed){
+  for(let att=0;att<450;att++){
+    const r=mulberry(seed*7919+att*104729+1),dir=r()<.5?1:-1,rot=r()*6.283,cr=Math.cos(rot),sr=Math.sin(rot);
+    const rx=126+(r()-.5)*32,rz=102+(r()-.5)*28,asym=.8+r()*.4,K=14+Math.floor(r()*4);
+    const p2=r()*6.283,a2=.05+r()*.12,cp=[];
+    for(let k=0;k<K;k++){
+      const th=(k/K)*6.283*dir,s=Math.sin(th),c=Math.cos(th),lobe=s>=0?asym:(2-asym),w=1+a2*Math.sin(2*th+p2);
+      const lx=s*rx*lobe*w+(Math.abs(s)>.35?(r()-.5)*22:0),lz=s*c*rz*1.95*lobe*w+(Math.abs(s)>.35?(r()-.5)*18:0);
+      const x=lx*cr-lz*sr,z=lx*sr+lz*cr;
+      cp.push([x,z,Math.hypot(x,z)<36?8.2:(r()<.22?5.3+r()*1.3:6.8+r()*2.2),0]);
+    }
+    let T=sampleLoop(cp);
+    if(T.len<680||T.len>1280)continue;
+    // heights come from their own random stream, so a seed keeps the same layout it had before tracks had hills
+    const hr=mulberry(seed*104723+att*7+3),amp=hr()<.2?1.2+hr()*1.5:2.5+hr()*3.5,ph=hr()*6.283,b2=hr()*2.5,ph2=hr()*6.283;
+    cp.forEach((p,k)=>{const th=k/K*6.283;p[4]=Math.round((amp*(.4+Math.sin(th+ph))+b2*Math.sin(2*th+ph2))*10)/10});
+    const cross=crossPairs(T)[0];
+    if(cross){
+      const sa=T.seg[cross[0]],sb=T.seg[cross[1]],set=(k,v)=>cp[(k+K)%K][4]=v;
+      if(hr()<.78){const top=Math.max(cp[sa][4],cp[sb][4])+5+hr()*4;set(sa-1,(cp[(sa-1+K)%K][4]+top)/2);set(sa,top);set(sa+1,top);set(sa+2,(cp[(sa+2)%K][4]+top)/2)} // bridge
+      else{const m=(cp[sa][4]+cp[sb][4])/2;for(const k of[sa,sa+1,sb,sb+1])set(k,m)} // flat crossroads
+    }
+    const bend=new Float32Array(K);
+    for(let i=0;i<T.n;i++)bend[T.seg[i]]+=turnOf(T,i,(i+1)%T.n);
+    if(hr()<.65){ // a hump on the straightest stretch away from the crossing
+      let hk=-1,hb=1e9;for(let k=0;k<K;k++){const far=!cross||[cross[0],cross[1]].every(c=>Math.min((k-T.seg[c]+K)%K,(T.seg[c]-k+K)%K)>1);
+        if(far&&bend[k]+bend[(k+K-1)%K]<hb){hb=bend[k]+bend[(k+K-1)%K];hk=k}}
+      if(hk>=0&&hb<1.3)cp[hk][5]=Math.round((2.2+hr()*1.2)*10)/10;
+    }
+    T=sampleLoop(cp);
+    const info=analyzeLoop(T,true);if(!info.ok||!info.crossings.length)continue;
+    const railSeg=Array.from(bend,b=>b>.95&&r()<.75?1:0);
+    for(let i=0;i<T.n;i++)T.rail[i]=railSeg[T.seg[i]];
+    cp.forEach((p,k)=>p[3]=railSeg[k]);
+    let best=0,bv=1e9;const w=i=>((i%T.n)+T.n)%T.n; // start on a level straight stretch clear of the crossings
+    for(let i=0;i<T.n;i+=5){
+      if(info.crossings.some(cx=>circDist(T.n,i,cx.ci)<36||circDist(T.n,i,cx.cj)<36))continue;
+      let v=Math.max(0,7.5-T.hw[i])*.2;for(let k=-14;k<34;k+=4)v+=turnOf(T,w(i+k),w(i+k+4))+Math.abs(T.py[w(i+k+4)]-T.py[w(i+k)])*.15;if(v<bv){bv=v;best=i}
+    }
+    T.seed=seed;T.shift=best;return shiftLoop(T,best);
+  }
+  return null;
+}

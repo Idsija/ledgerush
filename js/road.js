@@ -1,0 +1,185 @@
+// Ledge Rush · The current track (N, PX, PZ, PY, ... are its samples), building its road mesh and trestles,
+// and the questions physics asks about it: nearest sample, road height, road under a point.
+// the current track, filled in by buildTrack
+let N=0,PX,PZ,PY,TX,TZ,NX,NZ,HW,RAIL,CROSS,CROSSINGS=[],BRIDGE;
+const trackGroup=new THREE.Group();scene.add(trackGroup);
+function buildTrack(T){
+  N=T.n;PX=T.px;PZ=T.pz;PY=T.py;TX=T.tx;TZ=T.tz;NX=T.nx;NZ=T.nz;HW=T.hw;RAIL=T.rail;
+  const info=analyzeLoop(T,true);CROSSINGS=info.crossings;
+  CROSS=new Uint8Array(N);BRIDGE=new Uint8Array(N);const yDeck=new Float32Array(N);
+  for(const cx of CROSSINGS){
+    if(cx.bridge){ // a railed bridge on the upper arm; the lower arm runs underneath untouched
+      for(let i=0;i<N;i++)if(circDist(N,i,cx.ci)<=26){RAIL[i]=1;BRIDGE[i]=1}
+      continue;
+    }
+    for(let i=0;i<N;i++){
+      const dA=circDist(N,i,cx.ci),dB=circDist(N,i,cx.cj);
+      if(dA<=18||dB<=18)CROSS[i]=1;
+      if(dA<=22||dB<=22)RAIL[i]=0; // never let walls jut into the crossroads
+      // Lower the second crossing arm by 6cm across the overlap so the two decks never z-fight
+      if(dB<=18)yDeck[i]=-.06;
+      else if(dB<=22)yDeck[i]=-.06*(1-(dB-18)/4);
+    }
+  }
+  // True if world point (x,z) sits inside a non-adjacent arm of the track (used to suppress edges inside crossings)
+  const insideOther=(x,z,i)=>{
+    if(!CROSS[i])return false;
+    for(const cx of CROSSINGS){if(cx.bridge)continue;
+      const other=circDist(N,i,cx.ci)<=20?cx.cj:cx.ci;
+      for(let k=-16;k<=16;k++){
+        const j=((other+k)%N+N)%N,dx=x-PX[j],dz=z-PZ[j];
+        const al=dx*TX[j]+dz*TZ[j],lt=dx*NX[j]+dz*NZ[j];
+        if(Math.abs(al)<=SPACING*1.1&&Math.abs(lt)<HW[j]+.15)return true;
+      }
+    }
+    return false;
+  };
+  for(const o of[...trackGroup.children]){trackGroup.remove(o);if(o.geometry)o.geometry.dispose()}
+  const pos=[],col=[],uv=[],c=new THREE.Color();
+  const tri=(a,b,d,color,dir)=>{
+    const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=d[0]-a[0],vy=d[1]-a[1],vz=d[2]-a[2];
+    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+    if(nx*dir[0]+ny*dir[1]+nz*dir[2]<0){const t=b;b=d;d=t}
+    for(const p of[a,b,d]){pos.push(p[0],p[1],p[2]);uv.push((p[0]+p[1])/26,(p[2]-p[1])/26)}
+    c.set(color).convertSRGBToLinear();for(let k=0;k<3;k++)col.push(c.r,c.g,c.b);
+  };
+  const quad=(a,b,d,e,color,dir)=>{tri(a,b,d,color,dir);tri(a,d,e,color,dir)};
+  const pt=(i,o,y=0)=>[PX[i]+NX[i]*o,y+PY[i]+yDeck[i],PZ[i]+NZ[i]*o];
+  const UP=[0,1,0],DOWN=[0,-1,0],CARD=0x3c4149,TAPE=0xeae2d2;
+  for(let i=0;i<N;i++){
+    const j=(i+1)%N,hi=HW[i],hj=HW[j];
+    if(i<3){ // crisp checkered start line
+      for(let k=0;k<8;k++){const a=-1+k/4,b=-1+(k+1)/4;
+        quad(pt(i,a*(hi-1)),pt(i,b*(hi-1)),pt(j,b*(hj-1)),pt(j,a*(hj-1)),(k+i)%2?0xf6f2e8:0x23272d,UP)}
+    }else quad(pt(i,-hi+1),pt(i,hi-1),pt(j,hj-1),pt(j,-hj+1),Math.floor(i/40)%2?CARD:0x373c44,UP);
+    // Solid underside at y=-2.05 closes the deck so it casts a solid shadow
+    quad(pt(i,-hi,-2.05),pt(i,hi,-2.05),pt(j,hj,-2.05),pt(j,-hj,-2.05),0x252930,DOWN);
+    // Crisp warm off-white center dashes (pause cleanly inside the crossroads)
+    if(i%10<5&&i>3&&!insideOther(PX[i],PZ[i],i))quad(pt(i,-.16,.03),pt(i,.16,.03),pt(j,.16,.03),pt(j,-.16,.03),0xeee7d8,UP);
+    const cc=Math.floor(i/3)%2?0xde4537:0xf4efe4;
+    for(const s of[-1,1]){
+      const out=[NX[i]*s,0,NZ[i]*s];
+      const p0=pt(i,s*hi,0),p1=pt(j,s*hj,0),inX=insideOther((p0[0]+p1[0])*.5,(p0[2]+p1[2])*.5,i);
+      if(RAIL[i]||inX)quad(pt(i,s*hi),pt(i,s*(hi-1)),pt(j,s*(hj-1)),pt(j,s*hj),CARD,UP);
+      else quad(pt(i,s*hi,.02),pt(i,s*(hi-1),.02),pt(j,s*(hj-1),.02),pt(j,s*hj,.02),cc,UP);          // crisp red/white racing curbs
+      if(!inX){
+        quad(pt(i,s*hi,0),pt(j,s*hj,0),pt(j,s*hj,-.38),pt(i,s*hi,-.38),0x2c3037,out);              // slate rim
+        quad(pt(i,s*hi,-.38),pt(j,s*hj,-.38),pt(j,s*hj,-1.72),pt(i,s*hi,-1.72),0x5e4937,out);      // warm Nordic timber fascia
+        quad(pt(i,s*hi,-1.72),pt(j,s*hj,-1.72),pt(j,s*hj,-2.05),pt(i,s*hi,-2.05),0x3b3129,out);    // dark bottom beam
+      }
+      if(RAIL[i]){ // clean Nordic timber/steel guardrail
+        const r1=hi-.35,r2=hj-.35,H=1.45,wc=i%6<1?0x584434:0x785e47;
+        quad(pt(i,s*r1,0),pt(j,s*r2,0),pt(j,s*r2,H),pt(i,s*r1,H),wc,[-out[0],0,-out[2]]);
+        quad(pt(i,s*r1,H),pt(j,s*r2,H),pt(j,s*hj,H),pt(i,s*hi,H),0xd8cab4,UP);
+        quad(pt(i,s*hi,0),pt(j,s*hj,0),pt(j,s*hj,H),pt(i,s*hi,H),wc,out);
+      }
+    }
+  }
+  // Clean crossroads corner markers + subtle painted X
+  for(const cx of CROSSINGS){if(cx.bridge)continue;
+    const ang=Math.atan2(TX[cx.ci],TZ[cx.ci]),ca=Math.cos(ang),sa=Math.sin(ang),y0=PY[cx.ci];
+    const local=(lx,lz,y)=>[cx.x+lx*ca+lz*sa,y+y0,cx.z-lx*sa+lz*ca];
+    const hw=Math.min(cx.hwA,cx.hwB);
+    for(const[sx,sz]of[[-1,-1],[1,-1],[1,1],[-1,1]]){
+      const mx=sx*(hw-.6),mz=sz*(hw-.6),ux=-sz*2.0,uz=sx*2.0,vx=sx*.9,vz=sz*.9;
+      quad(local(mx-ux-vx,mz-uz-vz,.04),local(mx+ux-vx,mz+uz-vz,.04),local(mx+ux+vx,mz+uz+vz,.04),local(mx-ux+vx,mz-uz+vz,.04),TAPE,UP);
+    }
+    for(const sg of[-1,1]){
+      const L=hw*.48,W=.22;
+      quad(local(-L-W,-sg*L+W,.038),local(-L+W,-sg*L-W,.038),local(L+W,sg*L-W,.038),local(L-W,sg*L+W,.038),0xc8c0b2,UP);
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.computeVertexNormals();
+  const road=new THREE.Mesh(geo,roadMat);road.receiveShadow=true;road.castShadow=true;trackGroup.add(road);
+  const pierMat=lam(0x525860),legMat=lam(0x6b523c),beamMat=lam(0x584331);
+  // Minimalist Nordic timber-and-steel Start/Finish gantry right over the checkered line
+  {
+    const hw0=HW[0]+.65,rot0=Math.atan2(TX[0],TZ[0]),gG=new THREE.Group();
+    gG.position.set(PX[0],PY[0],PZ[0]);gG.rotation.y=rot0;
+    for(const s of[-1,1]){
+      const post=new THREE.Mesh(new THREE.BoxGeometry(.75,8.6,.75),legMat);
+      post.position.set(s*hw0,4.1,0);post.castShadow=true;post.receiveShadow=true;gG.add(post);
+      const foot=new THREE.Mesh(new THREE.BoxGeometry(1.3,.5,1.3),pierMat);
+      foot.position.set(s*hw0,.15,0);gG.add(foot);
+    }
+    const topB=new THREE.Mesh(new THREE.BoxGeometry(hw0*2+1.2,.85,.85),lam(0x2d323a));
+    topB.position.set(0,8.35,0);topB.castShadow=true;gG.add(topB);
+    const strip=new THREE.Mesh(new THREE.BoxGeometry(hw0*1.4,.28,.92),lam(0xf5f0e6));
+    strip.position.set(0,8.35,0);gG.add(strip);
+    const accent=new THREE.Mesh(new THREE.BoxGeometry(hw0*.38,.28,.96),lam(0xde4537));
+    accent.position.set(0,8.35,0);gG.add(accent);
+    trackGroup.add(gG);
+  }
+  // Engineered twin-leg Nordic timber trestles with horizontal cross-ties
+  // a leg must not stand on a lower stretch of road (under a bridge, or below a ridge)
+  const onLower=(x,z,i)=>{for(let j=0;j<N;j+=2){if(circDist(N,i,j)<30||PY[j]>PY[i]-1)continue;
+    const dx=x-PX[j],dz=z-PZ[j];if(dx*dx+dz*dz<(HW[j]+2.5)**2)return true}return false};
+  for(let i=0;i<N;i+=18){
+    if(CROSS[i])continue;
+    const span=HW[i]*.56;
+    if([-1,1].some(s=>onLower(PX[i]+NX[i]*s*span,PZ[i]+NZ[i]*s*span,i)))continue;
+    const g=groundAt(PX[i],PZ[i]),h=Math.max(4,PY[i]-g.y-2),rot=Math.atan2(TX[i],TZ[i])+Math.PI/2;
+    const tr=new THREE.Group();tr.position.set(PX[i],PY[i],PZ[i]);tr.rotation.y=rot;
+    for(const s of[-1,1]){
+      const leg=new THREE.Mesh(new THREE.BoxGeometry(.7,h,.7),legMat);
+      leg.position.set(0,g.y-PY[i]+h/2,s*span);leg.castShadow=true;leg.receiveShadow=true;tr.add(leg);
+      const pier=new THREE.Mesh(new THREE.BoxGeometry(1.7,g.water?1.8:.9,1.7),pierMat);
+      pier.position.set(0,g.y-PY[i]+(g.water?.6:.3),s*span);pier.castShadow=true;pier.receiveShadow=true;tr.add(pier);
+    }
+    const tieY=g.y-PY[i]+h*.52;
+    const tie=new THREE.Mesh(new THREE.BoxGeometry(.48,.55,span*2+.5),beamMat);
+    tie.position.set(0,tieY,0);tie.castShadow=true;tr.add(tie);
+    const cap=new THREE.Mesh(new THREE.BoxGeometry(.85,.65,span*2+1.2),beamMat);
+    cap.position.set(0,-2.35,0);cap.castShadow=true;tr.add(cap);
+    trackGroup.add(tr);
+  }
+  // Subtle roadside delineator posts along sharp unrailed corner drop-offs
+  const delPostG=new THREE.BoxGeometry(.22,1.15,.22),delTipG=new THREE.BoxGeometry(.26,.32,.26);
+  const delPostM=lam(0x2b3036),delTipM=new THREE.MeshBasicMaterial({color:srgb(0xef5344)});
+  for(let i=6;i<N-4;i+=5){
+    if(RAIL[i]||CROSS[i])continue;
+    const j=(i+6)%N,cross=TX[i]*TZ[j]-TZ[i]*TX[j],ang=Math.abs(Math.atan2(cross,TX[i]*TX[j]+TZ[i]*TZ[j]));
+    if(ang<.32)continue;
+    const outSide=cross>0?-1:1,ox=PX[i]+NX[i]*outSide*(HW[i]-.25),oz=PZ[i]+NZ[i]*outSide*(HW[i]-.25);
+    if(insideOther(ox,oz,i))continue;
+    const p=new THREE.Mesh(delPostG,delPostM);p.position.set(ox,PY[i]+.58,oz);p.castShadow=true;trackGroup.add(p);
+    const tip=new THREE.Mesh(delTipG,delTipM);tip.position.set(ox,PY[i]+1.02,oz);trackGroup.add(tip);
+  }
+  buildScenery(T);
+}
+const roadMat=new THREE.MeshPhongMaterial({vertexColors:true,map:grain,shininess:0,specular:0});
+function nearest(x,z,start,win){
+  let best=start,bd=1e18;
+  for(let k=-win;k<=win;k++){const i=((start+k)%N+N)%N,dx=x-PX[i],dz=z-PZ[i],d=dx*dx+dz*dz;if(d<bd){bd=d;best=i}}
+  return best;
+}
+function nearestAll(x,z){
+  let best=0,bd=1e18;
+  for(let i=0;i<N;i+=4){const dx=x-PX[i],dz=z-PZ[i],d=dx*dx+dz*dz;if(d<bd){bd=d;best=i}}
+  return nearest(x,z,best,5);
+}
+const wrapI=i=>((Math.round(i)%N)+N)%N;
+// height of the road surface at (x,z), on the stretch of road around sample i
+function surfY(i,x,z){const al=(x-PX[i])*TX[i]+(z-PZ[i])*TZ[i],j=al>=0?(i+1)%N:(i-1+N)%N;return PY[i]+(PY[j]-PY[i])*Math.min(1,Math.abs(al)/SPACING)}
+// rise per unit of road at sample i
+const slopeAt=i=>(PY[(i+1)%N]-PY[(i-1+N)%N])/(2*SPACING);
+// the road under (x,z) whose surface lies between heights lo and hi: the highest such sample, or -1
+function deckAt(x,z,lo,hi){
+  let best=-1,by=-1e9;
+  for(let i=0;i<N;i+=3){const dx=x-PX[i],dz=z-PZ[i],r=HW[i]+4;if(dx*dx+dz*dz>r*r)continue;
+    const k=nearest(x,z,i,3),lat=(x-PX[k])*NX[k]+(z-PZ[k])*NZ[k];if(Math.abs(lat)>HW[k]+.2)continue;
+    const y=surfY(k,x,z);if(y>=lo&&y<=hi&&y>by){by=y;best=k}}
+  return best;
+}
+// the height effects and items sit at: the road (or wreck) of the nearest car, else the nearest road
+function baseY(x,z){
+  let best=null,bd=36;
+  for(const c of cars){const d=(c.x-x)**2+(c.z-z)**2;if(d<bd&&c.mesh&&c.mesh.root.visible){bd=d;best=c}}
+  if(best)return best.falling||best.crashed?best.y:best.gy;
+  return N?PY[nearestAll(x,z)]:0;
+}
+

@@ -1,0 +1,6 @@
+// Ledge Rush · Start-up: builds the first track, shows the lobby and starts the frame loop. Also the test hook window.__game.
+rollTrack();renderSlots();requestAnimationFrame(frame);
+if(!document.hasFocus())$('focus').style.display='grid';
+window.__camH=()=>camD;
+window.__game={get state(){return state},get cars(){return cars},get N(){return N},get pickups(){return pickups},get hazards(){return hazards},get planes(){return planes},get dropCrates(){return dropCrates},get erasers(){return erasers},get swaps(){return swaps},ITEMS,get seed(){return trackSeed},get look(){return look},LOOKS,
+  join,startMatch,quickStart,useItem,giveItem,netSnapshot,netSnap,CAM,net,NETCFG,groundAt,get views(){return views},get battle(){return battle},get roundTime(){return roundTime},set roundTime(v){roundTime=v},randomTrack,validLoop,analyzeLoop,sampleLoop,setTrack,SPECS,FEEL,KB,sim(sec){for(let k=0;k<sec/STEP;k++){update(STEP);if(k%2)aimCamera(STEP*2)}},get crates(){return crates},get stats(){return SD},statsDeath,sev,get leader(){return leader},get T(){return{PX,PZ,PY,TX,TZ,NX,NZ,HW,RAIL,CROSS,CROSSINGS,BRIDGE}},place,TRACKS,get track(){return curTrack},get trackMode(){return trackMode},set trackMode(v){trackMode=v;rollTrack();renderSlots()},deckAt,surfY};

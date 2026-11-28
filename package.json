@@ -5,12 +5,17 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "bundle": "node tools/bundle.js"
   },
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "three": "0.128.0"
   }
 }

@@ -1,0 +1,176 @@
+// Ledge Rush · Driving, collisions, falling and landing, and following progress along the road.
+// ================= physics =================
+const G=54; // gravity
+function drive(c,inp,dt){
+  const S=c.spec,fx=Math.sin(c.h),fz=Math.cos(c.h),rx=-fz,rz=fx;
+  c.steer+=(inp.steer-c.steer)*Math.min(1,dt*FEEL.steerRate);
+  c.boostT=Math.max(0,c.boostT-dt);c.slickT=Math.max(0,c.slickT-dt);c.knockT=Math.max(0,c.knockT-dt);
+  c.shieldT=Math.max(0,c.shieldT-dt);c.phaseT=Math.max(0,c.phaseT-dt);c.springT=Math.max(0,c.springT-dt);c.rampCd=Math.max(0,c.rampCd-dt);
+  if(c.y-c.gy>.15){
+    c.h-=c.steer*S.turn*.3*dt;c.h+=c.w*dt;c.w*=Math.exp(-1.5*dt);
+    c.vx*=1-.12*dt;c.vz*=1-.12*dt;c.charge=0;
+    c.vf=c.vx*fx+c.vz*fz;c.vr=c.vx*rx+c.vz*rz;c.slip=0;
+    return;
+  }
+  let vf=c.vx*fx+c.vz*fz,vr=c.vx*rx+c.vz*rz;
+  const boosting=c.boostT>0,slick=c.slickT>0;
+  const maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1);
+  const thr=boosting&&inp.thr>=0?Math.max(inp.thr,.7):inp.thr;
+  if(thr>0){const k=Math.max(0,vf)/maxV;vf+=S.accel*(boosting?FEEL.boostAccel:1)*thr*dt*Math.max(0,1-k*k)} // strong pull that tapers late
+  else if(thr<0){if(vf>1)vf+=thr*S.brake*dt;else vf=Math.max(-15,vf+thr*30*dt)}
+  else vf-=vf*1.1*dt;
+  vf-=vf*.12*dt;
+  if(vf>maxV)vf-=(vf-maxV)*Math.min(1,2.5*dt);
+  const drift=inp.hb&&Math.abs(vf)>6,auth=Math.max(.35,Math.min(1,Math.abs(vf)/6))*(vf<-.5?-1:1);
+  c.h-=c.steer*(drift?S.driftTurn:S.turn)*auth*dt*(1-Math.abs(vf)/maxV*FEEL.speedSteer)*(slick?.3:1);
+  c.h+=c.w*dt;c.w*=Math.exp(-(slick?1.2:FEEL.spinDamp)*dt);
+  let grip=drift?S.driftGrip:(Math.abs(c.steer)>.7&&vf>S.maxV*.7?S.grip*FEEL.cornerGrip:S.grip);
+  if(c.knockT>0)grip*=FEEL.knockGrip;
+  if(slick)grip=.5;
+  vr-=vr*Math.min(1,grip*dt);
+  if(drift)vf-=vf*.3*dt;
+  // drift boost: slide for a while, straighten up, get a kick
+  if(Math.abs(vr)>5&&vf>12&&!slick&&c.knockT<=0){c.charge=Math.min(FEEL.driftMax,c.charge+dt);c.chargeHold=.22}
+  else if(c.charge>0&&(c.chargeHold-=dt)<=0){
+    if(c.charge>=FEEL.driftMin){
+      c.boostT=Math.max(c.boostT,(FEEL.boostBase+FEEL.boostExtra*(c.charge-FEEL.driftMin)/(FEEL.driftMax-FEEL.driftMin))*S.boost);
+      emit('burst',c.x-fx*2,c.z-fz*2,0xff8a1f,8,10);rumble(c,.35,160);
+    }
+    c.charge=0;
+  }
+  c.vf=vf;c.vr=vr;c.slip=Math.abs(vr);
+  c.vx=fx*vf+rx*vr;c.vz=fz*vf+rz*vr;
+  // hills: slower up, faster down
+  const sl=slopeAt(c.idx)*FEEL.hill;c.vx-=TX[c.idx]*sl*G*dt;c.vz-=TZ[c.idx]*sl*G*dt;
+}
+const massOf=b=>b.m*(b.shieldT>0?3:1);
+// Bodies are one or two circles along their length. Hits apply an impulse at the contact point,
+// so a clip on the tail spins a car and a square hit from behind shoves it forward.
+function collide(a,b){
+  if(a.phaseT>0||b.phaseT>0)return;
+  if((a.crate&&a.owner===b&&a.arm>0)||(b.crate&&b.owner===a&&b.arm>0))return;
+  const dx=b.x-a.x,dz=b.z-a.z,R=a.reach+b.reach;
+  if(dx*dx+dz*dz>R*R||Math.abs(a.y-b.y)>1.5)return;
+  const sa=Math.sin(a.h),ca=Math.cos(a.h),sb=Math.sin(b.h),cb=Math.cos(b.h),rr=a.cr+b.cr;
+  let ov=0,nx=0,nz=0,px=0,pz=0;
+  for(const oa of a.circles){const ax=a.x+sa*oa,az=a.z+ca*oa;
+    for(const ob of b.circles){const ex=b.x+sb*ob-ax,ez=b.z+cb*ob-az,d2=ex*ex+ez*ez;
+      if(d2<rr*rr){const d=Math.sqrt(d2)||.001,o=rr-d;if(o>ov){ov=o;nx=ex/d;nz=ez/d;px=ax+nx*(a.cr-o/2);pz=az+nz*(a.cr-o/2)}}}}
+  if(ov<=0)return;
+  const ma=massOf(a),mb=massOf(b),ia=1/ma,ib=1/mb,s=ia+ib;
+  a.x-=nx*ov*ia/s;a.z-=nz*ov*ia/s;b.x+=nx*ov*ib/s;b.z+=nz*ov*ib/s;
+  const rax=px-a.x,raz=pz-a.z,rbx=px-b.x,rbz=pz-b.z;
+  const vn=(b.vx+b.w*rbz-a.vx-a.w*raz)*nx+(b.vz-b.w*rbx-a.vz+a.w*rax)*nz;
+  if(vn>=0)return;
+  const Ia=a.I*ma/a.m,Ib=b.I*mb/b.m,cra=raz*nx-rax*nz,crb=rbz*nx-rbx*nz;
+  const j=(-(1+FEEL.restitution)*vn+FEEL.bumpKick)/(s+cra*cra/Ia+crb*crb/Ib);
+  a.vx-=j*nx*ia;a.vz-=j*nz*ia;a.w-=cra*j/Ia;
+  b.vx+=j*nx*ib;b.vz+=j*nz*ib;b.w+=crb*j/Ib;
+  if(!a.crate&&!b.crate){a.hitBy=b;b.hitBy=a;a.hitAt=b.hitAt=roundTime}
+  else if(a.crate&&a.owner&&a.owner!==b&&!b.crate){b.hitBy=a.owner;b.hitAt=roundTime}
+  else if(b.crate&&b.owner&&b.owner!==a&&!a.crate){a.hitBy=b.owner;a.hitAt=roundTime}
+  a.w=clamp(a.w,-7,7);b.w=clamp(b.w,-7,7);
+  const hard=-vn;
+  if(hard>5){
+    a.knockT=Math.max(a.knockT,clamp(j*ia*.03,0,.4));b.knockT=Math.max(b.knockT,clamp(j*ib*.03,0,.4));
+    shake=Math.min(1,shake+hard/40);rumble(a,hard/25,140);rumble(b,hard/25,140);
+    emit('sparks',px,pz);bodyHit(a,px,pz,hard);bodyHit(b,px,pz,hard);
+  }
+}
+function crashBody(b,g){
+  b.y=g.y;b.vx=b.vz=b.vy=0;b.crashed=true;b.crashT=0;b.inWater=g.water;
+  if(b.crate){
+    emit('burst',b.x,b.z,g.water?0x9ef7f4:0xc4955a,12,15,g.y+1);
+    if(g.water)emit('ring',b.x,b.z,8,0xd8fffe,g.y+.25);
+    return;
+  }
+  wreckLook(b);statsDeath(b,g.water?'splash':'pancake');
+  if(g.water){
+    emit('burst',b.x,b.z,0x8ef5f2,22,19,g.y+1.1);
+    emit('ring',b.x,b.z,11,0xe2fffd,g.y+.25);
+  }else{
+    emit('burst',b.x,b.z,COLORS[b.slot],18,18,g.y+1.2);
+    emit('burst',b.x,b.z,0xff8a1f,10,14,g.y+1.4);
+  }
+  shake=Math.min(1,shake+.55);rumble(b,1,420);
+}
+// Progress follows the road sample a body is on. A drop onto another stretch of road moves it at once: a short cut
+// counts, but a drop that skips most of a lap counts as dropping a lap behind instead (and that lap is no record).
+function trackProg(b,i,drop){
+  const old=b.prog,rel=((i-lastBase)%N+N)%N,dd=rel-b.rel;
+  b.idx=i;
+  if(dd<-N/2)b.lap++;else if(dd>N/2)b.lap--;
+  b.rel=rel;b.prog=b.lap*N+rel;
+  if(drop&&b.prog-old>N*SKIP){b.lap--;b.prog-=N;b.lapOk=false}
+}
+const SKIP=.35;
+// heights are world heights; gy is the road surface under a body (or the last one it left)
+function track(b,dt){
+  if(b.falling){
+    if(b.crashed){b.crashT+=dt;return}
+    b.fallT=(b.fallT||0)+dt;const y0=b.y;
+    b.vy-=G*dt;b.y+=b.vy*dt;b.x+=b.vx*dt;b.z+=b.vz*dt;b.vx*=1-.3*dt;b.vz*=1-.3*dt;
+    if(b.vy<0){const k=deckAt(b.x,b.z,b.y-.05,y0+.05);if(k>=0){land(b,k,true);return}} // caught by a lower stretch of road
+    const g=groundAt(b.x,b.z);
+    if(b.y<=g.y)crashBody(b,g);
+    return;
+  }
+  const y0=b.y,air=y0>b.gy+.02,prevVy=b.vy;
+  b.x+=b.vx*dt;b.z+=b.vz*dt;
+  if(b.crate){b.h+=b.w*dt;b.w*=Math.exp(-3*dt);if(b.arm>0)b.arm=Math.max(0,b.arm-dt);if(b.rampCd>0)b.rampCd=Math.max(0,b.rampCd-dt)}
+  trackProg(b,nearest(b.x,b.z,b.idx,25),false);
+  // Support: progress stays on b.idx; at a flat crossroads the other arm (at the same height) holds the car up too
+  let sup=b.idx,lat=(b.x-PX[sup])*NX[sup]+(b.z-PZ[sup])*NZ[sup],hw=HW[sup];
+  if(Math.abs(lat)>hw+.2){
+    const alt=deckAt(b.x,b.z,b.gy-1.2,b.gy+1.2);
+    if(alt>=0){sup=alt;lat=(b.x-PX[alt])*NX[alt]+(b.z-PZ[alt])*NZ[alt];hw=HW[alt]}
+  }
+  let onDeck=Math.abs(lat)<=hw+.2;
+  const lim=hw-.35-b.rr,sy=surfY(sup,b.x,b.z);
+  if(RAIL[sup]&&Math.abs(lat)>lim&&y0-sy<2){
+    const sg=Math.sign(lat),push=Math.abs(lat)-lim;
+    b.x-=NX[sup]*sg*push;b.z-=NZ[sup]*sg*push;
+    const vn=(b.vx*NX[sup]+b.vz*NZ[sup])*sg;
+    if(vn>0){b.vx-=NX[sup]*sg*vn*1.35;b.vz-=NZ[sup]*sg*vn*1.35;if(vn>8){shake=Math.min(1,shake+vn/50);rumble(b,vn/30,120)}}
+    onDeck=true;
+  }
+  b.overRoad=onDeck;
+  if(onDeck){
+    if(!air){
+      const vr=clamp((sy-y0)/dt,-40,40);
+      if(sy<y0-1e-4&&vr<b.vy-G*dt){b.vy-=G*dt;b.y=y0+b.vy*dt} // the road drops away faster than the car falls: airborne over the crest
+      else{b.y=sy;b.vy=vr}
+    }else{
+      b.vy-=G*dt;b.y+=b.vy*dt;
+      if(b.y<=sy){
+        b.y=sy;b.vy=(b.vx*TX[sup]+b.vz*TZ[sup])*slopeAt(sup);
+        if(!b.crate&&prevVy<-8){emit('burst',b.x,b.z,0xd8ad76,6,7,.3);rumble(b,.25,80)}
+      }
+    }
+    b.gy=sy;
+    if(b.y<=sy+.02&&sup===b.idx&&Math.abs(lat)<hw-2&&!CROSS[sup])b.safe=sup;
+    return;
+  }
+  // past the edge: fly on while above the road it left, and land on any road below on the way down
+  if(air){
+    b.vy-=G*dt;b.y+=b.vy*dt;
+    if(b.vy<0){const k=deckAt(b.x,b.z,b.y-.05,y0+.05);if(k>=0){land(b,k,false);return}}
+    if(b.y>b.gy)return;
+  }
+  b.falling=true;b.fallT=0;b.fallAt=roundTime;b.fellBy=b.hitBy&&roundTime-b.hitAt<3.5?b.hitBy:null;
+  b.vy=air?Math.min(prevVy,-4):Math.max(b.vy,0)+2;
+  b.spin=[(Math.random()-.5)*6,(Math.random()-.5)*4,(Math.random()-.5)*6];rumble(b,.5,300);
+  if(b.mesh&&b.mesh.contact)b.mesh.contact.visible=false;
+}
+// set down on road sample k from a fall or a flight
+function land(b,k,fell){
+  const y=surfY(k,b.x,b.z),hard=-b.vy;
+  b.y=b.gy=y;b.vy=(b.vx*TX[k]+b.vz*TZ[k])*slopeAt(k);trackProg(b,k,true);
+  if(fell){
+    b.falling=false;b.fallT=0;b.fellBy=null;b.spin=[0,0,0];
+    const m=b.mesh;if(m&&m.rig){m.rig.rotation.set(0,0,0);m.contact.visible=true}else if(m)m.root.rotation.set(0,b.h,0);
+  }
+  b.vx*=.88;b.vz*=.88;b.knockT=Math.max(b.knockT||0,.3);
+  if(!b.crate){emit('burst',b.x,b.z,0xd8ad76,12,12,.3);shake=Math.min(1,shake+clamp(hard/60,.1,.4));rumble(b,clamp(hard/30,.3,.8),200);b.drops=(b.drops|0)+1}
+}
+

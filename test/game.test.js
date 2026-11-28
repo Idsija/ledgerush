@@ -1,0 +1,254 @@
+// Browser checks: the page loads every way it is served, and the physics behaves.
+// The game runs in headless Chromium with a seeded Math.random and the frame loop held, so checks step the
+// simulation themselves and every run is the same. Top-level names in js/*.js (drive, track, PX, FEEL, ...)
+// are page globals, so the checks call them directly.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { ROOT, playwright, startServer, launch, openGame } = require('./browser');
+const { bundle } = require('../tools/bundle');
+
+const skip = playwright ? false : 'Playwright is not installed (npm i --no-save playwright && npx playwright install chromium)';
+let server, browser;
+
+test.describe('browser', { skip }, () => {
+  test.before(async () => { server = await startServer(); browser = await launch(); });
+  test.after(async () => { if (browser) await browser.close(); if (server) server.stop(); });
+
+  // ---------- loading ----------
+  test('server.js serves the page, its stylesheet and scripts, and nothing else', async () => {
+    const html = await (await fetch(server.url + '/')).text();
+    const files = ['style.css', ...html.match(/js\/[a-z0-9-]+\.js/g)];
+    assert.ok(files.length > 5);
+    for (const f of files) {
+      const r = await fetch(server.url + '/' + f);
+      assert.equal(r.status, 200, f);
+      assert.match(r.headers.get('content-type'), f.endsWith('.css') ? /text\/css/ : /javascript/);
+    }
+    for (const f of ['server.js', 'package.json', 'js/../server.js', 'js/core.js.bak', 'tools/bundle.js', '.git/config'])
+      assert.equal((await fetch(server.url + '/' + f)).status, 404, f);
+  });
+
+  for (const [how, url] of [
+    ['through server.js', () => server.url + '/'],
+    ['as a local file (static hosting)', () => 'file://' + path.join(ROOT, 'index.html')],
+  ]) {
+    test(`the game starts ${how} without errors`, async () => {
+      const page = await openGame(browser, url());
+      const r = await page.evaluate(() => ({ state: __game.state, N: __game.N, slots: document.querySelectorAll('#slots .slot').length }));
+      assert.deepEqual(page.errors, []);
+      assert.equal(r.state, 'lobby');
+      assert.ok(r.N > 100);
+      assert.equal(r.slots, 4);
+      await page.close();
+    });
+  }
+
+  test('the single-file bundle plays exactly like the split files', async () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ledgerush-')), 'ledge-rush.html');
+    fs.writeFileSync(file, bundle());
+    assert.ok(!/<script src="js\//.test(fs.readFileSync(file, 'utf8')));
+    const run = async url => {
+      const page = await openGame(browser, url, { store: { 'lr2-mode': 'race', 'lr2-track': 'ridge' } });
+      const out = await page.evaluate(() => {
+        for (let k = 0; k < 4; k++) __game.join('cpu' + k);
+        __game.startMatch(); __game.sim(10);
+        return __game.cars.map(c => [c.x, c.z, c.y, c.prog].map(v => v.toFixed(4)).join(',')).join(';');
+      });
+      assert.deepEqual(page.errors, []);
+      await page.close();
+      return out;
+    };
+    assert.equal(await run('file://' + file), await run(server.url + '/'));
+  });
+
+  // ---------- physics ----------
+  // opens the game on a track with the given cars (indexes into SPECS) seated as CPU drivers, in practice mode
+  async function race(track, carIds, mode = 'practice', store = {}) {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': mode, 'lr2-track': track, ...store } });
+    await page.evaluate(ids => { slots = ids.map((car, k) => ({ src: 'cpu' + k, car, mode: 'turn' })); startMatch(); }, carIds);
+    return page;
+  }
+
+  test('every car gets close to its top speed on the level, never past it, and brakes to a stop', async () => {
+    const page = await race('classic', [0, 1, 2, 3]);
+    const rows = await page.evaluate(() => {
+      const hill = FEEL.hill; FEEL.hill = 0; // level road
+      const out = cars.map(c => {
+        place(c, 100, 0);
+        let top = 0;
+        for (let t = 0; t < 6; t += STEP) { drive(c, { thr: 1, steer: 0, hb: false }, STEP); top = Math.max(top, Math.hypot(c.vx, c.vz)); }
+        let stop = 0;
+        while (Math.hypot(c.vx, c.vz) > 1 && stop < 5) { drive(c, { thr: -1, steer: 0, hb: false }, STEP); stop += STEP; }
+        return { id: c.spec.id, maxV: c.spec.maxV, top, stop };
+      });
+      FEEL.hill = hill;
+      return out;
+    });
+    for (const r of rows) {
+      assert.ok(r.top > r.maxV * .9, `${r.id} reaches ${r.top.toFixed(1)} of ${r.maxV}`);
+      assert.ok(r.top <= r.maxV, `${r.id} stays under its top speed without a boost`);
+      assert.ok(r.stop < 1.5, `${r.id} stops from top speed in ${r.stop.toFixed(2)} s`);
+    }
+    await page.close();
+  });
+
+  test('a car coasts faster downhill than uphill', async () => {
+    const page = await race('classic', [0]);
+    const [up, down] = await page.evaluate(() => {
+      const coast = want => {
+        let i = 0; while (i < N && !(want > 0 ? slopeAt(i) > .15 : slopeAt(i) < -.15)) i++;
+        const c = cars[0]; place(c, i, 0); c.vx = TX[i] * 20; c.vz = TZ[i] * 20;
+        for (let t = 0; t < .5; t += STEP) drive(c, { thr: 0, steer: 0, hb: false }, STEP);
+        return Math.hypot(c.vx, c.vz);
+      };
+      return [coast(1), coast(-1)];
+    });
+    assert.ok(down > up + 1, `downhill ${down.toFixed(1)} vs uphill ${up.toFixed(1)}`);
+    await page.close();
+  });
+
+  test('a head-on hit keeps total momentum, pushes the cars apart, and the heavier car is moved less', async () => {
+    const page = await race('classic', [1, 2]); // Dart (light) and Hauler (heavy)
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = 100;
+      place(a, i, 0); place(b, i, 0);
+      a.x = PX[i] - TX[i] * 1.5; a.z = PZ[i] - TZ[i] * 1.5; b.x = PX[i] + TX[i] * 1.5; b.z = PZ[i] + TZ[i] * 1.5;
+      a.vx = TX[i] * 20; a.vz = TZ[i] * 20; b.vx = -TX[i] * 20; b.vz = -TZ[i] * 20;
+      const p = () => [a.m * a.vx + b.m * b.vx, a.m * a.vz + b.m * b.vz], before = p();
+      collide(a, b);
+      return { before, after: p(), apart: (b.vx - a.vx) * TX[i] + (b.vz - a.vz) * TZ[i],
+        dA: Math.hypot(a.vx - TX[i] * 20, a.vz - TZ[i] * 20), dB: Math.hypot(b.vx + TX[i] * 20, b.vz + TZ[i] * 20), ma: a.m, mb: b.m };
+    });
+    assert.ok(Math.abs(r.before[0] - r.after[0]) < 1e-6 && Math.abs(r.before[1] - r.after[1]) < 1e-6, 'momentum is kept');
+    assert.ok(r.apart > 0, 'the cars move apart after the hit');
+    assert.ok(r.ma < r.mb && r.dA > r.dB, 'the light car takes the bigger change in speed');
+    await page.close();
+  });
+
+  test('a rail keeps a car on the road', async () => {
+    const page = await race('classic', [0]);
+    const r = await page.evaluate(() => {
+      let k = 0; while (k < N && !(RAIL[k] && !BRIDGE[k] && RAIL[(k + 8) % N] && RAIL[(k + N - 8) % N])) k++;
+      const c = cars[0]; place(c, k, .8); c.vx = NX[k] * 25; c.vz = NZ[k] * 25;
+      let fell = false, out = 0;
+      for (let t = 0; t < 1; t += STEP) {
+        track(c, STEP); if (c.falling) fell = true;
+        out = Math.max(out, Math.abs((c.x - PX[c.idx]) * NX[c.idx] + (c.z - PZ[c.idx]) * NZ[c.idx]) - HW[c.idx]);
+      }
+      return { k, fell, out };
+    });
+    assert.ok(r.k < 2000, 'found a railed stretch');
+    assert.equal(r.fell, false);
+    assert.ok(r.out <= 0, 'the car never got past the edge');
+    await page.close();
+  });
+
+  test('a car that drives off an open edge falls and crashes on the ground below', async () => {
+    const page = await race('classic', [0]);
+    const r = await page.evaluate(() => {
+      const open = k => { for (let d = -12; d <= 12; d++) { const j = (k + d + N) % N; if (RAIL[j] || CROSS[j] || BRIDGE[j]) return false; }
+        for (const o of [2, 6, 12]) if (deckAt(PX[k] + NX[k] * (HW[k] + o), PZ[k] + NZ[k] * (HW[k] + o), -1e9, 1e9) >= 0) return false;
+        return true; };
+      let k = 0; while (k < N && !open(k)) k += 3;
+      const c = cars[0]; place(c, k, .8); c.vx = NX[k] * 15; c.vz = NZ[k] * 15;
+      let fellAt = -1, t = 0;
+      for (; t < 5 && !c.crashed; t += STEP) { track(c, STEP); if (c.falling && fellAt < 0) fellAt = t; }
+      return { k, fellAt, t, crashed: c.crashed, y: c.y, ground: groundAt(c.x, c.z).y };
+    });
+    assert.ok(r.fellAt >= 0 && r.fellAt < .5, `falls off within half a second (${r.fellAt})`);
+    assert.equal(r.crashed, true);
+    assert.ok(Math.abs(r.y - r.ground) < 1e-6, 'the wreck lies on the ground');
+    await page.close();
+  });
+
+  for (const trackName of ['classic', 'ridge']) {
+    test(`on ${trackName}, a car on the bridge stays on it and a car on the road below stays below`, async () => {
+      const page = await race(trackName, [0]);
+      const r = await page.evaluate(() => {
+        const cx = CROSSINGS.find(q => q.bridge), c = cars[0];
+        const ride = k => {
+          place(c, k - 20, 0); let fell = false, y = null;
+          for (let t = 0; t < 2.4; t += STEP) {
+            c.vx = TX[c.idx] * 20; c.vz = TZ[c.idx] * 20; track(c, STEP);
+            if (c.falling) fell = true;
+            if (Math.abs(c.idx - k) < 3) y = c.y;
+          }
+          return { fell, y, road: PY[k] };
+        };
+        return { up: ride(cx.ci), down: ride(cx.cj) };
+      });
+      for (const arm of [r.up, r.down]) {
+        assert.equal(arm.fell, false);
+        assert.ok(arm.y !== null && Math.abs(arm.y - arm.road) < .5, `rides at ${arm.y} on a road at ${arm.road}`);
+      }
+      assert.ok(r.up.y - r.down.y > 7, 'the two arms pass at different heights');
+      await page.close();
+    });
+  }
+
+  test('on ridge, dropping off the ridge lands on the road below instead of crashing', async () => {
+    const page = await race('ridge', [0]);
+    const r = await page.evaluate(() => {
+      const [u, l] = analyzeLoop(curTrack).ledges[0], c = cars[0];
+      place(c, u, 0);
+      const dx = PX[l] - PX[u], dz = PZ[l] - PZ[u], d = Math.hypot(dx, dz);
+      c.vx = dx / d * 12; c.vz = dz / d * 12;
+      for (let t = 0; t < 4 && !(c.drops > 0) && !c.crashed; t += STEP) track(c, STEP);
+      return { drops: c.drops | 0, crashed: c.crashed, falling: c.falling, y: c.y, road: PY[c.idx], lower: PY[l], upper: PY[u] };
+    });
+    assert.equal(r.crashed, false);
+    assert.equal(r.falling, false);
+    assert.equal(r.drops, 1, 'it landed once');
+    assert.ok(Math.abs(r.y - r.road) < .5 && r.upper - r.y > 4, 'it is down on the lower road');
+    await page.close();
+  });
+
+  test('a drop that skips more than SKIP of a lap counts as a lap behind', async () => {
+    const page = await race('classic', [0]);
+    const r = await page.evaluate(() => {
+      const b = { idx: 10, rel: 10, lap: 0, prog: 10 };
+      trackProg(b, 10 + Math.floor(N * .2), true); const short = { lap: b.lap, lapOk: b.lapOk };
+      const c = { idx: 10, rel: 10, lap: 0, prog: 10 };
+      trackProg(c, 10 + Math.floor(N * .5), true);
+      return { short, long: { lap: c.lap, lapOk: c.lapOk, prog: c.prog }, N };
+    });
+    assert.deepEqual(r.short, { lap: 0, lapOk: undefined }, 'a short cut counts');
+    assert.equal(r.long.lap, -1);
+    assert.equal(r.long.lapOk, false, 'and that lap sets no record');
+    assert.ok(r.long.prog < 10, 'progress went back');
+    await page.close();
+  });
+
+  // ---------- whole races ----------
+  for (const trackName of ['classic', 'ridge', 'random']) {
+    test(`four CPU cars each drive a full lap of ${trackName} in practice, with no broken numbers`, async () => {
+      const page = await race(trackName, [0, 1, 2, 3]);
+      const r = await page.evaluate(() => {
+        __game.sim(75);
+        const nums = cars.flatMap(c => [c.x, c.z, c.y, c.vx, c.vz, c.vy, c.h, c.prog]);
+        return { N, laps: cars.map(c => c.prog / N), finite: nums.every(Number.isFinite) };
+      });
+      assert.deepEqual(page.errors, []);
+      assert.equal(r.finite, true);
+      for (const l of r.laps) assert.ok(l >= 1, `each car is at least a lap in (${r.laps.map(v => v.toFixed(2)).join(', ')})`);
+      await page.close();
+    });
+  }
+
+  for (const mode of ['race', 'battle']) {
+    test(`a ${mode === 'race' ? 'classic' : 'two-minute battle'} match with four CPU cars runs to its end`, async () => {
+      const page = await race('classic', [0, 1, 2, 3], mode, { 'lr2-battle': 120 });
+      const r = await page.evaluate(() => {
+        let t = 0; while (t < 900 && __game.state !== 'matchover') { __game.sim(5); t += 5; }
+        return { state: __game.state, t, finite: cars.every(c => [c.x, c.z, c.y].every(Number.isFinite)) };
+      });
+      assert.deepEqual(page.errors, []);
+      assert.equal(r.finite, true);
+      assert.equal(r.state, 'matchover', `ended after ${r.t} s`);
+      await page.close();
+    });
+  }
+});
