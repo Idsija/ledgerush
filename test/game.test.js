@@ -251,4 +251,52 @@ test.describe('browser', { skip }, () => {
       await page.close();
     });
   }
+  // ---------- sound ----------
+  test('sound starts after a key press, plays the race through, and stays quiet until then', async () => {
+    const page = await race('classic', [0, 1, 2, 3], 'race');
+    const before = await page.evaluate(() => { __game.sim(1); __audio.tick(1 / 60); return { ctx: !!__audio.ctx, counts: { ...__audio.counts } }; });
+    assert.equal(before.ctx, false, 'no AudioContext before a user gesture');
+    await page.keyboard.press('Shift');
+    const r = await page.evaluate(() => {
+      let t = 0; while (t < 900 && __game.state !== 'matchover') { __game.sim(1 / 30); __audio.tick(1 / 30); t += 1 / 30; }
+      __audio.tick(1 / 30);
+      return { state: __game.state, ctx: __audio.ctx.state, voices: __audio.voices, counts: __audio.counts };
+    });
+    assert.deepEqual(page.errors, []);
+    assert.equal(r.state, 'matchover');
+    assert.equal(r.ctx, 'running');
+    assert.equal(r.voices, 4, 'one engine voice per car');
+    const c = r.counts, uses = Object.keys(c).filter(k => k.startsWith('use:'));
+    assert.ok(c.count >= 4, 'countdown beeps and GO');
+    assert.ok((c.win || 0) + (c.nobody || 0) >= 5, 'a sting for every round');
+    assert.equal(c.match, 1, 'one fanfare for the match');
+    for (const k of ['pickup', 'hit', 'boost', 'out']) assert.ok(c[k] > 0, `${k} played (${JSON.stringify(c)})`);
+    assert.ok(uses.length >= 3, 'item sounds: ' + uses.join(', '));
+    await page.close();
+  });
+
+  test('the sound button cycles on, no music, off, and is remembered', async () => {
+    const page = await openGame(browser, server.url + '/');
+    const label = () => page.textContent('#snd');
+    assert.equal(await label(), 'Sound: on');
+    await page.click('#snd'); assert.equal(await label(), 'Sound: no music');
+    await page.click('#snd'); assert.equal(await label(), 'Sound: off');
+    await page.reload(); await page.waitForFunction(() => window.__audio);
+    assert.equal(await label(), 'Sound: off');
+    assert.equal(await page.evaluate(() => __audio.mode), 'off');
+    await page.close();
+  });
+
+  test('in split-screen battle each player hears their own car from their side of the screen', async () => {
+    const page = await race('classic', [0, 1], 'battle');
+    const r = await page.evaluate(() => {
+      slots = [{ src: 'kb0', car: 0, mode: 'turn' }, { src: 'kb1', car: 1, mode: 'turn' }]; startMatch(); __game.sim(4);
+      const [a, b] = cars; place(b, a.idx + Math.round(N / 2), 0, 0); __game.sim(1);
+      return { views: views.length, a: __audio.hear(a.x, a.z), b: __audio.hear(b.x, b.z) };
+    });
+    assert.equal(r.views, 2);
+    assert.ok(r.a.p < 0 && r.b.p > 0, JSON.stringify(r));
+    assert.ok(r.a.g > .8 && r.b.g > .8);
+    await page.close();
+  });
 });

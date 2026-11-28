@@ -213,5 +213,6 @@ function frame(now){
   while(acc>=STEP){update(STEP);acc-=STEP}
   netTick();
   sync(dt);
+  audioTick(dt);
   if(state==='lobby'&&$('lobby').style.display!=='none')pvTick(dt);
 }

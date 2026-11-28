@@ -131,7 +131,7 @@ function track(b,dt){
     const sg=Math.sign(lat),push=Math.abs(lat)-lim;
     b.x-=NX[sup]*sg*push;b.z-=NZ[sup]*sg*push;
     const vn=(b.vx*NX[sup]+b.vz*NZ[sup])*sg;
-    if(vn>0){b.vx-=NX[sup]*sg*vn*1.35;b.vz-=NZ[sup]*sg*vn*1.35;if(vn>8){shake=Math.min(1,shake+vn/50);rumble(b,vn/30,120)}}
+    if(vn>0){b.vx-=NX[sup]*sg*vn*1.35;b.vz-=NZ[sup]*sg*vn*1.35;if(vn>8){shake=Math.min(1,shake+vn/50);rumble(b,vn/30,120);if(!b.crate)emit('snd',1,b.x,b.z,vn)}}
     onDeck=true;
   }
   b.overRoad=onDeck;
