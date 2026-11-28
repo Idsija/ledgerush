@@ -9,6 +9,7 @@ const os = require('os');
 const path = require('path');
 const { ROOT, playwright, startServer, launch, openGame } = require('./browser');
 const { bundle } = require('../tools/bundle');
+const { loadGame } = require('./load-node');
 
 const skip = playwright ? false : 'Playwright is not installed (npm i --no-save playwright && npx playwright install chromium)';
 let server, browser;
@@ -293,20 +294,92 @@ test.describe('browser', { skip }, () => {
   });
 
   // ---------- whole races ----------
-  for (const trackName of ['classic', 'ridge', 'corkscrew', 'pretzel', 'leap', 'switchback', 'random']) {
-    test(`four CPU cars each drive a full lap of ${trackName} in practice, with no broken numbers`, async () => {
-      const page = await race(trackName, [0, 1, 2, 3]);
-      const r = await page.evaluate(() => {
-        __game.sim(75);
-        const nums = cars.flatMap(c => [c.x, c.z, c.y, c.vx, c.vz, c.vy, c.h, c.prog]);
-        return { N, laps: cars.map(c => c.prog / N), finite: nums.every(Number.isFinite) };
-      });
+  // CPU drivers work from the track data alone, so they must get round every hand-made track and random ones
+  // at racing speed. Four cars, one of each type, at the default (normal) level, power-ups and all.
+  const RANDOM_SEEDS = [3, 77, 1234, 31337, 99999], HANDMADE = Object.keys(loadGame()('TRACKS'));
+  for (const track of [...HANDMADE, ...RANDOM_SEEDS]) {
+    test(`four CPU cars each lap ${typeof track === 'string' ? 'the hand-made track ' + track : 'random track ' + track} twice in practice, at racing pace`, async () => {
+      const page = await race('classic', [0, 1, 2, 3]);
+      const rows = await page.evaluate(seed => {
+        const out = [];
+        for (const name of [typeof seed === 'string' ? seed : 'random']) {
+          setTrack(typeof seed === 'string' ? sampleLoop(TRACKS[name]) : randomTrack(seed));
+          slots = [0, 1, 2, 3].map(car => ({ src: 'cpu' + car, car, mode: 'turn' })); startMatch(); __game.sim(3);
+          const lapAt = cars.map(() => [0, null, null]); // when each car first reached one and two laps
+          for (let t = 0; t < 80 && cars.some(c => c.prog < 2 * N); t += .25) {
+            __game.sim(.25);
+            cars.forEach((c, k) => { for (const l of [1, 2]) if (lapAt[k][l] === null && c.prog >= l * N) lapAt[k][l] = t + .25; });
+          }
+          const nums = cars.flatMap(c => [c.x, c.z, c.y, c.vx, c.vz, c.prog]);
+          out.push({ name: typeof seed === 'string' ? name : 'random ' + seed, len: N * SPACING, laps: cars.map(c => c.prog / N), lapAt, finite: nums.every(Number.isFinite) });
+        }
+        return out;
+      }, track);
       assert.deepEqual(page.errors, []);
-      assert.equal(r.finite, true);
-      for (const l of r.laps) assert.ok(l >= 1, `each car is at least a lap in (${r.laps.map(v => v.toFixed(2)).join(', ')})`);
+      for (const r of rows) {
+        assert.equal(r.finite, true, r.name);
+        for (const l of r.laps) assert.ok(l >= 2, `${r.name}: every car does two laps in 80 s (${r.laps.map(v => v.toFixed(2)).join(', ')})`);
+        // a lap of the second lap's length at an average under 22 units/s would be the old crawl through the bends
+        const second = r.lapAt.map(t => t[2] - t[1]);
+        const best = Math.min(...second);
+        assert.ok(best < r.len / 26, `${r.name}: best lap ${best.toFixed(1)} s on a ${r.len.toFixed(0)} long track is racing pace`);
+      }
       await page.close();
     });
   }
+
+  test('harder CPU drivers are faster, and on ridge a hard one takes the drop on purpose', async () => {
+    const time = async (level, track) => {
+      const page = await race(track, [0], 'practice', { 'lr2-cpu': level });
+      const r = await page.evaluate(() => {
+        __game.sim(3); let t = 0; const start = Math.floor(cars[0].prog / N); let at = [];
+        for (; t < 120 && at.length < 4; t += .25) { __game.sim(.25); if (Math.floor(cars[0].prog / N) - start > at.length) at.push(t); }
+        return { laps: at.slice(1).map((v, k) => v - at[k]), drops: cars[0].drops | 0, level: cpuLevel };
+      });
+      assert.deepEqual(page.errors, []);
+      assert.equal(r.level, level);
+      await page.close();
+      return r;
+    };
+    const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+    const easy = await time('easy', 'classic'), hard = await time('hard', 'classic');
+    assert.equal(easy.laps.length, 3); assert.equal(hard.laps.length, 3);
+    assert.ok(avg(easy.laps) > avg(hard.laps) * 1.12, `easy ${avg(easy.laps).toFixed(1)} s a lap, hard ${avg(hard.laps).toFixed(1)} s`);
+    const ridge = await time('hard', 'ridge');
+    assert.ok(ridge.drops >= 1, 'it dropped off the ridge onto the road below at least once in three laps');
+    const switchback = await time('hard', 'switchback');
+    assert.ok(switchback.drops >= 1, 'on switchback it dropped onto the terrace below a hairpin at least once in three laps');
+  });
+
+  test('the CPU plan finds the shortcuts in the track data: the ridge drop, the switchback terraces and the leap jump', async () => {
+    const plan = async track => {
+      const page = await openGame(browser, server.url + '/', { store: { 'lr2-track': track } });
+      const r = await page.evaluate(() => { const P = planNow(); return { cuts: P.cuts.map(c => ({ flip: c.flip, gain: c.gain })), leaps: P.leaps.length, N }; });
+      assert.deepEqual(page.errors, []);
+      await page.close();
+      return r;
+    };
+    const ridge = await plan('ridge'), switchback = await plan('switchback'), leap = await plan('leap'), classic = await plan('classic');
+    assert.equal(ridge.cuts.filter(c => !c.flip).length, 1, 'ridge: one drop that runs the same way');
+    assert.equal(switchback.cuts.filter(c => c.flip).length, 2, 'switchback: a terrace below each of its two hairpins');
+    assert.equal(leap.leaps, 1, 'leap: one jump across the canyon');
+    assert.deepEqual([classic.cuts.length, classic.leaps], [0, 0], 'classic has no shortcut');
+    for (const t of [ridge, switchback]) for (const c of t.cuts) assert.ok(c.gain < t.N * .35, 'a shortcut never skips enough to cost a lap');
+  });
+
+  test('the lobby has a CPU level button that cycles easy, normal and hard and is remembered', async () => {
+    const page = await openGame(browser, server.url + '/');
+    const r = await page.evaluate(() => {
+      const b = document.getElementById('cpulvl'), seen = [b.textContent];
+      for (let k = 0; k < 3; k++) { b.click(); seen.push(b.textContent); }
+      document.getElementById('cpulvl').click();
+      return { seen, saved: JSON.parse(localStorage.getItem('lr2-cpu')) };
+    });
+    assert.deepEqual(r.seen, ['CPUnormal', 'CPUhard', 'CPUeasy', 'CPUnormal']);
+    assert.equal(r.saved, 'hard');
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
 
   for (const mode of ['race', 'battle']) {
     test(`a ${mode === 'race' ? 'classic' : 'two-minute battle'} match with four CPU cars runs to its end`, async () => {
