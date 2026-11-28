@@ -160,6 +160,14 @@ All tuning numbers live in three tables in `js/core.js`:
 
 The **Look** button switches between the PS1 filter (low resolution, dithering, reduced colours) and a clean full-resolution picture.
 
+## Sound
+
+Everything you hear is made in the browser with WebAudio; there are no audio files. Each car has an engine that rises with speed (each car type has its own pitch) and a tyre squeal when it slides. Picking up and using every power-up, hits, rail scrapes, landings, falls, wrecks, splashes, mines, the countdown, round wins and the match win all have their own sound, and a short four-bar music loop plays in the lobby (bass, chords, hats) and fills out with drums and a lead during a race.
+
+The **Sound** button (bottom right) cycles **on**, **no music** and **off**, and the choice is remembered. Browsers only allow sound after a click or key press, so the game stays silent until the first one.
+
+Who hears what: in classic every car is heard from the shared camera, panned left or right by where it is on screen. In split-screen battle each view listens around its own car and leans toward its side of the screen. This device's own players are louder than CPU cars and players on other devices. In network play every device makes its own sound from what the host sends, so a guest hears the same race as the host, mixed for its own players.
+
 ## Code layout
 
 There is no build step. `index.html` holds the page markup and loads `style.css`, Three.js r128 from cdnjs, and then the files in `js/` as plain scripts, in this order:
@@ -182,6 +190,7 @@ There is no build step. `index.html` holds the page markup and loads `style.css`
 | `js/round.js` | Round flow: the classic camera, eliminations, respawns, `update` (one fixed step) |
 | `js/battle.js` | Battle scoring and one view per player |
 | `js/render.js` | Drawing: syncing meshes, tags and badges, the PS1 post filter, the frame loop |
+| `js/audio.js` | Sound: engines, tyre squeal, effect sounds, stings and the music loop (`audioTick`, `sfx`, `hear`), and the Sound button |
 | `js/main.js` | Start-up, and the test hook `window.__game` |
 
 Things to know when you change the code:
@@ -208,10 +217,11 @@ npm test
 
 - the page loads with no errors each way, and the server serves the game files and nothing else;
 - every car nears but never passes its top speed on the level and brakes to a stop, hills pull, a head-on hit keeps momentum and moves the lighter car more, rails hold, open edges drop you to the ground, bridges and the road under them each keep their car, a ridge drop lands on the road below, and a drop that skips too much of a lap costs a lap;
-- four CPU cars each finish a lap on classic, ridge and a random track, and a classic match and a two-minute battle run to the end.
+- four CPU cars each finish a lap on classic, ridge and a random track, and a classic match and a two-minute battle run to the end;
+- sound waits for a key press, then a whole match plays engines, countdown, stings, hits and item sounds; the Sound button setting survives a reload; and in split-screen each player's car is panned to their side.
 
 To use a Chromium that Playwright did not install, set `CHROMIUM_PATH`.
 
 ## Status
 
-Prototype. Two hand-made tracks plus generated ones, placeholder papercraft visuals, no sound yet. Automated checks cover tracks and physics (`npm test`). Network play has been tested with two browsers on one machine, not yet on separate devices or against the public pairing server.
+Prototype. Two hand-made tracks plus generated ones, placeholder papercraft visuals, sound and music made in the browser. Automated checks cover tracks and physics (`npm test`). Network play has been tested with two browsers on one machine, not yet on separate devices or against the public pairing server.

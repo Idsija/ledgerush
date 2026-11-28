@@ -130,7 +130,7 @@ th,td{padding:5px 6px;text-align:left;white-space:nowrap}
 thead th{font-size:12px;color:var(--soft);font-weight:600}
 #focus{position:fixed;inset:0;z-index:7;display:none;place-items:center;background:rgba(43,38,34,.45);cursor:pointer}#focus div{font:800 20px Rubik,sans-serif;background:#f7d21c;color:var(--ink);padding:14px 22px;border-radius:4px}
 #keydbg{position:fixed;right:10px;bottom:52px;z-index:4;font:600 12px Rubik,sans-serif;background:#b3261e;color:#fff;padding:4px 10px;border-radius:3px}#keydbg.ok{background:rgba(43,38,34,.8);animation:kb 4s forwards}@keyframes kb{0%,75%{opacity:1}100%{opacity:0;visibility:hidden}}
-#fs,#fx{position:fixed;bottom:10px;z-index:4;min-height:32px;font-size:12px;padding:0 10px;transition:opacity .3s}
-#fs{right:10px}#fx{right:104px}
-body.playing #fs,body.playing #fx{opacity:.3}body.playing #fs:hover,body.playing #fx:hover,body.playing #fs:focus-visible,body.playing #fx:focus-visible{opacity:1}
+#fs,#fx,#snd{position:fixed;bottom:10px;z-index:4;min-height:32px;font-size:12px;padding:0 10px;transition:opacity .3s}
+#fs{right:10px}#fx{right:104px}#snd{right:206px}
+body.playing #fs,body.playing #fx,body.playing #snd{opacity:.3}body.playing #fs:hover,body.playing #fx:hover,body.playing #snd:hover,body.playing #fs:focus-visible,body.playing #fx:focus-visible,body.playing #snd:focus-visible{opacity:1}
 @media(max-width:700px){.slots{grid-template-columns:repeat(2,minmax(0,1fr))}.slot{min-height:220px}.pick strong{font-size:13px}.pick .mini{min-width:28px;padding:0 6px}.stats{font-size:10px;gap:2px 5px}}

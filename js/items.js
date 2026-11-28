@@ -171,7 +171,7 @@ function updateItems(dt){
           c.vx+=e.vx/sp*k;c.vz+=e.vz/sp*k;c.vy=Math.max(c.vy,6);c.y=Math.max(c.y,c.gy+.15);
           c.w+=(Math.random()<.5?-1:1)*5.5;c.knockT=Math.max(c.knockT,.55);
           if(e.owner&&e.owner!==c){c.hitBy=e.owner;c.hitAt=roundTime}
-          shake=Math.min(1,shake+.45);rumble(c,1,300);
+          shake=Math.min(1,shake+.45);rumble(c,1,300);emit('snd',0,c.x,c.z,1);
         }
         break;
       }
@@ -220,7 +220,7 @@ function updateItems(dt){
     if(d<2.4){
       p.dead=true;scene.remove(p.mesh);emit('burst',t.x,t.z,WHITE,10,12);
       if(!(t.shieldT>0)&&!(t.phaseT>0)){const sg=Math.random()<.5?-1:1,k=13/Math.sqrt(t.m);
-        bodyHit(t,p.x,p.z,20);t.vx+=-Math.cos(t.h)*sg*k;t.vz+=Math.sin(t.h)*sg*k;t.w+=sg*5;t.knockT=.5;t.hitBy=p.owner;t.hitAt=roundTime;shake=Math.min(1,shake+.4);rumble(t,1,300)}
+        bodyHit(t,p.x,p.z,20);t.vx+=-Math.cos(t.h)*sg*k;t.vz+=Math.sin(t.h)*sg*k;t.w+=sg*5;t.knockT=.5;t.hitBy=p.owner;t.hitAt=roundTime;shake=Math.min(1,shake+.4);rumble(t,1,300);emit('snd',0,t.x,t.z,1)}
     }
   }
   planes=planes.filter(p=>!p.dead);
