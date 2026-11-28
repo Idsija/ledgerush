@@ -328,7 +328,8 @@ function netMsg(p,m){
 function netSnap(m){
   if(state==='lobby'||m.mid!==net.mid||!(m.n>net.lastSeq)||!Array.isArray(m.c)||m.c.length!==cars.length)return;
   net.lastSeq=m.n;net.snapT=performance.now();
-  state=STATES.includes(m.st)?m.st:state;timer=+m.tm||0;roundTime=+m.rt||0;shake=clamp(+m.sh||0,0,1);
+  const was=state;state=STATES.includes(m.st)?m.st:state;if(was==='race'&&(state==='roundover'||state==='matchover'))slowMo(); // the host slowed down too
+  timer=+m.tm||0;roundTime=+m.rt||0;shake=clamp(+m.sh||0,0,1);
   let dirty=false;
   m.c.forEach((a,i)=>{const c=cars[i];if(!Array.isArray(a)||a.length<24||!a.every(Number.isFinite))return;
     const ox=c.x,oz=c.z,fell=c.falling,wreck=c.crashed,item=ITEMKEYS[a[15]-1]||null,alive=!!(a[7]&1);

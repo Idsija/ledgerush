@@ -264,6 +264,10 @@ function renderChips(){
     (battle&&battleWin!=='lives'?'<div class="chip clock" id="clock"></div>':'');
   for(const v of views)if(v.el&&v.car)v.el.classList.toggle('out',!v.car.alive);
 }
-function say(big,small){$('big').textContent=big;$('small').textContent=small}
+// the big centre text; each new line bounces in, the countdown numbers hardest
+function say(big,small){const b=$('big');
+  if(b.textContent!==big){b.textContent=big;const cd=/^[1-9]$|^GO!$/.test(big);b.dataset.n=cd?big:'';
+    b.classList.remove('bump','land');if(big){void b.offsetWidth;b.classList.add(cd?'bump':'land')}}
+  $('small').textContent=small}
 let toastT=0;function toast(t,css){const e=$('toast');e.textContent=t;e.style.color=css;e.style.opacity=1;toastT=1.6}
 

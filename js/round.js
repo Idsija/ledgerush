@@ -122,7 +122,7 @@ function update(dt){
   if(practice)return;
   const alive=cars.filter(c=>c.alive);
   if(alive.length<=1){
-    const w=alive[0];if(w)sev(w,'roundWin');statsRoundEnd();state='roundover';timer=2.8;roundWinner=w;
+    const w=alive[0];if(w)sev(w,'roundWin');statsRoundEnd();state='roundover';timer=2.8;roundWinner=w;if(w)slowMo();
     if(w){w.points++;renderChips();say(NAMES[w.slot]+' scores!',w.points>=WIN?'':`${w.points} of ${WIN} points`);$('big').style.color=CSS[w.slot]}
     else say('Nobody survived','No point this round');
   }
