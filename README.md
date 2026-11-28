@@ -28,7 +28,7 @@ In the lobby, each player presses any of their keys to join (or A on a gamepad).
 | Numpad | 8 4 5 6 | 0 | + |
 | Gamepad | Left stick or D-pad, RT/A gas, LT brake | B or RB | X, Y or LB |
 
-Every key can be changed in the lobby under **Controls**. Each player also picks a steering style on their card:
+Every key can be changed in the lobby under **Help & keys**. Each player also picks a steering style on their card:
 
 - **Classic**: up is gas, down is brake and reverse, left and right turn the car from its own point of view.
 - **Point the way**: hold the direction on screen you want to go.
