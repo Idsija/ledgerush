@@ -369,4 +369,64 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.a.g > .8 && r.b.g > .8);
     await page.close();
   });
+  // ---------- visual polish ----------
+  test('a car under a bridge deck shows through it as a silhouette in its colour, and only where it is hidden', async () => {
+    const page = await race('classic', [0, 1], 'race');
+    const r = await page.evaluate(() => {
+      __game.sim(3.5);
+      const cx = CROSSINGS.find(c => c.bridge), low = BRIDGE[cx.ci] ? cx.cj : cx.ci, [a, b] = cars;
+      place(a, low, 0); place(b, low - 60, 0); leader = a; camT.set(a.x, a.gy, a.z); camD = 50;
+      look = 'clean'; resize(); update(STEP); sync(1 / 60);
+      const sil = a.mesh.sil.length, on = a.mesh.silOn, gl = renderer.getContext(), px = new Uint8Array(4);
+      const pixel = show => { a.mesh.sil.forEach(g => g.visible = show); renderer.render(scene, camera);
+        const v = new THREE.Vector3(a.x, a.y + .8, a.z).project(camera);
+        gl.readPixels(Math.round((v.x * .5 + .5) * gl.drawingBufferWidth), Math.round((v.y * .5 + .5) * gl.drawingBufferHeight), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return [...px] };
+      return { sil, on, under: pixel(true), hidden: pixel(false), deck: deckAt(a.x, a.z, a.gy + 2, a.gy + 60) >= 0 };
+    });
+    assert.ok(r.sil > 10 && r.on, 'every part of a racing car has a silhouette, switched on');
+    assert.ok(r.deck, 'the car is under the bridge');
+    assert.ok(r.under[0] > r.hidden[0] + 40, 'under the deck the car shows up red: ' + JSON.stringify(r));
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('a car in the open looks the same with its silhouette on', async () => {
+    const page = await race('classic', [0, 1], 'race', { 'lr2-look': 'clean' });
+    const r = await page.evaluate(() => {
+      __game.sim(3.5); const a = cars[0]; place(a, 200, 0); leader = a; camT.set(a.x, a.gy, a.z); camD = 50; update(STEP); sync(1 / 60);
+      for (const c of cars) if (c !== a) c.mesh.root.visible = false;
+      look = 'clean'; resize(); const gl = renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+      const shot = on => { a.mesh.sil.forEach(g => g.visible = on); renderer.setRenderTarget(null); renderer.render(scene, camera);
+        const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return px };
+      const x = shot(true), y = shot(false); let diff = 0; for (let k = 0; k < x.length; k += 4) if (Math.abs(x[k] - y[k]) > 8) diff++;
+      return diff;
+    });
+    assert.ok(r < 30, 'the stencil keeps the silhouette off the visible car: ' + r + ' pixels changed');
+    await page.close();
+  });
+
+  test('the round-winning slow motion slows the frames, not the clock: game time, laps and records stay true', async () => {
+    const page = await race('classic', [0, 1], 'race');
+    const r = await page.evaluate(() => {
+      __game.sim(4);
+      const [a, b] = cars; b.offT = 99; update(STEP); // b is out: a wins the round
+      const st = state, slow = timeScale();
+      const t0 = roundTime; __game.sim(.5); const simmed = roundTime - t0; // fixed steps still count in full
+      const t1 = roundTime; let now = performance.now(); frame(now); for (let k = 0; k < 30; k++) frame(now += 1000 / 60);
+      return { st, slow, simmed, framed: roundTime - t1, after: timeScale() };
+    });
+    assert.equal(r.st, 'roundover');
+    assert.ok(r.slow < .5, 'slow motion starts');
+    assert.ok(Math.abs(r.simmed - .5) < 1e-6, 'game time is counted in whole steps');
+    assert.ok(r.framed < .3, 'half a second of frames moves the game on far less: ' + r.framed);
+    await page.close();
+  });
+
+  test('the countdown numbers bounce in, each in its own colour', async () => {
+    const page = await race('classic', [0, 1], 'race');
+    const r = await page.evaluate(() => { update(STEP); const b = $('big'); return [b.textContent, b.dataset.n, b.className, getComputedStyle(b).animationName] });
+    assert.deepEqual(r, ['3', '3', 'bump', 'bump']);
+    await page.close();
+  });
 });

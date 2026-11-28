@@ -11,6 +11,16 @@ const shieldG=new THREE.IcosahedronGeometry(2.9,0),shieldM=new THREE.MeshBasicMa
   shellM=new THREE.MeshBasicMaterial({color:srgb(0x58c8ff),transparent:true,opacity:.3,depthWrite:false});
 const ghostMats=COLORS.map(c=>{const g=new THREE.Color(c).lerp(new THREE.Color(0xf7f5ec),.55).convertSRGBToLinear();
   return new THREE.MeshPhongMaterial({color:g,map:paperTex,flatShading:true,transparent:true,opacity:.45,depthWrite:false,shininess:0,specular:0})});
+for(const g of ghostMats)stencilMark(g);
+// ---------- seeing a car through a bridge deck ----------
+// stencilMark: drawing this material writes 1 to the stencil buffer wherever it is visible.
+function stencilMark(mt){return Object.assign(mt,{stencilWrite:true,stencilRef:1,stencilFunc:THREE.AlwaysStencilFunc,stencilZPass:THREE.ReplaceStencilOp,stencilFail:THREE.KeepStencilOp,stencilZFail:THREE.KeepStencilOp})}
+// silMat: the car drawn flat in its player colour, only where something is in front of it (depth test reversed)
+// and where none of the car's own pixels are showing (stencil not 1), so it never paints over the visible car.
+const silMats={};
+function silMat(color){return silMats[color]||(silMats[color]=new THREE.MeshBasicMaterial({color:srgb(color),transparent:true,opacity:.62,depthWrite:false,depthFunc:THREE.GreaterDepth,
+  stencilWrite:true,stencilWriteMask:0,stencilRef:1,stencilFunc:THREE.NotEqualStencilFunc,stencilZPass:THREE.KeepStencilOp,stencilFail:THREE.KeepStencilOp,stencilZFail:THREE.KeepStencilOp}))}
+function showSil(m,on){if(!m.sil||m.silOn===on)return;m.silOn=on;for(const g of m.sil)g.visible=on}
 const phaseWireM=new THREE.MeshBasicMaterial({color:srgb(0xffffff),wireframe:true,transparent:true,opacity:.6,depthWrite:false});
 const swapDashG=new THREE.BoxGeometry(.48,.08,.18),swapDashM=[new THREE.MeshBasicMaterial({color:srgb(0xd43cb0)}),new THREE.MeshBasicMaterial({color:srgb(0xfbf8f0)})];
 function swapRingMesh(){const g=new THREE.Group(),n=16,R=2.65;
@@ -178,7 +188,12 @@ function carMesh(id,color){
     const hub=new THREE.Mesh(rimG,rimM);w.add(hub);const nut=new THREE.Mesh(nutG,lam(INK));w.add(nut);
     w.userData.r=r;wheels.push(w);if(z>0)front.push(piv);
   }
-  rig.traverse(o=>{if(o.isMesh){o.castShadow=true;o.userData.mat=o.material}});
+  // every car gets its own copies of its materials that also mark the car's visible pixels in the stencil
+  // buffer, so its see-through silhouette is only drawn where the car itself is hidden (under a bridge deck)
+  const own=new Map(),mine=mt=>{let c=own.get(mt);if(!c){c=stencilMark(mt.clone());own.set(mt,c)}return c};
+  const sil=[],silM=silMat(color);
+  rig.traverse(o=>{if(o.isMesh&&!o.userData.sil){o.castShadow=true;o.material=mine(o.material);o.userData.mat=o.material;
+    const g=new THREE.Mesh(o.geometry,silM);g.userData.sil=true;g.renderOrder=10;g.visible=false;g.frustumCulled=false;o.add(g);sil.push(g)}});
   const shield=new THREE.Group();shield.add(new THREE.Mesh(shieldG,shellM),new THREE.Mesh(shieldG,shieldM));shield.position.y=1;shield.visible=false;rig.add(shield);
   const spring=springMesh();spring.position.y=.22;rig.add(spring);
   const phaseWire=new THREE.Mesh(new THREE.BoxGeometry(cw*.72,1.5,cd*.72),phaseWireM);phaseWire.position.y=1;phaseWire.visible=false;rig.add(phaseWire);
@@ -189,9 +204,9 @@ function carMesh(id,color){
   const ripple=new THREE.Mesh(splashRingGeo,splashRingM);ripple.position.y=.06;ripple.visible=false;root.add(ripple);
   scene.add(root);
   return{root,rig,body,wheels,front,brakes,shield,spring,phaseWire,swapRing,contact,scorch,flames,ripple,phased:false,
-    panels,pipes,size,hits:0,crumple:0,acc:0,pvf:0,jolt:0,puffT:0};
+    panels,pipes,size,hits:0,crumple:0,acc:0,pvf:0,jolt:0,puffT:0,sil,silOn:false,mats:[...own.values()],tailIdle:mine(tailIdleM),tailBrake:mine(tailBrakeM)};
 }
-function disposeCar(m){if(!m||!m.panels)return;for(const p of m.panels)p.geometry.dispose();m.contact.geometry.dispose();m.phaseWire.geometry.dispose()}
+function disposeCar(m){if(!m||!m.panels)return;for(const mt of m.mats)mt.dispose();for(const p of m.panels)p.geometry.dispose();m.contact.geometry.dispose();m.phaseWire.geometry.dispose()}
 // crumple the folded paper body in toward a hit that came from local direction angle a (0 = nose), strength k 0..1
 const crinkle=(x,y,z)=>{const h=Math.sin(x*12.9898+y*78.233+z*37.719)*43758.5453;return(h-Math.floor(h))*2-1};
 function dentCar(m,a,k){

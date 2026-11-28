@@ -74,7 +74,7 @@ function drawView(dt,v,multi){
 }
 function sync(dt){
   for(const c of cars.concat(crates,dropCrates)){
-    const m=c.mesh,r=m.root;if(!r.visible)continue;
+    const m=c.mesh,r=m.root;if(m.sil)showSil(m,r.visible&&state!=='lobby'&&c.alive&&!c.falling&&!c.crashed);if(!r.visible)continue;
     r.position.set(c.x,c.y,c.z);
     if(m.panels&&(c.hits|0)!==m.hits){if((c.hits|0)>m.hits&&!c.crashed)dentCar(m,c.hitA||0,c.hitK||0);m.hits=c.hits|0} // crumple after a hard knock
     if(c.crashed){
@@ -142,7 +142,7 @@ function sync(dt){
       if(m.puffT<=0){m.puffT=.7+Math.random()*.6;const p=m.pipes[Math.random()*m.pipes.length|0];
         puff(c.x+p[0]*fz+p[2]*fx,c.y+p[1],c.z-p[0]*fx+p[2]*fz,hot?0x8d857b:0xeae4d8,-fx*2.5+(Math.random()-.5),1.2+Math.random(),-fz*2.5+(Math.random()-.5),hot?.45:.8,hot?.3:.24,0)}}
     const sliding=c.slip>4||c.slickT>0;
-    if(m.brakes&&!m.phased){const bm=sliding||c.vf<-2?tailBrakeM:tailIdleM;for(const bl of m.brakes)bl.material=bm}
+    if(m.brakes&&!m.phased){const bm=sliding||c.vf<-2?m.tailBrake:m.tailIdle;for(const bl of m.brakes)bl.material=bm}
     if(sliding){ // tire marks from both rear wheels
       const lx=c.x-fx*bk-rx*sd,lz=c.z-fz*bk-rz*sd,qx=c.x-fx*bk+rx*sd,qz=c.z-fz*bk+rz*sd;
       if(c.skL){skidQuad(c.skL[0],c.skL[1],lx,lz,c.gy+.06);skidQuad(c.skR[0],c.skR[1],qx,qz,c.gy+.06)}
@@ -152,6 +152,7 @@ function sync(dt){
       const s=Math.random()<.5?-1:1,col=c.slickT>0?0x1b1830:c.charge>=1.1?0xff8a1f:c.charge>=FEEL.driftMin?0xf7d21c:0xf6ead4;
       puff(c.x-fx*bk+rx*s*sd,c.gy+.4,c.z-fz*bk+rz*s*sd,col,(Math.random()-.5)*2,1.5,(Math.random()-.5)*2,.7,.7,0);
     }
+    if(c.boostT>0&&state!=='lobby')for(let n=dt*55;n>=1||Math.random()<n;n--)speedLine(c);
     if(c.boostT>0&&Math.random()<dt*60)puff(c.x-fx*(bk+.6),c.gy+.7,c.z-fz*(bk+.6),Math.random()<.5?0xff8a1f:0xf7d21c,-fx*6+(Math.random()-.5)*3,1+Math.random()*2,-fz*6+(Math.random()-.5)*3,.3,.45,0);
   }
   for(const h of hazards)if(h.k===2&&h.mesh.userData&&h.mesh.userData.cap){
@@ -178,7 +179,8 @@ function sync(dt){
 const origin=new THREE.Vector3();
 // PS1 pass: draw the scene small, then blow it up with hard pixels, ordered dithering and 15-bit-style colour
 const rt=new THREE.WebGLRenderTarget(320,180,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
-rt.depthTexture=new THREE.DepthTexture(320,180);rt.depthTexture.type=THREE.UnsignedIntType;
+// depth and stencil: the stencil keeps see-through car silhouettes off the cars' own visible pixels
+rt.stencilBuffer=true;rt.depthTexture=new THREE.DepthTexture(320,180);rt.depthTexture.format=THREE.DepthStencilFormat;rt.depthTexture.type=THREE.UnsignedInt248Type;
 const postScene=new THREE.Scene(),postCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
 const postMat=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{t:{value:rt.texture},res:{value:new THREE.Vector2(320,180)}},
   vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
@@ -205,10 +207,19 @@ function resize(){
 }
 $('fx').onclick=()=>{look=LOOKS[(LOOKS.indexOf(look)+1)%LOOKS.length];store.set('lr2-look',look);resize()};
 addEventListener('resize',resize);resize();
+// Slow motion for the knock-off that wins a round: for a moment the game runs at a quarter speed, then eases back.
+// It only changes how much game time passes per frame on screen. The game still steps in fixed STEPs and every
+// timer, lap and record counts those steps, so times stay true; a network guest slows its own drawing to match.
+const SLOW={dur:1.25,hold:.55,low:.25};let slowT=0;
+function slowMo(){slowT=SLOW.dur}
+function timeScale(){if(slowT<=0)return 1;const t=SLOW.dur-slowT;if(t<SLOW.hold)return SLOW.low;
+  const k=(t-SLOW.hold)/(SLOW.dur-SLOW.hold);return SLOW.low+(1-SLOW.low)*k*k}
 let acc=0,last=performance.now();
 function frame(now){
   requestAnimationFrame(frame);
-  const dt=Math.min(.05,(now-last)/1000);last=now;acc+=dt;
+  const real=Math.min(.05,(now-last)/1000);last=now;
+  const ts=state==='lobby'?(slowT=0,1):timeScale(),dt=real*ts;slowT=Math.max(0,slowT-real);acc+=dt;
+  $('stage').classList.toggle('slow',ts<.99);
   pollPadList();
   while(acc>=STEP){update(STEP);acc-=STEP}
   netTick();

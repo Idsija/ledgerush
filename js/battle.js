@@ -18,7 +18,7 @@ function battleRules(){
     battleEnd(r[0].score===r[1].score&&r[0].crashes===r[1].crashes?null:r[0])}
 }
 function battleEnd(w){
-  statsMatchEnd(w);state='matchover';roundWinner=w;
+  statsMatchEnd(w);state='matchover';roundWinner=w;slowMo();
   say(w?NAMES[w.slot]+' wins!':'It\'s a draw!','Enter or Start for a rematch, Esc for the lobby');$('big').style.color=w?CSS[w.slot]:'';
 }
 // ---------- battle: one view per player on this device ----------

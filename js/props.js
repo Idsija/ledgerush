@@ -55,6 +55,16 @@ function puff(x,y,z,color,vx,vy,vz,life,size,grav){
   p.m.material.color.setHex(color).convertSRGBToLinear();p.m.position.set(x,y,z);p.m.visible=true;
   Object.assign(p,{vx,vy,vz,life,max:life,size,grav});
 }
+// speed lines: thin white streaks that whip past a boosting car
+const lineG=new THREE.BoxGeometry(.07,.07,1),lineM=new THREE.MeshBasicMaterial({color:srgb(0xffffff),transparent:true,opacity:.75,depthWrite:false}),lines=[];
+for(let k=0;k<70;k++){const m=new THREE.Mesh(lineG,lineM);m.visible=false;m.renderOrder=2;scene.add(m);lines.push({m,life:0})}
+let lineNext=0;
+function speedLine(c){
+  const l=lines[lineNext=(lineNext+1)%lines.length],sp=Math.hypot(c.vx,c.vz);if(sp<6)return;
+  const fx=c.vx/sp,fz=c.vz/sp,side=(Math.random()<.5?-1:1)*(1.6+Math.random()*1.6),ahead=1+Math.random()*4;
+  l.m.position.set(c.x+fx*ahead-fz*side,c.y+.3+Math.random()*1.8,c.z+fz*ahead+fx*side);l.m.rotation.set(0,Math.atan2(fx,fz),0);
+  Object.assign(l,{vx:c.vx*.45,vz:c.vz*.45,len:2.5+sp*.09,life:.22,max:.22});l.m.visible=true;
+}
 function burst(x,z,color,n,speed,y=1){for(let k=0;k<n;k++)puff(x,y,z,k%3?color:0xffffff,(Math.random()-.5)*speed,5+Math.random()*speed*.5,(Math.random()-.5)*speed,.5+Math.random()*.6,.25+Math.random()*.3,30)}
 function updateFx(dt){
   for(const p of puffs){if(p.life<=0)continue;p.life-=dt;
@@ -62,6 +72,8 @@ function updateFx(dt){
     p.vy-=p.grav*dt;p.m.position.x+=p.vx*dt;p.m.position.y+=p.vy*dt;p.m.position.z+=p.vz*dt;
     const k=p.life/p.max;p.m.scale.setScalar(p.size*(p.grav?Math.min(1,k*3):Math.min(1,k*2.5)*(1.5-.5*k)));p.m.rotation.x+=dt*3;p.m.rotation.z+=dt*2;
   }
+  for(const l of lines){if(l.life<=0)continue;l.life-=dt;if(l.life<=0){l.m.visible=false;continue}
+    const k=l.life/l.max;l.m.position.x+=l.vx*dt;l.m.position.z+=l.vz*dt;l.m.scale.set(1,1,l.len*Math.sin(k*Math.PI))}
   for(const r of rings){if(r.t<=0)continue;r.t-=dt;if(r.t<=0){r.m.visible=false;continue}r.m.scale.setScalar(1+(1-r.t/.4)*r.max)}
 }
 // tire marks: a ring buffer of thin dark quads laid on the road

@@ -164,6 +164,8 @@ All tuning numbers live in three tables in `js/core.js`:
 
 The **Look** button switches between the PS1 filter (low resolution, dithering, reduced colours) and a clean full-resolution picture.
 
+A car hidden under a bridge deck (or behind anything else) shows through it as a see-through silhouette in its player colour, so you never lose your car under a bridge. The silhouette is drawn with the depth test reversed and a stencil mask, so it only appears where the car itself cannot be seen. Boosting cars trail white speed lines, the countdown numbers bounce in (3 red, 2 yellow, 1 blue, GO green), and the knock-off that wins a round plays in slow motion for about a second. Slow motion only changes how much game time each drawn frame covers: the game still runs in fixed steps, so round times, lap times and records are untouched, and a network guest slows its own drawing when it sees the round end.
+
 ## Sound
 
 Everything you hear is made in the browser with WebAudio; there are no audio files. Each car has an engine that rises with speed (each car type has its own pitch) and a tyre squeal when it slides. Picking up and using every power-up, hits, rail scrapes, landings, falls, wrecks, splashes, mines, the countdown, round wins and the match win all have their own sound, and a short four-bar music loop plays in the lobby (bass, chords, hats) and fills out with drums and a lead during a race.
@@ -223,6 +225,7 @@ npm test
 - every car nears but never passes its top speed on the level and brakes to a stop, hills pull, a head-on hit keeps momentum and moves the lighter car more, rails hold, open edges drop you to the ground, bridges and the road under them each keep their car, a drop off Ridge or Switchback lands on the road below and counts as a short cut, the Leap hump clears the canyon at top speed and not at 30, and a drop that skips too much of a lap costs a lap;
 - the lobby Track button reaches every track, and a record set on a hand-made track goes into that track's own book;
 - four CPU cars each finish a lap on every hand-made track and a random track, and a classic match and a two-minute battle run to the end;
+- a car under a bridge shows through the deck in its colour while a car in the open looks the same with its silhouette on; the round-winning slow motion slows frames but not the game clock; the countdown numbers bounce in;
 - sound waits for a key press, then a whole match plays engines, countdown, stings, hits and item sounds; the Sound button setting survives a reload; and in split-screen each player's car is panned to their side.
 
 To use a Chromium that Playwright did not install, set `CHROMIUM_PATH`.
