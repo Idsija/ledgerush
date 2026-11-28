@@ -2,14 +2,17 @@
 
 An original top-down 3D couch party racer for the browser, built with Three.js.
 
-The track is a cardboard road on popsicle-stick stilts above a cutting mat, and most of it has no fences. The camera follows whoever is leading. Fall off the road, or stay off the screen for 2 seconds, and you're out. The last car still on screen scores a point, and the first to 5 points wins.
+The track is a cardboard road on popsicle-stick stilts above a cutting mat, and most of it has no fences. In the classic mode the camera follows whoever is leading. Fall off the road, or stay off the screen for 2 seconds, and you're out. The last car still on screen scores a point, and the first to 5 points wins. In battle mode everyone gets their own view and you knock each other off the road instead.
+
+It plays on one shared screen, and other devices on the same network can join the same game.
 
 ## Play
 
-Open `index.html` in a modern browser (Chrome, Edge or Firefox). It loads Three.js r128 from cdnjs, so you need an internet connection. To serve it locally instead:
+Open `index.html` in a modern browser (Chrome, Edge or Firefox). It loads Three.js r128 from cdnjs, so you need an internet connection. That is enough for play on one screen. For network play, run the game's own server (see [Network play](#network-play)):
 
 ```sh
-npx serve .
+npm install
+npm start
 ```
 
 In the lobby, each player presses any of their keys to join (or A on a gamepad). On your own card, left and right pick a car, down switches steering style, and your drift key leaves. `C` adds a CPU car. `Enter` or `Space` starts; if you're alone, it puts you on WASD against a CPU car. `Esc` goes back to the lobby.
@@ -32,8 +35,42 @@ Every key can be changed in the lobby under **Controls**. Each player also picks
 
 ## Modes
 
-- **Race**: 2 to 4 cars, eliminations, first to 5 points.
+The **Mode** button in the lobby switches between three modes.
+
+- **Classic**: 2 to 4 cars on one shared screen. Fall off the road or stay off screen for 2 seconds and you are out of the round. The last car left scores a point, and the first to 5 points wins.
+- **Battle**: everyone gets their own view, so nobody is out for falling behind. On one device the screen splits per player; with three players the fourth quarter shows an overview. The **Win** button picks how a battle ends:
+  - **3 crashes**: every fall costs a life, the third one puts you out, and the last car left wins.
+  - **2, 3 or 5 minutes**: when the clock runs out the best score wins. You get 1 point for knocking a rival off the road and lose 1 each time you fall. A fall counts as a knock-off for the last car that hit you in the 3.5 seconds before it. Ties go to the car with fewer crashes.
 - **Practice**: no eliminations. Fall off or stay off screen and you are put back on the road. Works solo.
+
+A car that falls off the road lands on the mat as a flattened, smoking wreck. In classic it stays there for the rest of the round. In battle and practice the car is put back on the road a moment later.
+
+## Network play
+
+The lobby has two buttons: **Host network game** and **Join network game**. One device hosts and runs the race; up to three other devices join it. Each device can seat more than one player, up to 4 cars in total, and the host can fill empty seats with CPU cars. Both classic and battle work over the network. In classic every device shows the same shared camera. In battle every device shows a view for each of its own players.
+
+There are two ways the devices find each other. The game picks the first one that works, so the same `index.html` runs on both kinds of hosting.
+
+1. **The game's own server** (`server.js`, Node 18 or newer). It serves the page, lists the games that are open on your network and passes messages between the devices. Deploy the repository to any host that runs Node and allows WebSockets, and start it with `npm start`. It listens on the port in `PORT`, 3000 by default. Devices that reach the site from the same network (the same public address) see each other's games after pressing **Join network game**, without typing anything. When exactly one game is open it is joined at once. The room code also works from anywhere.
+2. **Static hosting** (a plain file host without the server). Hosting a game shows a 4-letter room code, and the other devices type it after pressing **Join network game**. The devices pair up through the free public PeerJS pairing server and then talk to each other directly. There is no list of games in this case, because a static site cannot know who is on your network.
+
+Either way the devices try to open a direct connection to each other (WebRTC), which keeps the delay low on a local network. With the game's own server, the race falls back to passing through the server when a direct connection is not possible. On static hosting there is no fallback, so two devices behind strict firewalls may fail to connect.
+
+Things to know:
+
+- The host device runs the race. If the host leaves, the game ends for everyone. If another device leaves mid-race, a CPU driver takes over its cars.
+- A device that joins while a race is running watches until the next match.
+- In classic the host's screen decides who is off screen. A device with a very different screen shape can see a car slightly inside or outside its own edge when that happens.
+- Network play does not work when the page is opened as a local file with no server, or inside a sandboxed preview that blocks WebSockets and WebRTC.
+
+The settings are in `NETCFG` in the script in `index.html`:
+
+- `server`: the WebSocket address of the game's own server. Empty means the same host the page came from, at `/ws`.
+- `broker`: the pairing server used on static hosting. It speaks the PeerJS server protocol, so you can point it at your own PeerJS server.
+- `ice`: the STUN servers used to open direct connections. The default is a public Google STUN server.
+- `direct`: set to `false` to always send the race through the game's own server.
+
+On your own machine, `npm start` and `http://localhost:3000` on the host device plus `http://<that machine's address>:3000` on the others is enough for a test on your home network.
 
 ## Cars
 
@@ -60,11 +97,11 @@ Drive through a purple gem to pick one up. You hold one at a time. Its icon floa
 
 ## Camera
 
-The camera follows the leader. When cars spread out it pans back toward the pack and rises, so being a bit too fast or too slow widens the view before it costs anyone the round. A car that leaves the screen gets a countdown badge at the screen edge and is out after 2 seconds off screen. Getting back in view cancels the countdown. Late in a round the widest view closes in, so somebody has to drop out.
+In classic the camera follows the leader. When cars spread out it pans back toward the pack and rises, so being a bit too fast or too slow widens the view before it costs anyone the round. A car that leaves the screen gets a countdown badge at the screen edge and is out after 2 seconds off screen. Getting back in view cancels the countdown. Late in a round the widest view closes in, so somebody has to drop out. In battle each view follows its own car and looks a little ahead of it.
 
 ## Tracks
 
-**Track: classic** is the hand-made loop. **Track: random** generates a new loop for every match from a seed shown in the lobby; **New track** re-rolls it.
+**Track: classic** is a hand-made figure-8 cardboard loop with an open taped crossroads. **Track: random** generates a new crossy figure-8 loop for every match from a seed shown in the lobby; **New track** re-rolls it.
 
 ## Tuning
 
@@ -76,8 +113,8 @@ All tuning numbers live in three tables in the script in `index.html`:
 
 ## Look
 
-The **Look** button switches between the PS1 filter (low resolution, dithering, reduced colours), the same with vertex wobble, and a clean full-resolution picture.
+The **Look** button switches between the PS1 filter (low resolution, dithering, reduced colours) and a clean full-resolution picture.
 
 ## Status
 
-Prototype. One hand-made track plus generated ones, placeholder papercraft visuals, no sound yet.
+Prototype. One hand-made track plus generated ones, placeholder papercraft visuals, no sound yet. Network play has been tested with two browsers on one machine, not yet on separate devices or against the public pairing server.
