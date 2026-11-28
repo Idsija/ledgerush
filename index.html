@@ -237,7 +237,8 @@ const FEEL={
   boostSpeed:1.28,boostAccel:1.9,
   restitution:.8,bumpKick:3,   // collision bounciness and the extra arcade shove
   spinDamp:5,        // how fast tyres kill a spin from a hit (1/s)
-  knockGrip:.25};    // grip multiplier for a moment after a hard hit, so shoves carry
+  knockGrip:.25,     // grip multiplier for a moment after a hard hit, so shoves carry
+  hill:.45};         // how much hills pull on a car (1 = full gravity along the slope)
 
 // ================= renderer & scene =================
 const renderer=new THREE.WebGLRenderer({antialias:true});
@@ -484,59 +485,118 @@ const cloudGroup=new THREE.Group();scene.add(cloudGroup);
 }
 
 // ================= track =================
-// A track is a closed loop of control points [x, z, half-width, rail] — and may cross itself cleanly at a figure-8 crossroads.
+// A track is a closed loop of control points [x, z, half-width, rail, height, hump].
 // rail=1 puts cardboard walls on both edges of the stretch after the point; everywhere else is an open taped drop-off.
-const CLASSIC=[
-  [-68,-6,9,0],[-32,-2,8.5,0],[0,0,8.5,0],[44,0,8.5,0],[92,-16,8,1],[124,-56,8,1],[104,-104,7,0],[52,-114,6,0],[10,-86,7,0],
-  [0,-44,8.5,0],[0,0,8.5,0],[-4,46,8.5,0],[-22,92,8,1],[-70,112,7,0],[-118,90,6,0],[-136,42,7.5,0],[-116,-4,8.5,1]];
-let N=0,PX,PZ,TX,TZ,NX,NZ,HW,RAIL,CROSS,CROSSINGS=[];
+// height (optional, default 0) lifts the road: the road eases smoothly from one point's height to the next.
+// hump (optional) puts a short, steep crest of that height on the point; taken fast, it throws the car into the air.
+// Where the loop crosses itself the two arms either meet flat at a crossroads (heights within 2 of each other there),
+// or the higher arm becomes a railed bridge and the road is reshaped so the lower arm passes underneath (shapeHeights).
+// Where two stretches run close side by side, the higher one is a ridge: drop off its edge and you land on the lower one.
+const CLASSIC=[ // the figure-8: a climb onto a bridge over its own road, a dip through the far bend, a hump before passing under the bridge, a high sweep home
+  [-68,-6,9,0,0],[-32,-2,8.5,0,3.5],[0,0,8.5,0,8],[44,0,8.5,0,7],[92,-16,8,1,3],[124,-56,8,1,-1],[104,-104,7,0,-3],[52,-114,6,0,-2],[10,-86,7,0,0],
+  [0,-44,8.5,0,0,2.8],[0,0,8.5,0,0],[-4,46,8.5,0,1],[-22,92,8,1,4],[-70,112,7,0,7],[-118,90,6,0,6],[-136,42,7.5,0,3],[-116,-4,8.5,1,.5]];
+// Ridge: a long high ridge that sweeps into a descending curl, passes under its own bridge and runs back
+// right beside the ridge, low down. Drop off the ridge's open south edge to cut the curl short.
+const RIDGE=[
+  [20,150,8,0,2],[90,148,8,0,3,3],[140,135,7.5,1,6],[168,108,7.5,1,9],[170,80,7.5,1,11],[150,62,7.5,0,12],[100,60,7,0,12],[50,60,7,0,12],
+  [20,60,7,0,12],[1,52,7.5,1,11.5],[-6,34,7.5,1,10.5],[1,16,7.5,1,8],[20,8,7.5,0,6],[50,8,8,0,3.5],[78,8,7.5,1,2.5],[92,13,7,1,2.2],[97,25,7,1,2],[92,37,7,1,1.8],
+  [78,42,7.5,0,1.5],[50,42,7.5,0,1.5],[20,42,7.5,0,1.5],[-25,42,7.5,0,1.5],[-60,46,7.5,0,1],[-85,62,7.5,1,0],[-92,95,7.5,1,-2],[-78,128,7.5,0,0],[-40,146,8,0,1.5]];
+const TRACKS={classic:CLASSIC,ridge:RIDGE},TRACKNAME={classic:'Classic',ridge:'Ridge',random:'Random'};
+const CLEAR=8,LEDGE=4.5; // height between the two decks of a bridge, and the least drop from a ridge to the road beside it
+let N=0,PX,PZ,PY,TX,TZ,NX,NZ,HW,RAIL,CROSS,CROSSINGS=[],BRIDGE;
 const trackGroup=new THREE.Group();scene.add(trackGroup);
 const circDist=(n,a,b)=>{const d=Math.abs(a-b);return Math.min(d,n-d)};
 function sampleLoop(CP){
   const M=CP.length,curve=new THREE.CatmullRomCurve3(CP.map(p=>new THREE.Vector3(p[0],0,p[1])),true,'centripetal');
   curve.arcLengthDivisions=M*60;
   const len=curve.getLength(),n=Math.round(len/SPACING),F=()=>new Float32Array(n);
-  const T={n,len,px:F(),pz:F(),tx:F(),tz:F(),nx:F(),nz:F(),hw:F(),rail:new Uint8Array(n),seg:new Uint16Array(n)};
+  const T={n,len,px:F(),pz:F(),py:F(),tx:F(),tz:F(),nx:F(),nz:F(),hw:F(),rail:new Uint8Array(n),seg:new Uint16Array(n)};
+  const cy=k=>+CP[((k%M)+M)%M][4]||0,hump=[];
   for(let i=0;i<n;i++){
     const t=curve.getUtoTmapping(i/n),p=curve.getPoint(t),g=curve.getTangent(t),l=Math.hypot(g.x,g.z)||1;
     T.px[i]=p.x;T.pz[i]=p.z;T.tx[i]=g.x/l;T.tz[i]=g.z/l;T.nx[i]=-T.tz[i];T.nz[i]=T.tx[i];
     const s=t*M,a=Math.floor(s)%M,b=(a+1)%M,f=s-Math.floor(s),e=f*f*(3-2*f);
     T.hw[i]=CP[a][2]*(1-e)+CP[b][2]*e;T.rail[i]=CP[a][3];T.seg[i]=a;
+    const y0=cy(a-1),y1=cy(a),y2=cy(b),y3=cy(a+2); // Catmull-Rom through the point heights
+    T.py[i]=.5*(2*y1+(y2-y0)*f+(2*y0-5*y1+4*y2-y3)*f*f+(3*y1-y0-3*y2+y3)*f*f*f);
+    if(+CP[a][5]&&(i===0||T.seg[i-1]!==a))hump.push([i,+CP[a][5]]);
   }
+  for(const[c,H]of hump)for(let k=-HUMP;k<=HUMP;k++){const i=((c+k)%n+n)%n;T.py[i]+=H*.5*(1+Math.cos(Math.PI*k/HUMP))}
   T.cp=CP;T.shift=0;T.seed=0; // the recipe: enough for another device to rebuild the same loop
+  shapeHeights(T);
   return T;
 }
-const turnOf=(T,i,j)=>Math.abs(Math.atan2(T.tx[i]*T.tz[j]-T.tz[i]*T.tx[j],T.tx[i]*T.tx[j]+T.tz[i]*T.tz[j]));
-// Inspects bends and crossings: allows either a clean non-crossing ring OR a figure-8 with one perpendicular crossroads.
-function analyzeLoop(T,allowCross=true){
-  const n=T.n,gap=Math.ceil(46/SPACING);
-  for(let i=0;i<n;i++){const a=turnOf(T,i,(i+4)%n);if(a>1e-4&&4*SPACING/a<T.hw[i]+3.5)return{ok:false,crossings:[]}}
-  const pairs=[];
+const HUMP=14; // half-length of a hump crest, in samples
+// Where the loop crosses itself: arms that meet nearly level are evened out into a flat crossroads; otherwise the
+// higher arm is lifted and the lower one sunk until the bridge clears the road underneath by CLEAR.
+function shapeHeights(T){
+  const n=T.n,ease=d=>d<=26?1:d>=86?0:.5+.5*Math.cos(Math.PI*(d-26)/60);
+  for(const[ci,cj]of crossPairs(T)){
+    const a=T.py[ci],b=T.py[cj],up=a>=b?ci:cj,lo=a>=b?cj:ci,dy=Math.abs(a-b),add=new Float32Array(n);
+    if(dy<2){const m=(a+b)/2;
+      for(let i=0;i<n;i++){const da=circDist(n,i,ci),db=circDist(n,i,cj);add[i]=da<db?ease(da)*(m-a):ease(db)*(m-b)}}
+    else{const need=CLEAR+.4-dy;if(need<=0)continue;
+      for(let i=0;i<n;i++){const du=circDist(n,i,up),dl=circDist(n,i,lo);add[i]=du<dl?ease(du)*need*.6:-ease(dl)*need*.4}}
+    for(let i=0;i<n;i++)T.py[i]+=add[i];
+  }
+}
+// the places where the loop crosses itself, by the line alone: [sample on one arm, sample on the other]
+function crossPairs(T){
+  const n=T.n,gap=Math.ceil(46/SPACING),out=[];let pairs=[];
   for(let i=0;i<n;i+=2)for(let j=i+gap;j<n;j+=2){
     if(n-(j-i)<gap)break;
-    const dx=T.px[i]-T.px[j],dz=T.pz[i]-T.pz[j],m=T.hw[i]+T.hw[j]+7;
-    if(dx*dx+dz*dz<m*m)pairs.push([i,j,dx*dx+dz*dz]);
+    const dx=T.px[i]-T.px[j],dz=T.pz[i]-T.pz[j];
+    if(dx*dx+dz*dz<9)pairs.push([i,j,dx*dx+dz*dz]);
   }
-  if(!pairs.length)return{ok:true,crossings:[]};
-  if(!allowCross)return{ok:false,crossings:[]};
-  let best=pairs[0];for(const p of pairs)if(p[2]<best[2])best=p;
-  const[ci,cj,bd2]=best;
-  if(bd2>9||circDist(n,ci,cj)<110)return{ok:false,crossings:[]};
-  const dot=Math.abs(T.tx[ci]*T.tx[cj]+T.tz[ci]*T.tz[cj]);
-  if(dot>.58)return{ok:false,crossings:[]}; // must cross sharply (~55-90 deg), never graze
-  for(const[i,j]of pairs){
-    const m1=circDist(n,i,ci)<=32&&circDist(n,j,cj)<=32,m2=circDist(n,i,cj)<=32&&circDist(n,j,ci)<=32;
-    if(!m1&&!m2)return{ok:false,crossings:[]};
+  while(pairs.length){
+    let best=pairs[0];for(const p of pairs)if(p[2]<best[2])best=p;
+    out.push([best[0],best[1]]);
+    pairs=pairs.filter(([i,j])=>!(circDist(n,i,best[0])<40&&circDist(n,j,best[1])<40));
   }
-  return{ok:true,crossings:[{ci,cj,x:(T.px[ci]+T.px[cj])/2,z:(T.pz[ci]+T.pz[cj])/2,hwA:T.hw[ci],hwB:T.hw[cj]}]};
+  return out;
+}
+const turnOf=(T,i,j)=>Math.abs(Math.atan2(T.tx[i]*T.tz[j]-T.tz[i]*T.tx[j],T.tx[i]*T.tx[j]+T.tz[i]*T.tz[j]));
+// Inspects bends, slopes and the places where the loop comes close to itself. Allowed: one flat crossroads,
+// bridges (arms at least CLEAR apart in height, crossing at a clear angle) and ridges (stretches side by side,
+// not overlapping, at least LEDGE apart in height). Anything else is too close.
+// crossings: [{ci, cj, x, z, hwA, hwB, bridge}]; on a bridge ci is the upper arm. ledges: [[upper, lower], ...]
+function analyzeLoop(T,allowCross=true){
+  const n=T.n,gap=Math.ceil(46/SPACING),py=T.py||new Float32Array(n),bad=why=>({ok:false,crossings:[],ledges:[],why});
+  for(let i=0;i<n;i++){const a=turnOf(T,i,(i+4)%n);if(a>1e-4&&4*SPACING/a<T.hw[i]+3.5)return bad('bend '+i)}
+  for(let i=0;i<n;i++)if(Math.abs(py[(i+1)%n]-py[i])>.4*SPACING)return bad('steep '+i); // too steep to drive
+  let pairs=[];const ledges=[];
+  for(let i=0;i<n;i+=2)for(let j=i+gap;j<n;j+=2){
+    if(n-(j-i)<gap)break;
+    const dx=T.px[i]-T.px[j],dz=T.pz[i]-T.pz[j],d2=dx*dx+dz*dz,m=T.hw[i]+T.hw[j]+7;
+    if(d2>=m*m)continue;
+    const dy=Math.abs(py[i]-py[j]),apart=T.hw[i]+T.hw[j]+.5;
+    if(dy>=LEDGE&&d2>=apart*apart){if(dy<CLEAR+6)ledges.push(py[i]>py[j]?[i,j]:[j,i]);continue} // side by side, one above the other
+    pairs.push([i,j,d2,dy,d2<(Math.max(T.hw[i],T.hw[j])+1)**2]);
+  }
+  const crossings=[];
+  while(pairs.length){
+    let best=pairs[0];for(const p of pairs)if(p[2]<best[2])best=p;
+    const[ci,cj,bd2,dy]=best,bridge=dy>=CLEAR-.05;
+    if(bd2>9||circDist(n,ci,cj)<110)return bad('close '+ci+'/'+cj+' d='+Math.sqrt(bd2).toFixed(1)+' dy='+dy.toFixed(1));
+    const dot=Math.abs(T.tx[ci]*T.tx[cj]+T.tz[ci]*T.tz[cj]);
+    if(dot>(bridge?.7:.58))return bad('graze '+ci+'/'+cj); // must cross sharply, never graze
+    if(!bridge&&(!allowCross||crossings.some(c=>!c.bridge)))return bad('second crossroads '+ci+'/'+cj+' dy='+dy.toFixed(1)); // one flat crossroads at most
+    const near=([i,j])=>(circDist(n,i,ci)<=32&&circDist(n,j,cj)<=32)||(circDist(n,i,cj)<=32&&circDist(n,j,ci)<=32);
+    if(bridge&&pairs.some(p=>near(p)&&p[4]&&p[3]<CLEAR-1.5))return bad('low bridge '+ci+'/'+cj); // the bridge must clear the whole width of the road below
+    const up=!bridge||py[ci]>=py[cj]?ci:cj,lo=up===ci?cj:ci;
+    crossings.push({ci:up,cj:lo,x:(T.px[ci]+T.px[cj])/2,z:(T.pz[ci]+T.pz[cj])/2,hwA:T.hw[up],hwB:T.hw[lo],bridge});
+    pairs=pairs.filter(p=>!near(p));
+  }
+  return{ok:true,crossings,ledges};
 }
 const validLoop=(T,allowCross=true)=>analyzeLoop(T,allowCross).ok;
 function shiftLoop(T,s){
   const rot=a=>{const b=new a.constructor(a.length);for(let i=0;i<a.length;i++)b[i]=a[(i+s)%a.length];return b};
-  for(const k of['px','pz','tx','tz','nx','nz','hw','rail','seg'])T[k]=rot(T[k]);return T;
+  for(const k of['px','pz','py','tx','tz','nx','nz','hw','rail','seg'])T[k]=rot(T[k]);return T;
 }
-// Procedural track: generates crossy figure-8 loops (lemniscate + harmonic variation),
-// picking a straight starting stretch well clear of the crossroads.
+// Procedural track: generates crossy figure-8 loops (lemniscate + harmonic variation) with rolling hills,
+// usually a bridge where it crosses itself (sometimes a flat crossroads), often a hump to jump,
+// and picks a straight starting stretch well clear of the crossing.
 function randomTrack(seed){
   for(let att=0;att<450;att++){
     const r=mulberry(seed*7919+att*104729+1),dir=r()<.5?1:-1,rot=r()*6.283,cr=Math.cos(rot),sr=Math.sin(rot);
@@ -548,29 +608,47 @@ function randomTrack(seed){
       const x=lx*cr-lz*sr,z=lx*sr+lz*cr;
       cp.push([x,z,Math.hypot(x,z)<36?8.2:(r()<.22?5.3+r()*1.3:6.8+r()*2.2),0]);
     }
-    const T=sampleLoop(cp);
+    let T=sampleLoop(cp);
     if(T.len<680||T.len>1280)continue;
-    const info=analyzeLoop(T,true);if(!info.ok||!info.crossings.length)continue;
+    // heights come from their own random stream, so a seed keeps the same layout it had before tracks had hills
+    const hr=mulberry(seed*104723+att*7+3),amp=hr()<.2?1.2+hr()*1.5:2.5+hr()*3.5,ph=hr()*6.283,b2=hr()*2.5,ph2=hr()*6.283;
+    cp.forEach((p,k)=>{const th=k/K*6.283;p[4]=Math.round((amp*(.4+Math.sin(th+ph))+b2*Math.sin(2*th+ph2))*10)/10});
+    const cross=crossPairs(T)[0];
+    if(cross){
+      const sa=T.seg[cross[0]],sb=T.seg[cross[1]],set=(k,v)=>cp[(k+K)%K][4]=v;
+      if(hr()<.78){const top=Math.max(cp[sa][4],cp[sb][4])+5+hr()*4;set(sa-1,(cp[(sa-1+K)%K][4]+top)/2);set(sa,top);set(sa+1,top);set(sa+2,(cp[(sa+2)%K][4]+top)/2)} // bridge
+      else{const m=(cp[sa][4]+cp[sb][4])/2;for(const k of[sa,sa+1,sb,sb+1])set(k,m)} // flat crossroads
+    }
     const bend=new Float32Array(K);
     for(let i=0;i<T.n;i++)bend[T.seg[i]]+=turnOf(T,i,(i+1)%T.n);
+    if(hr()<.65){ // a hump on the straightest stretch away from the crossing
+      let hk=-1,hb=1e9;for(let k=0;k<K;k++){const far=!cross||[cross[0],cross[1]].every(c=>Math.min((k-T.seg[c]+K)%K,(T.seg[c]-k+K)%K)>1);
+        if(far&&bend[k]+bend[(k+K-1)%K]<hb){hb=bend[k]+bend[(k+K-1)%K];hk=k}}
+      if(hk>=0&&hb<1.3)cp[hk][5]=Math.round((2.2+hr()*1.2)*10)/10;
+    }
+    T=sampleLoop(cp);
+    const info=analyzeLoop(T,true);if(!info.ok||!info.crossings.length)continue;
     const railSeg=Array.from(bend,b=>b>.95&&r()<.75?1:0);
     for(let i=0;i<T.n;i++)T.rail[i]=railSeg[T.seg[i]];
     cp.forEach((p,k)=>p[3]=railSeg[k]);
-    const cx=info.crossings[0];
-    let best=0,bv=1e9;const w=i=>((i%T.n)+T.n)%T.n; // start on a straight stretch clear of the crossing
+    let best=0,bv=1e9;const w=i=>((i%T.n)+T.n)%T.n; // start on a level straight stretch clear of the crossings
     for(let i=0;i<T.n;i+=5){
-      if(circDist(T.n,i,cx.ci)<36||circDist(T.n,i,cx.cj)<36)continue;
-      let v=Math.max(0,7.5-T.hw[i])*.2;for(let k=-14;k<34;k+=4)v+=turnOf(T,w(i+k),w(i+k+4));if(v<bv){bv=v;best=i}
+      if(info.crossings.some(cx=>circDist(T.n,i,cx.ci)<36||circDist(T.n,i,cx.cj)<36))continue;
+      let v=Math.max(0,7.5-T.hw[i])*.2;for(let k=-14;k<34;k+=4)v+=turnOf(T,w(i+k),w(i+k+4))+Math.abs(T.py[w(i+k+4)]-T.py[w(i+k)])*.15;if(v<bv){bv=v;best=i}
     }
     T.seed=seed;T.shift=best;return shiftLoop(T,best);
   }
   return null;
 }
 function buildTrack(T){
-  N=T.n;PX=T.px;PZ=T.pz;TX=T.tx;TZ=T.tz;NX=T.nx;NZ=T.nz;HW=T.hw;RAIL=T.rail;
+  N=T.n;PX=T.px;PZ=T.pz;PY=T.py;TX=T.tx;TZ=T.tz;NX=T.nx;NZ=T.nz;HW=T.hw;RAIL=T.rail;
   const info=analyzeLoop(T,true);CROSSINGS=info.crossings;
-  CROSS=new Uint8Array(N);const yDeck=new Float32Array(N);
+  CROSS=new Uint8Array(N);BRIDGE=new Uint8Array(N);const yDeck=new Float32Array(N);
   for(const cx of CROSSINGS){
+    if(cx.bridge){ // a railed bridge on the upper arm; the lower arm runs underneath untouched
+      for(let i=0;i<N;i++)if(circDist(N,i,cx.ci)<=26){RAIL[i]=1;BRIDGE[i]=1}
+      continue;
+    }
     for(let i=0;i<N;i++){
       const dA=circDist(N,i,cx.ci),dB=circDist(N,i,cx.cj);
       if(dA<=18||dB<=18)CROSS[i]=1;
@@ -583,7 +661,7 @@ function buildTrack(T){
   // True if world point (x,z) sits inside a non-adjacent arm of the track (used to suppress edges inside crossings)
   const insideOther=(x,z,i)=>{
     if(!CROSS[i])return false;
-    for(const cx of CROSSINGS){
+    for(const cx of CROSSINGS){if(cx.bridge)continue;
       const other=circDist(N,i,cx.ci)<=20?cx.cj:cx.ci;
       for(let k=-16;k<=16;k++){
         const j=((other+k)%N+N)%N,dx=x-PX[j],dz=z-PZ[j];
@@ -603,7 +681,7 @@ function buildTrack(T){
     c.set(color).convertSRGBToLinear();for(let k=0;k<3;k++)col.push(c.r,c.g,c.b);
   };
   const quad=(a,b,d,e,color,dir)=>{tri(a,b,d,color,dir);tri(a,d,e,color,dir)};
-  const pt=(i,o,y=0)=>[PX[i]+NX[i]*o,y+yDeck[i],PZ[i]+NZ[i]*o];
+  const pt=(i,o,y=0)=>[PX[i]+NX[i]*o,y+PY[i]+yDeck[i],PZ[i]+NZ[i]*o];
   const UP=[0,1,0],DOWN=[0,-1,0],CARD=0x3c4149,TAPE=0xeae2d2;
   for(let i=0;i<N;i++){
     const j=(i+1)%N,hi=HW[i],hj=HW[j];
@@ -635,9 +713,9 @@ function buildTrack(T){
     }
   }
   // Clean crossroads corner markers + subtle painted X
-  for(const cx of CROSSINGS){
-    const ang=Math.atan2(TX[cx.ci],TZ[cx.ci]),ca=Math.cos(ang),sa=Math.sin(ang);
-    const local=(lx,lz,y)=>[cx.x+lx*ca+lz*sa,y,cx.z-lx*sa+lz*ca];
+  for(const cx of CROSSINGS){if(cx.bridge)continue;
+    const ang=Math.atan2(TX[cx.ci],TZ[cx.ci]),ca=Math.cos(ang),sa=Math.sin(ang),y0=PY[cx.ci];
+    const local=(lx,lz,y)=>[cx.x+lx*ca+lz*sa,y+y0,cx.z-lx*sa+lz*ca];
     const hw=Math.min(cx.hwA,cx.hwB);
     for(const[sx,sz]of[[-1,-1],[1,-1],[1,1],[-1,1]]){
       const mx=sx*(hw-.6),mz=sz*(hw-.6),ux=-sz*2.0,uz=sx*2.0,vx=sx*.9,vz=sz*.9;
@@ -658,7 +736,7 @@ function buildTrack(T){
   // Minimalist Nordic timber-and-steel Start/Finish gantry right over the checkered line
   {
     const hw0=HW[0]+.65,rot0=Math.atan2(TX[0],TZ[0]),gG=new THREE.Group();
-    gG.position.set(PX[0],0,PZ[0]);gG.rotation.y=rot0;
+    gG.position.set(PX[0],PY[0],PZ[0]);gG.rotation.y=rot0;
     for(const s of[-1,1]){
       const post=new THREE.Mesh(new THREE.BoxGeometry(.75,8.6,.75),legMat);
       post.position.set(s*hw0,4.1,0);post.castShadow=true;post.receiveShadow=true;gG.add(post);
@@ -674,17 +752,22 @@ function buildTrack(T){
     trackGroup.add(gG);
   }
   // Engineered twin-leg Nordic timber trestles with horizontal cross-ties
+  // a leg must not stand on a lower stretch of road (under a bridge, or below a ridge)
+  const onLower=(x,z,i)=>{for(let j=0;j<N;j+=2){if(circDist(N,i,j)<30||PY[j]>PY[i]-1)continue;
+    const dx=x-PX[j],dz=z-PZ[j];if(dx*dx+dz*dz<(HW[j]+2.5)**2)return true}return false};
   for(let i=0;i<N;i+=18){
     if(CROSS[i])continue;
-    const g=groundAt(PX[i],PZ[i]),h=Math.max(4,-g.y-2),rot=Math.atan2(TX[i],TZ[i])+Math.PI/2,span=HW[i]*.56;
-    const tr=new THREE.Group();tr.position.set(PX[i],0,PZ[i]);tr.rotation.y=rot;
+    const span=HW[i]*.56;
+    if([-1,1].some(s=>onLower(PX[i]+NX[i]*s*span,PZ[i]+NZ[i]*s*span,i)))continue;
+    const g=groundAt(PX[i],PZ[i]),h=Math.max(4,PY[i]-g.y-2),rot=Math.atan2(TX[i],TZ[i])+Math.PI/2;
+    const tr=new THREE.Group();tr.position.set(PX[i],PY[i],PZ[i]);tr.rotation.y=rot;
     for(const s of[-1,1]){
       const leg=new THREE.Mesh(new THREE.BoxGeometry(.7,h,.7),legMat);
-      leg.position.set(0,g.y+h/2,s*span);leg.castShadow=true;leg.receiveShadow=true;tr.add(leg);
+      leg.position.set(0,g.y-PY[i]+h/2,s*span);leg.castShadow=true;leg.receiveShadow=true;tr.add(leg);
       const pier=new THREE.Mesh(new THREE.BoxGeometry(1.7,g.water?1.8:.9,1.7),pierMat);
-      pier.position.set(0,g.y+(g.water?.6:.3),s*span);pier.castShadow=true;pier.receiveShadow=true;tr.add(pier);
+      pier.position.set(0,g.y-PY[i]+(g.water?.6:.3),s*span);pier.castShadow=true;pier.receiveShadow=true;tr.add(pier);
     }
-    const tieY=g.y+h*.52;
+    const tieY=g.y-PY[i]+h*.52;
     const tie=new THREE.Mesh(new THREE.BoxGeometry(.48,.55,span*2+.5),beamMat);
     tie.position.set(0,tieY,0);tie.castShadow=true;tr.add(tie);
     const cap=new THREE.Mesh(new THREE.BoxGeometry(.85,.65,span*2+1.2),beamMat);
@@ -700,8 +783,8 @@ function buildTrack(T){
     if(ang<.32)continue;
     const outSide=cross>0?-1:1,ox=PX[i]+NX[i]*outSide*(HW[i]-.25),oz=PZ[i]+NZ[i]*outSide*(HW[i]-.25);
     if(insideOther(ox,oz,i))continue;
-    const p=new THREE.Mesh(delPostG,delPostM);p.position.set(ox,.58,oz);p.castShadow=true;trackGroup.add(p);
-    const tip=new THREE.Mesh(delTipG,delTipM);tip.position.set(ox,1.02,oz);trackGroup.add(tip);
+    const p=new THREE.Mesh(delPostG,delPostM);p.position.set(ox,PY[i]+.58,oz);p.castShadow=true;trackGroup.add(p);
+    const tip=new THREE.Mesh(delTipG,delTipM);tip.position.set(ox,PY[i]+1.02,oz);trackGroup.add(tip);
   }
   buildScenery(T);
 }
@@ -717,6 +800,25 @@ function nearestAll(x,z){
   return nearest(x,z,best,5);
 }
 const wrapI=i=>((Math.round(i)%N)+N)%N;
+// height of the road surface at (x,z), on the stretch of road around sample i
+function surfY(i,x,z){const al=(x-PX[i])*TX[i]+(z-PZ[i])*TZ[i],j=al>=0?(i+1)%N:(i-1+N)%N;return PY[i]+(PY[j]-PY[i])*Math.min(1,Math.abs(al)/SPACING)}
+// rise per unit of road at sample i
+const slopeAt=i=>(PY[(i+1)%N]-PY[(i-1+N)%N])/(2*SPACING);
+// the road under (x,z) whose surface lies between heights lo and hi: the highest such sample, or -1
+function deckAt(x,z,lo,hi){
+  let best=-1,by=-1e9;
+  for(let i=0;i<N;i+=3){const dx=x-PX[i],dz=z-PZ[i],r=HW[i]+4;if(dx*dx+dz*dz>r*r)continue;
+    const k=nearest(x,z,i,3),lat=(x-PX[k])*NX[k]+(z-PZ[k])*NZ[k];if(Math.abs(lat)>HW[k]+.2)continue;
+    const y=surfY(k,x,z);if(y>=lo&&y<=hi&&y>by){by=y;best=k}}
+  return best;
+}
+// the height effects and items sit at: the road (or wreck) of the nearest car, else the nearest road
+function baseY(x,z){
+  let best=null,bd=36;
+  for(const c of cars){const d=(c.x-x)**2+(c.z-z)**2;if(d<bd&&c.mesh&&c.mesh.root.visible){bd=d;best=c}}
+  if(best)return best.falling||best.crashed?best.y:best.gy;
+  return N?PY[nearestAll(x,z)]:0;
+}
 
 // ================= meshes =================
 const INK=0x26221f,WHITE=0xfbf8f0;
@@ -1044,9 +1146,9 @@ skGeo.setAttribute('position',new THREE.BufferAttribute(skPos,3));
 const skid=new THREE.Mesh(skGeo,new THREE.MeshBasicMaterial({color:srgb(0x1b1d22),transparent:true,opacity:.34,depthWrite:false,side:THREE.DoubleSide}));
 skid.frustumCulled=false;scene.add(skid);
 let skN=0;
-function skidQuad(ax,az,cx,cz){
+function skidQuad(ax,az,cx,cz,y){
   const dx=cx-ax,dz=cz-az,l=Math.hypot(dx,dz);if(l<.08||l>4)return;
-  const px=-dz/l*.18,pz=dx/l*.18,y=.06;
+  const px=-dz/l*.18,pz=dx/l*.18;
   skPos.set([ax+px,y,az+pz,ax-px,y,az-pz,cx-px,y,cz-pz,ax+px,y,az+pz,cx-px,y,cz-pz,cx+px,y,cz+pz],(skN++%SK)*18);
   skGeo.attributes.position.needsUpdate=true;
 }
@@ -1137,7 +1239,8 @@ const MODES=['race','battle','practice'],MODENAME={race:'classic',battle:'battle
 const savedMode=()=>{const m=store.get('lr2-mode','race');return MODES.includes(m)?m:'race'};
 let battle=false,battleWin=store.get('lr2-battle','lives');if(!WINS.includes(battleWin))battleWin='lives';
 const winName=w=>w==='lives'?LIVES+' crashes':w/60+' minutes';
-let gameMode=savedMode(),trackMode=store.get('lr2-track','classic')==='random'?'random':'classic',trackSeed=0,practice=false;
+const TRACKMODES=['classic','ridge','random'],savedTrack=()=>{const t=store.get('lr2-track','classic');return TRACKMODES.includes(t)?t:'classic'};
+let gameMode=savedMode(),trackMode=savedTrack(),trackSeed=0,practice=false;
 const prefs=store.get('lr2-prefs',{})||{};
 const camT=new THREE.Vector3(),camLook=new THREE.Vector3();
 let camD=71,camWin=0,winYaw=Math.PI,winOrbit=0,winCar=null,shake=0,lobbyAng=0,cpuN=0,uid=0;
@@ -1149,10 +1252,10 @@ const netNo=src=>src[0]==='n'?parseInt(src.slice(1))||0:0;
 const srcLabel=src=>isCpu(src)?'CPU driver':src[0]==='n'?'Device '+(netNo(src)+1)+(src.includes(':gp')?' · gamepad':' · keyboard'):src[0]==='x'?(src==='x0'?'On the host device':'Device '+((+src.slice(1)||0)+1)):src[0]==='k'?'Keys: '+kbKeys(KB[+src[2]],' '):'Gamepad '+(+src[2]+1);
 const ctl=c=>c.bot?'CPU':isNet(c.src)?'Net':c.src[0]==='k'?kbShort(KB[+c.src[2]]):'Pad '+(+c.src[2]+1);
 
-function newBody(o){return Object.assign({x:0,z:0,y:0,vx:0,vz:0,vy:0,h:0,w:0,idx:0,rel:0,lap:0,prog:0,falling:false,fallT:0,crashed:false,crashT:0,alive:true,spin:[0,0,0],knockT:0,shieldT:0,phaseT:0,springT:0,rampCd:0,overRoad:true},o)}
+function newBody(o){return Object.assign({x:0,z:0,y:0,gy:0,vx:0,vz:0,vy:0,h:0,w:0,idx:0,rel:0,lap:0,prog:0,falling:false,fallT:0,crashed:false,crashT:0,alive:true,spin:[0,0,0],knockT:0,shieldT:0,phaseT:0,springT:0,rampCd:0,overRoad:true},o)}
 function place(b,i,f,lap){
   i=((i%N)+N)%N;
-  Object.assign(b,{x:PX[i]+NX[i]*f*HW[i],z:PZ[i]+NZ[i]*f*HW[i],y:0,vx:0,vz:0,vy:0,w:0,h:Math.atan2(TX[i],TZ[i]),idx:i,safe:i,falling:false,fallT:0,crashed:false,crashT:0,scored:false,alive:true,overRoad:true,
+  Object.assign(b,{x:PX[i]+NX[i]*f*HW[i],z:PZ[i]+NZ[i]*f*HW[i],y:PY[i],gy:PY[i],vx:0,vz:0,vy:0,w:0,h:Math.atan2(TX[i],TZ[i]),idx:i,safe:i,falling:false,fallT:0,crashed:false,crashT:0,scored:false,alive:true,overRoad:true,
     steer:0,slip:0,vf:0,vr:0,stuck:0,rev:0,charge:0,chargeHold:0,boostT:0,slickT:0,shieldT:0,phaseT:0,springT:0,rampCd:0,knockT:0,skL:null,skR:null,offT:0,off:false,hitBy:null,hitAt:0,fellBy:null});
   b.rel=((i-lastBase)%N+N)%N;b.lap=lap!==undefined?lap:(b.rel>N/2?-1:0);b.prog=b.lap*N+b.rel;
   b.mesh.root.visible=true;b.mesh.root.rotation.set(0,b.h,0);resetLook(b);
@@ -1188,9 +1291,9 @@ function setupProps(){
     for(const f of two?[-.42,.42]:[k%2?.3:-.3]){
       const x=PX[i]+NX[i]*f*HW[i],z=PZ[i]+NZ[i]*f*HW[i];
       if(nearCrossing(x,z,14))continue;
-      pickups.push({i,x,z,t:0,mesh:gemMesh()});
+      pickups.push({i,x,y:PY[i],z,t:0,mesh:gemMesh()});
     }}
-  for(const p of pickups)p.mesh.position.set(p.x,1.6,p.z);
+  for(const p of pickups)p.mesh.position.set(p.x,p.y+1.6,p.z);
   for(const b of crates)place(b,b.home[0],b.home[1]);
 }
 function clearItems(){
@@ -1203,7 +1306,7 @@ let curTrack=null;
 function setTrack(T){curTrack=T;buildTrack(T);lastBase=0;setupProps();clearItems();clearSkids();netTrackChanged()}
 function rollTrack(){
   if(trackMode==='random'){trackSeed=1+Math.floor(Math.random()*99999);const T=randomTrack(trackSeed);if(T){setTrack(T);return}}
-  trackSeed=0;setTrack(sampleLoop(CLASSIC));
+  trackSeed=0;setTrack(sampleLoop(TRACKS[trackMode]||CLASSIC));
 }
 
 const STEERICON={turn:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3.5 10h17M12 12v9"/></svg>',
@@ -1226,7 +1329,7 @@ function renderSlots(){
       ${cpu?'':mine?`<button class="mini steer" data-a="mode" data-k="${k}" title="${stTip}">${steer}</button>`:`<span class="steer mini" title="${stTip}">${steer}</span>`}</div>`}).join('');
   $('gmode').innerHTML='<small>Mode</small><span>'+MODENAME[gameMode]+'</span>';
   $('bwin').innerHTML='<small>Win by</small><span>'+winName(battleWin)+'</span>';$('bwin').hidden=gameMode!=='battle';
-  $('tmode').innerHTML='<small>Track</small><span>'+(trackMode==='random'?'Random'+(trackSeed?' #'+trackSeed:''):'Classic')+'</span>';
+  $('tmode').innerHTML='<small>Track</small><span>'+TRACKNAME[trackMode]+(trackMode==='random'&&trackSeed?' #'+trackSeed:'')+'</span>';
   $('reroll').hidden=trackMode!=='random'||guest;
   $('start').textContent=guest?'Host starts':'Start '+(gameMode==='race'?'race':gameMode);
   for(const id of['start','gmode','bwin','tmode'])$(id).disabled=guest;
@@ -1266,7 +1369,7 @@ $('nopen').onclick=()=>{const b=$('nopen'),on=b.getAttribute('aria-expanded')!==
 $('start').onclick=()=>quickStart();
 $('gmode').onclick=()=>{gameMode=MODES[(MODES.indexOf(gameMode)+1)%MODES.length];store.set('lr2-mode',gameMode);renderSlots()};
 $('bwin').onclick=()=>{battleWin=WINS[(WINS.indexOf(battleWin)+1)%WINS.length];store.set('lr2-battle',battleWin);renderSlots()};
-$('tmode').onclick=()=>{trackMode=trackMode==='classic'?'random':'classic';store.set('lr2-track',trackMode);rollTrack();renderSlots()};
+$('tmode').onclick=()=>{trackMode=TRACKMODES[(TRACKMODES.indexOf(trackMode)+1)%TRACKMODES.length];store.set('lr2-track',trackMode);rollTrack();renderSlots()};
 $('reroll').onclick=()=>{rollTrack();renderSlots()};
 $('fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}};
 // controls dialog
@@ -1349,8 +1452,8 @@ function startRound(base){
   for(const p of pickups){const d=((p.i-base)%N+N)%N;p.t=d>N-15||d<22?4:0}
   clearItems();
   leader=cars[0];
-  base=wrapI(base);camT.set(PX[base]+TX[base]*8,0,PZ[base]+TZ[base]*8);camD=CAM.grid;camWin=0;
-  for(const v of views)if(v.car){v.t.set(v.car.x,0,v.car.z);v.yaw=v.car.h}
+  base=wrapI(base);camT.set(PX[base]+TX[base]*8,PY[base],PZ[base]+TZ[base]*8);camD=CAM.grid;camWin=0;
+  for(const v of views)if(v.car){v.t.set(v.car.x,v.car.gy,v.car.z);v.yaw=v.car.h}
   roundTime=0;timer=3;state='countdown';renderChips();
 }
 // every power-up has its own icon and colour, used in the lobby legend, the score chips and the tag above the car
@@ -1404,7 +1507,7 @@ let toastT=0;function toast(t,css){const e=$('toast');e.textContent=t;e.style.co
 // load() returns the saved object (or null), save(d) keeps it. d.log holds the last 50 finished matches as plain
 // summaries, ready to be posted to a server one by one.
 const STATS_STORE={load:()=>store.get('lr2-stats',null),save:d=>store.set('lr2-stats',d)};
-const BOOKS={classic:'Classic track',random:'Random tracks',all:'All tracks'};
+const BOOKS={classic:'Classic track',ridge:'Ridge track',random:'Random tracks',all:'All tracks'};
 // lap: only kept per track; pace: on random tracks a lap is ranked by time per metre, so short and long tracks compare fairly
 const RECS=[
   {id:'fastLap', name:'Fastest lap',               fmt:'time', low:true, lap:true},
@@ -1458,7 +1561,7 @@ SD.tot=Object.assign({},TOT0,SD.tot);
 let saveT=0;
 const statsSave=()=>{clearTimeout(saveT);saveT=setTimeout(()=>STATS_STORE.save(SD),400)};
 addEventListener('pagehide',()=>STATS_STORE.save(SD));
-const bookKey=()=>trackMode==='random'?'random':'classic';
+const bookKey=()=>TRACKMODES.includes(trackMode)?trackMode:'classic';
 const whoOf=c=>NAMES[c.slot]+' ('+ctl(c)+')';
 const fmtTime=ms=>{const s=ms/1000,m=Math.floor(s/60);return m+':'+(s-m*60).toFixed(1).padStart(4,'0')};
 const fmtRec=(r,v)=>r.fmt==='time'?fmtTime(v):r.fmt==='sec'?(v/1000).toFixed(2)+' s':r.fmt==='speed'?Math.round(v/10*3.6)+' km/h':String(v);
@@ -1547,8 +1650,8 @@ function runStats(c,dt){
   c.distAcc=(c.distAcc||0)+v*dt;c.timeAcc=(c.timeAcc||0)+dt;
   if(c.prog>=c.lapN*N){if(c.lapOk&&roundTime-c.lapAt>3)sev(c,'lap',(roundTime-c.lapAt)*1000);c.lapN=Math.floor(c.prog/N)+1;c.lapAt=roundTime;c.lapOk=true}
   if(v>c.vPk)c.vPk=v;else if(v<c.vPk-3){if(c.vPk>(c.vSent||0)+.5){c.vSent=c.vPk;sev(c,'speed',c.vPk*10)}c.vPk=v}
-  if(c.y>.05)c.airT+=dt;else{if(c.airT>.3)sev(c,'air',c.airT*1000);c.airT=0}
-  if(c.slip>5&&c.vf>12&&c.slickT<=0&&c.y<=.15){c.drT+=dt;c.drGap=.2}
+  if(c.y-c.gy>.05)c.airT+=dt;else{if(c.airT>.3)sev(c,'air',c.airT*1000);c.airT=0}
+  if(c.slip>5&&c.vf>12&&c.slickT<=0&&c.y-c.gy<=.15){c.drT+=dt;c.drGap=.2}
   else if(c.drT>0&&(c.drGap-=dt)<=0){if(c.drT>.5)sev(c,'drift',c.drT*1000);c.drT=0}
 }
 // a car's run ended (it fell, or was left off screen): one crash, plus a knock-off for whoever pushed it
@@ -1593,7 +1696,7 @@ function renderRecs(){
         return`<tr><th>${r.name}</th><td><b>${fmtRec(r,e.v)}</b>${r.lap&&recBook==='random'&&e.seed?` <span class="dim">track #${e.seed}</span>`:''}</td><td>${e.who}</td><td>${car}</td><td>${MODENAME[e.mode]||''}</td><td>${date(e.at)}</td></tr>`}).join('')+
       '</tbody></table></div>'+
       `<p class="note">${recBook==='random'?'Random tracks change every match, so they share one record book. Lap records there are ranked by pace (time per metre of track), so a short track and a long one compare fairly; the track number is shown with each lap.':
-        recBook==='all'?'The best of every track and mode. Lap times are kept per track only.':'Records on the hand-made classic track, in every mode.'} Slowest lap, longest on the road and the match records do not count practice.</p>`;
+        recBook==='all'?'The best of every track and mode. Lap times are kept per track only.':'Records on the hand-made '+(recBook==='ridge'?'Ridge':'classic')+' track, in every mode.'} Slowest lap, longest on the road and the match records do not count practice.</p>`;
   }else{
     const hm=ms=>{const m=Math.round(ms/60000);return Math.floor(m/60)+' h '+(m%60)+' min'};
     const rows=[['Matches played',T.matches],['Matches won',T.wins],['Rounds won (classic)',T.roundWins],['Laps finished',T.laps],
@@ -1627,7 +1730,7 @@ const NETCFG={
   ice:[{urls:'stun:stun.l.google.com:19302'}],   // helps two devices find a direct route; [] to use none
   prefix:'ledgerush-',                           // room names on the public pairing server
   direct:true};                                  // false: never connect directly, always go through the game server
-const NETV=2,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover'];
+const NETV=3,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover'];
 const net={role:null,kind:'',sig:null,pending:null,pick:null,code:'',status:'',busy:false,peers:new Map(),host:null,
   me:0,mid:0,seq:0,lastSeq:0,sendT:0,snapT:0,fxq:[],fresh:false,lobbyOk:false,joinT:0,ui:['','','']};
 const r1=v=>Math.round(v*10)/10,r2=v=>Math.round(v*100)/100,r3=v=>Math.round(v*1000)/1000;
@@ -1635,14 +1738,16 @@ const chOpen=ch=>!!ch&&ch.readyState==='open';
 const spinOf=()=>[(Math.random()-.5)*5,(Math.random()-.5)*3,(Math.random()-.5)*5];
 
 // ---------- effects: the host plays them and passes them on ----------
+// effect heights from -3 to 3 are above the road at that spot (see baseY); anything else is a world height (wrecks on the ground)
+const fxY=(x,z,y)=>y>-3&&y<3?y+baseY(x,z):y;
 const FX={
-  burst:(x,z,col,n,sp,y)=>burst(x,z,col,Math.min(n,40),sp,y===undefined?1:y),
-  ring:(x,z,max,col,y=.5)=>ring(x,z,max,col,y),
-  sparks:(x,z)=>{for(let k=0;k<6;k++)puff(x,1,z,0xffd75e,(Math.random()-.5)*14,4+Math.random()*5,(Math.random()-.5)*14,.45,.25,25)},
-  splat:(x,z)=>{for(let k=0;k<8;k++)puff(x,.6,z,0x1b1830,(Math.random()-.5)*10,3+Math.random()*4,(Math.random()-.5)*10,.5,.3,25)},
-  mine:(x,z)=>{ring(x,z,11,0xff5a22);ring(x,z,6.5,0xffe033);burst(x,z,0xff6a1f,18,18,1.2);burst(x,z,0x2b2622,10,12,1)},
-  hop:(x,z,y=.3)=>{ring(x,z,5,0x2ec49c,y);burst(x,z,0x2ec49c,8,9,y+.4)},
-  swap:(x,z)=>{ring(x,z,8,0xd43cb0);burst(x,z,0xd43cb0,12,14,1.1);burst(x,z,0xf7d21c,8,12,1.2)},
+  burst:(x,z,col,n,sp,y)=>burst(x,z,col,Math.min(n,40),sp,fxY(x,z,y===undefined?1:y)),
+  ring:(x,z,max,col,y=.5)=>ring(x,z,max,col,fxY(x,z,y)),
+  sparks:(x,z)=>{const y=fxY(x,z,1);for(let k=0;k<6;k++)puff(x,y,z,0xffd75e,(Math.random()-.5)*14,4+Math.random()*5,(Math.random()-.5)*14,.45,.25,25)},
+  splat:(x,z)=>{const y=fxY(x,z,.6);for(let k=0;k<8;k++)puff(x,y,z,0x1b1830,(Math.random()-.5)*10,3+Math.random()*4,(Math.random()-.5)*10,.5,.3,25)},
+  mine:(x,z)=>{const y=fxY(x,z,0);ring(x,z,11,0xff5a22,y+.5);ring(x,z,6.5,0xffe033,y+.5);burst(x,z,0xff6a1f,18,18,y+1.2);burst(x,z,0x2b2622,10,12,y+1)},
+  hop:(x,z,y=.3)=>{y=fxY(x,z,y);ring(x,z,5,0x2ec49c,y);burst(x,z,0x2ec49c,8,9,y+.4)},
+  swap:(x,z)=>{const y=fxY(x,z,0);ring(x,z,8,0xd43cb0,y+.5);burst(x,z,0xd43cb0,12,14,y+1.1);burst(x,z,0xf7d21c,8,12,y+1.2)},
   out:slot=>{if(NAMES[slot])toast(NAMES[slot]+' is out!',CSS[slot])},
   ko:(a,b)=>{if(NAMES[a]&&NAMES[b])toast(NAMES[a]+' knocked '+NAMES[b]+' off!',CSS[a])},
   fell:slot=>{if(NAMES[slot])toast(NAMES[slot]+' fell off',CSS[slot])},
@@ -1811,9 +1916,9 @@ function netSnapshot(){
     b:crates.map(b=>[r2(b.x),r2(b.y),r2(b.z),r2(b.h),(b.alive?1:0)|(b.falling?2:0)|(b.crashed?8:0)|(b.mesh.root.visible?16:0)]),
     dc:dropCrates.map(b=>[b.id,r2(b.x),r2(b.y),r2(b.z),r2(b.h),(b.alive?1:0)|(b.falling?2:0)|(b.crashed?8:0)|(b.mesh.root.visible?16:0)]),
     p:pickups.map(p=>p.t>0?0:1).join(''),
-    hz:hazards.map(h=>[h.id,h.k,r1(h.x),r1(h.z),r2(h.rot),h.arm<=0?1:0]),
-    pl:planes.map(p=>[p.id,r2(p.x),r2(p.z),r2(p.h),p.t.slot]),
-    er:erasers.map(e=>[e.id,r2(e.x),r2(e.z),r2(e.spin)]),
+    hz:hazards.map(h=>[h.id,h.k,r1(h.x),r1(h.z),r2(h.rot),h.arm<=0?1:0,r2(h.y)]),
+    pl:planes.map(p=>[p.id,r2(p.x),r2(p.z),r2(p.h),p.t.slot,r2(p.y)]),
+    er:erasers.map(e=>[e.id,r2(e.x),r2(e.z),r2(e.spin),r2(e.y)]),
     sw:swaps.map(s=>[s.a.slot,s.b.slot,r2(s.t)])};
 }
 
@@ -1878,7 +1983,7 @@ function netLeave(why){
   net.peers.clear();net.fxq.length=0;
   setTimeout(()=>{for(const s of sigs)if(s)s.close();for(const pc of pcs)try{pc.close()}catch(e){}},300);
   if(role==='guest'){ // back to this device's own lobby and settings
-    slots=[];gameMode=savedMode();battleWin=store.get('lr2-battle','lives');if(!WINS.includes(battleWin))battleWin='lives';trackMode=store.get('lr2-track','classic')==='random'?'random':'classic';
+    slots=[];gameMode=savedMode();battleWin=store.get('lr2-battle','lives');if(!WINS.includes(battleWin))battleWin='lives';trackMode=savedTrack();
     if(state!=='lobby')toLobby();
     rollTrack();
   }else if(role==='host'){
@@ -1911,14 +2016,14 @@ function netMsg(p,m){
   }else if(net.role==='guest'&&p===net.host){
     switch(m.t){
       case'track':{const cp=m.cp;
-        if(!Array.isArray(cp)||cp.length<4||cp.length>40||!cp.every(q=>Array.isArray(q)&&q.length===4&&q.every(Number.isFinite)&&Math.abs(q[0])<1000&&Math.abs(q[1])<1000))return;
-        const T=sampleLoop(cp.map(q=>[q[0],q[1],clamp(q[2],3,14),q[3]?1:0]));
+        if(!Array.isArray(cp)||cp.length<4||cp.length>40||!cp.every(q=>Array.isArray(q)&&q.length>=4&&q.length<=6&&q.every(Number.isFinite)&&Math.abs(q[0])<1000&&Math.abs(q[1])<1000))return;
+        const T=sampleLoop(cp.map(q=>[q[0],q[1],clamp(q[2],3,14),q[3]?1:0,clamp(q[4]||0,-12,30),clamp(q[5]||0,0,6)]));
         if(T.n<50||T.n>4000)return;
         shiftLoop(T,((m.shift|0)%T.n+T.n)%T.n);T.seed=trackSeed=m.seed|0;setTrack(T);break}
       case'lobby':case'start':
         if(m.v!==NETV){netLeave('This device runs a different version of the game than the host. Reload the page on both.');return}
         net.lobbyOk=true;clearTimeout(net.joinT);net.me=m.you|0;
-        gameMode=MODES.includes(m.gm)?m.gm:'race';battleWin=WINS.includes(m.bw)?m.bw:'lives';trackMode=m.tm==='random'?'random':'classic';trackSeed=m.seed|0;
+        gameMode=MODES.includes(m.gm)?m.gm:'race';battleWin=WINS.includes(m.bw)?m.bw:'lives';trackMode=TRACKMODES.includes(m.tm)?m.tm:'classic';trackSeed=m.seed|0;
         slots=(Array.isArray(m.slots)?m.slots:[]).slice(0,4).map((s,k)=>{s=s||{};const own=s.o===net.me&&/^(kb|gp)\d$/.test(s.ls);
           return{src:own?s.ls:s.o<0?'cpu'+k:'x'+(s.o|0),own,car:clamp(s.car|0,0,SPECS.length-1),mode:s.mode==='point'?'point':'turn'}});
         for(const s of slots)if(s.own)prefs[s.src]={car:s.car,mode:s.mode};
@@ -1947,7 +2052,7 @@ function netSnap(m){
   m.c.forEach((a,i)=>{const c=cars[i];if(!Array.isArray(a)||a.length<24||!a.every(Number.isFinite))return;
     const ox=c.x,oz=c.z,fell=c.falling,wreck=c.crashed,item=ITEMKEYS[a[15]-1]||null,alive=!!(a[7]&1);
     c.x=a[0];c.y=a[1];c.z=a[2];c.h=a[3];c.vx=a[4];c.vz=a[5];c.w=a[6];c.falling=!!(a[7]&2);c.off=!!(a[7]&4);c.crashed=!!(a[7]&8);c.overRoad=!!(a[7]&32);
-    c.steer=a[8];c.vr=a[9];c.vf=a[10];c.slip=Math.abs(a[9]);c.charge=a[11];c.boostT=a[12];c.shieldT=a[13];c.slickT=a[14];c.offT=a[17];c.idx=wrapI(a[18]);
+    c.steer=a[8];c.vr=a[9];c.vf=a[10];c.slip=Math.abs(a[9]);c.charge=a[11];c.boostT=a[12];c.shieldT=a[13];c.slickT=a[14];c.offT=a[17];c.idx=wrapI(a[18]);if(!c.falling&&!c.crashed)c.gy=surfY(c.idx,c.x,c.z);
     c.phaseT=a[21];c.springT=a[22];c.vy=a[23];if(a.length>=27){c.hitA=a[24];c.hitK=a[25];c.hits=a[26]}
     if(c.falling&&!fell){c.spin=spinOf();if(c.mesh.contact)c.mesh.contact.visible=false}
     if(c.crashed&&!wreck){c.crashT=0;wreckLook(c)}
@@ -1974,18 +2079,18 @@ function netSnap(m){
   const hz=(Array.isArray(m.hz)?m.hz:[]).filter(a=>Array.isArray(a)&&a.length>=6&&a.every(Number.isFinite)).slice(0,36);
   hazards=hazards.filter(h=>{if(hz.some(a=>a[0]===h.id))return true;scene.remove(h.mesh);return false});
   for(const a of hz){let h=hazards.find(k=>k.id===a[0]);
-    if(!h){const k=a[1]|0,mesh=hazMesh(k);mesh.position.set(a[2],.08,a[3]);mesh.rotation.y=a[4];h={id:a[0],k,x:a[2],z:a[3],rot:a[4],armed:!!a[5],mesh};hazards.push(h)}
+    if(!h){const k=a[1]|0,mesh=hazMesh(k),y=+a[6]||0;mesh.position.set(a[2],y+.08,a[3]);mesh.rotation.y=a[4];h={id:a[0],k,x:a[2],y,z:a[3],rot:a[4],armed:!!a[5],mesh};hazards.push(h)}
     else h.armed=!!a[5]}
   const pl=(Array.isArray(m.pl)?m.pl:[]).filter(a=>Array.isArray(a)&&a.length>=5&&a.every(Number.isFinite)).slice(0,12);
   planes=planes.filter(q=>{if(pl.some(a=>a[0]===q.id))return true;scene.remove(q.mesh);return false});
   for(const a of pl){let q=planes.find(k=>k.id===a[0]);
     if(!q){const mesh=new THREE.Mesh(planeG,lam(WHITE));mesh.castShadow=true;scene.add(mesh);q={id:a[0],mesh};planes.push(q)}
-    q.x=a[1];q.z=a[2];q.h=a[3];q.t=cars[a[4]]||null;q.mesh.position.set(q.x,1.8,q.z);q.mesh.rotation.y=q.h}
+    q.x=a[1];q.z=a[2];q.h=a[3];q.t=cars[a[4]]||null;q.y=+a[5]||1.8;q.mesh.position.set(q.x,q.y,q.z);q.mesh.rotation.y=q.h}
   const er=(Array.isArray(m.er)?m.er:[]).filter(a=>Array.isArray(a)&&a.length>=4&&a.every(Number.isFinite)).slice(0,16);
   erasers=erasers.filter(e=>{if(er.some(a=>a[0]===e.id))return true;scene.remove(e.mesh);return false});
   for(const a of er){let e=erasers.find(k=>k.id===a[0]);
     if(!e){const mesh=eraserMesh();e={id:a[0],mesh};erasers.push(e)}
-    e.x=a[1];e.z=a[2];e.spin=a[3];e.mesh.position.set(e.x,.08,e.z);e.mesh.rotation.y=e.spin}
+    e.x=a[1];e.z=a[2];e.spin=a[3];e.y=+a[4]||0;e.mesh.position.set(e.x,e.y+.08,e.z);e.mesh.rotation.y=e.spin}
   const sw=(Array.isArray(m.sw)?m.sw:[]).filter(a=>Array.isArray(a)&&a.length>=3&&a.every(Number.isFinite)).slice(0,4);
   swaps=sw.map(a=>({a:cars[a[0]],b:cars[a[1]],t:a[2]})).filter(s=>s.a&&s.b);
   if(Array.isArray(m.ui)){
@@ -1999,11 +2104,13 @@ function netSnap(m){
 // between two messages from the host, keep things moving the way they were going
 function netGuestUpdate(dt){
   const coast=performance.now()-net.snapT<250;
-  for(const c of cars)if(c.alive&&coast){c.x+=c.vx*dt;c.z+=c.vz*dt;if(c.y>0&&!c.falling){c.vy-=54*dt;c.y=Math.max(0,c.y+c.vy*dt)}}
+  for(const c of cars)if(c.alive&&coast){c.x+=c.vx*dt;c.z+=c.vz*dt;
+    if(!c.falling&&!c.crashed){const up=c.y-c.gy;c.idx=nearest(c.x,c.z,c.idx,6);c.gy=surfY(c.idx,c.x,c.z);
+      if(up>.02){c.vy-=G*dt;c.y=Math.max(c.gy,c.y+c.vy*dt)}else c.y=c.gy}}
   for(const b of cars.concat(crates,dropCrates))if(b.crashed)b.crashT+=dt; // keeps the wreck animation running
-  for(const p of pickups){p.mesh.visible=p.t<=0;if(p.t<=0){p.mesh.rotation.y+=dt*2.2;p.mesh.position.y=1.6+Math.sin(roundTime*3+p.i)*.25}}
-  for(const p of planes)if(Math.random()<dt*45)puff(p.x,1.6,p.z,0xffffff,0,.5,0,.35,.3,0);
-  for(const e of erasers){e.spin+=dt*11;e.mesh.rotation.y=e.spin;if(Math.random()<dt*22)puff(e.x,.4,e.z,0xe98290,0,.6,0,.3,.25,0)}
+  for(const p of pickups){p.mesh.visible=p.t<=0;if(p.t<=0){p.mesh.rotation.y+=dt*2.2;p.mesh.position.y=p.y+1.6+Math.sin(roundTime*3+p.i)*.25}}
+  for(const p of planes)if(Math.random()<dt*45)puff(p.x,p.y-.2,p.z,0xffffff,0,.5,0,.35,.3,0);
+  for(const e of erasers){e.spin+=dt*11;e.mesh.rotation.y=e.spin;if(Math.random()<dt*22)puff(e.x,e.y+.4,e.z,0xe98290,0,.6,0,.3,.25,0)}
   for(const s of swaps)s.t=Math.max(0,s.t-dt);
   if(state==='race'||state==='roundover')roundTime+=dt;
   if(battle)frameViews(dt);else frameCamera(dt);
@@ -2057,7 +2164,9 @@ function botInput(c){
   const diff=wrapA(Math.atan2(PX[a]+NX[a]*ln-c.x,PZ[a]+NZ[a]*ln-c.z)-c.h);
   let bend=0;for(const o of[15,30,45]){const f=(c.idx+o)%N;bend=Math.max(bend,Math.abs(Math.atan2(TX[c.idx]*TZ[f]-TZ[c.idx]*TX[f],TX[c.idx]*TX[f]+TZ[c.idx]*TZ[f])))}
   c.bend=bend;
-  const limit=S.maxV-bend*c.care*S.maxV/29-(9-HW[a])*1.8;
+  let limit=Math.max(14,S.maxV-bend*c.care*S.maxV/29-(9-HW[a])*1.8);
+  const k=(c.idx+14)%N,crest=PY[(k+N-8)%N]+PY[(k+8)%N]-2*PY[k]; // a crest ahead throws a fast car into the air: no steering there
+  if(crest<-.35&&bend>.2)limit=Math.min(limit,30);
   return{thr:sp>limit?-.7:1,steer:clamp(-diff*3,-1,1),hb:Math.abs(diff)>.75&&sp>16,item};
 }
 function botWantsItem(c){
@@ -2083,12 +2192,13 @@ function botWantsItem(c){
 }
 
 // ================= physics =================
+const G=54; // gravity
 function drive(c,inp,dt){
   const S=c.spec,fx=Math.sin(c.h),fz=Math.cos(c.h),rx=-fz,rz=fx;
   c.steer+=(inp.steer-c.steer)*Math.min(1,dt*FEEL.steerRate);
   c.boostT=Math.max(0,c.boostT-dt);c.slickT=Math.max(0,c.slickT-dt);c.knockT=Math.max(0,c.knockT-dt);
   c.shieldT=Math.max(0,c.shieldT-dt);c.phaseT=Math.max(0,c.phaseT-dt);c.springT=Math.max(0,c.springT-dt);c.rampCd=Math.max(0,c.rampCd-dt);
-  if(c.y>.15){
+  if(c.y-c.gy>.15){
     c.h-=c.steer*S.turn*.3*dt;c.h+=c.w*dt;c.w*=Math.exp(-1.5*dt);
     c.vx*=1-.12*dt;c.vz*=1-.12*dt;c.charge=0;
     c.vf=c.vx*fx+c.vz*fz;c.vr=c.vx*rx+c.vz*rz;c.slip=0;
@@ -2122,6 +2232,8 @@ function drive(c,inp,dt){
   }
   c.vf=vf;c.vr=vr;c.slip=Math.abs(vr);
   c.vx=fx*vf+rx*vr;c.vz=fz*vf+rz*vr;
+  // hills: slower up, faster down
+  const sl=slopeAt(c.idx)*FEEL.hill;c.vx-=TX[c.idx]*sl*G*dt;c.vz-=TZ[c.idx]*sl*G*dt;
 }
 const massOf=b=>b.m*(b.shieldT>0?3:1);
 // Bodies are one or two circles along their length. Hits apply an impulse at the contact point,
@@ -2174,51 +2286,84 @@ function crashBody(b,g){
   }
   shake=Math.min(1,shake+.55);rumble(b,1,420);
 }
+// Progress follows the road sample a body is on. A drop onto another stretch of road moves it at once: a short cut
+// counts, but a drop that skips most of a lap counts as dropping a lap behind instead (and that lap is no record).
+function trackProg(b,i,drop){
+  const old=b.prog,rel=((i-lastBase)%N+N)%N,dd=rel-b.rel;
+  b.idx=i;
+  if(dd<-N/2)b.lap++;else if(dd>N/2)b.lap--;
+  b.rel=rel;b.prog=b.lap*N+rel;
+  if(drop&&b.prog-old>N*SKIP){b.lap--;b.prog-=N;b.lapOk=false}
+}
+const SKIP=.35;
+// heights are world heights; gy is the road surface under a body (or the last one it left)
 function track(b,dt){
   if(b.falling){
     if(b.crashed){b.crashT+=dt;return}
-    b.fallT=(b.fallT||0)+dt;
-    b.vy-=54*dt;b.y+=b.vy*dt;b.x+=b.vx*dt;b.z+=b.vz*dt;b.vx*=1-.3*dt;b.vz*=1-.3*dt;
+    b.fallT=(b.fallT||0)+dt;const y0=b.y;
+    b.vy-=G*dt;b.y+=b.vy*dt;b.x+=b.vx*dt;b.z+=b.vz*dt;b.vx*=1-.3*dt;b.vz*=1-.3*dt;
+    if(b.vy<0){const k=deckAt(b.x,b.z,b.y-.05,y0+.05);if(k>=0){land(b,k,true);return}} // caught by a lower stretch of road
     const g=groundAt(b.x,b.z);
     if(b.y<=g.y)crashBody(b,g);
     return;
   }
-  const wasAir=b.y>0||b.vy>0;
-  let landed=false,prevVy=b.vy;
-  if(wasAir){
-    b.vy-=54*dt;b.y+=b.vy*dt;
-    if(b.y<=0){b.y=0;landed=true}
-  }
+  const y0=b.y,air=y0>b.gy+.02,prevVy=b.vy;
   b.x+=b.vx*dt;b.z+=b.vz*dt;
   if(b.crate){b.h+=b.w*dt;b.w*=Math.exp(-3*dt);if(b.arm>0)b.arm=Math.max(0,b.arm-dt);if(b.rampCd>0)b.rampCd=Math.max(0,b.rampCd-dt)}
-  const old=b.rel;b.idx=nearest(b.x,b.z,b.idx,25);
-  const rel=((b.idx-lastBase)%N+N)%N,dd=rel-old;
-  if(dd<-N/2)b.lap++;else if(dd>N/2)b.lap--;
-  b.rel=rel;b.prog=b.lap*N+rel;
-  // Multi-segment surface check: progress stays on b.idx, while physical support checks crossings / any overlapping arm
+  trackProg(b,nearest(b.x,b.z,b.idx,25),false);
+  // Support: progress stays on b.idx; at a flat crossroads the other arm (at the same height) holds the car up too
   let sup=b.idx,lat=(b.x-PX[sup])*NX[sup]+(b.z-PZ[sup])*NZ[sup],hw=HW[sup];
   if(Math.abs(lat)>hw+.2){
-    const alt=nearestAll(b.x,b.z),alat=(b.x-PX[alt])*NX[alt]+(b.z-PZ[alt])*NZ[alt];
-    if(Math.abs(alat)<=HW[alt]+.2){sup=alt;lat=alat;hw=HW[alt]}
+    const alt=deckAt(b.x,b.z,b.gy-1.2,b.gy+1.2);
+    if(alt>=0){sup=alt;lat=(b.x-PX[alt])*NX[alt]+(b.z-PZ[alt])*NZ[alt];hw=HW[alt]}
   }
-  const onDeck=Math.abs(lat)<=hw+.2;
-  b.overRoad=onDeck;
-  const lim=hw-.35-b.rr;
-  if(RAIL[sup]&&Math.abs(lat)>lim&&b.y<2){
+  let onDeck=Math.abs(lat)<=hw+.2;
+  const lim=hw-.35-b.rr,sy=surfY(sup,b.x,b.z);
+  if(RAIL[sup]&&Math.abs(lat)>lim&&y0-sy<2){
     const sg=Math.sign(lat),push=Math.abs(lat)-lim;
     b.x-=NX[sup]*sg*push;b.z-=NZ[sup]*sg*push;
     const vn=(b.vx*NX[sup]+b.vz*NZ[sup])*sg;
     if(vn>0){b.vx-=NX[sup]*sg*vn*1.35;b.vz-=NZ[sup]*sg*vn*1.35;if(vn>8){shake=Math.min(1,shake+vn/50);rumble(b,vn/30,120)}}
-    b.overRoad=true;
-  }else if(!onDeck&&b.y<=0){
-    b.falling=true;b.fallT=0;b.fallAt=roundTime;b.fellBy=b.hitBy&&roundTime-b.hitAt<3.5?b.hitBy:null;
-    b.vy=landed?Math.min(prevVy,-4):2;
-    b.spin=[(Math.random()-.5)*6,(Math.random()-.5)*4,(Math.random()-.5)*6];rumble(b,.5,300);
-    if(b.mesh&&b.mesh.contact)b.mesh.contact.visible=false;
-  }else if(landed){
-    b.vy=0;
-    if(!b.crate&&prevVy<-8){emit('burst',b.x,b.z,0xd8ad76,6,7,.3);rumble(b,.25,80)}
-  }else if(b.y<=0&&sup===b.idx&&Math.abs(lat)<hw-2&&!CROSS[sup])b.safe=sup;
+    onDeck=true;
+  }
+  b.overRoad=onDeck;
+  if(onDeck){
+    if(!air){
+      const vr=clamp((sy-y0)/dt,-40,40);
+      if(sy<y0-1e-4&&vr<b.vy-G*dt){b.vy-=G*dt;b.y=y0+b.vy*dt} // the road drops away faster than the car falls: airborne over the crest
+      else{b.y=sy;b.vy=vr}
+    }else{
+      b.vy-=G*dt;b.y+=b.vy*dt;
+      if(b.y<=sy){
+        b.y=sy;b.vy=(b.vx*TX[sup]+b.vz*TZ[sup])*slopeAt(sup);
+        if(!b.crate&&prevVy<-8){emit('burst',b.x,b.z,0xd8ad76,6,7,.3);rumble(b,.25,80)}
+      }
+    }
+    b.gy=sy;
+    if(b.y<=sy+.02&&sup===b.idx&&Math.abs(lat)<hw-2&&!CROSS[sup])b.safe=sup;
+    return;
+  }
+  // past the edge: fly on while above the road it left, and land on any road below on the way down
+  if(air){
+    b.vy-=G*dt;b.y+=b.vy*dt;
+    if(b.vy<0){const k=deckAt(b.x,b.z,b.y-.05,y0+.05);if(k>=0){land(b,k,false);return}}
+    if(b.y>b.gy)return;
+  }
+  b.falling=true;b.fallT=0;b.fallAt=roundTime;b.fellBy=b.hitBy&&roundTime-b.hitAt<3.5?b.hitBy:null;
+  b.vy=air?Math.min(prevVy,-4):Math.max(b.vy,0)+2;
+  b.spin=[(Math.random()-.5)*6,(Math.random()-.5)*4,(Math.random()-.5)*6];rumble(b,.5,300);
+  if(b.mesh&&b.mesh.contact)b.mesh.contact.visible=false;
+}
+// set down on road sample k from a fall or a flight
+function land(b,k,fell){
+  const y=surfY(k,b.x,b.z),hard=-b.vy;
+  b.y=b.gy=y;b.vy=(b.vx*TX[k]+b.vz*TZ[k])*slopeAt(k);trackProg(b,k,true);
+  if(fell){
+    b.falling=false;b.fallT=0;b.fellBy=null;b.spin=[0,0,0];
+    const m=b.mesh;if(m&&m.rig){m.rig.rotation.set(0,0,0);m.contact.visible=true}else if(m)m.root.rotation.set(0,b.h,0);
+  }
+  b.vx*=.88;b.vz*=.88;b.knockT=Math.max(b.knockT||0,.3);
+  if(!b.crate){emit('burst',b.x,b.z,0xd8ad76,12,12,.3);shake=Math.min(1,shake+clamp(hard/60,.1,.4));rumble(b,clamp(hard/30,.3,.8),200);b.drops=(b.drops|0)+1}
 }
 
 // ================= power-ups =================
@@ -2231,13 +2376,13 @@ function detonateMine(h){
   if(h.dead)return;
   h.dead=true;scene.remove(h.mesh);emit('mine',h.x,h.z);shake=Math.min(1,shake+.55);
   const R=11.5;
-  for(const b of cars.concat(crates,dropCrates))if(b.alive&&!b.falling&&!(b.shieldT>0)&&!(b.phaseT>0)){
+  for(const b of cars.concat(crates,dropCrates))if(b.alive&&!b.falling&&!(b.shieldT>0)&&!(b.phaseT>0)&&Math.abs(b.y-h.y)<4){
     const dx=b.x-h.x,dz=b.z-h.z,d=Math.hypot(dx,dz);
     if(d<R){
       const a=Math.random()*6.283,ux=d>.05?dx/d:Math.cos(a),uz=d>.05?dz/d:Math.sin(a),f=1-d/R;
       const p=(9+14*f)/Math.sqrt(b.m);
       b.vx+=ux*p;b.vz+=uz*p;
-      if(b.y<2){b.vy=Math.max(b.vy,10+4*f);b.y=Math.max(b.y,.2)}
+      if(b.y-b.gy<2){b.vy=Math.max(b.vy,10+4*f);b.y=Math.max(b.y,b.gy+.2)}
       b.w+=(Math.random()<.5?-1:1)*(4+Math.random()*3);b.knockT=Math.max(b.knockT,.55);
       if(h.owner&&b!==h.owner){b.hitBy=h.owner;b.hitAt=roundTime}
       rumble(b,.95,280);
@@ -2261,25 +2406,25 @@ function useItem(c){
   if(it==='plane'){ // homing paper plane: chases the leader, or the nearest rival if you lead
     const t=pickRival(c);if(!t)return;
     const m=new THREE.Mesh(planeG,lam(WHITE));m.castShadow=true;scene.add(m);
-    planes.push({id:++uid,x:c.x,z:c.z,pos:c.idx,lat:(c.x-PX[c.idx])*NX[c.idx]+(c.z-PZ[c.idx])*NZ[c.idx],t,owner:c,life:9,mesh:m,h:c.h});
+    planes.push({id:++uid,x:c.x,y:c.gy+1.8,z:c.z,pos:c.idx,lat:(c.x-PX[c.idx])*NX[c.idx]+(c.z-PZ[c.idx])*NZ[c.idx],t,owner:c,life:9,mesh:m,h:c.h});
   }else if(it==='boost'){c.boostT=Math.max(c.boostT,1.3);emit('burst',c.x-fx*2,c.z-fz*2,0xff8a1f,14,14);emit('ring',c.x,c.z,4,0xff8a1f);rumble(c,.4,220)}
   else if(it==='shock'){
     emit('ring',c.x,c.z,14,0x9fe9f5);emit('ring',c.x,c.z,8,0xffffff);shake=Math.min(1,shake+.5);rumble(c,.6,200);
-    for(const b of cars.concat(crates,dropCrates))if(b!==c&&b.alive&&!b.falling&&!(b.shieldT>0)&&!(b.phaseT>0)){
+    for(const b of cars.concat(crates,dropCrates))if(b!==c&&b.alive&&!b.falling&&!(b.shieldT>0)&&!(b.phaseT>0)&&Math.abs(b.y-c.y)<4){
       const dx=b.x-c.x,dz=b.z-c.z,d=Math.hypot(dx,dz);
       if(d<14&&d>.01){const p=(7+15*(1-d/14))/Math.sqrt(b.m);bodyHit(b,c.x,c.z,p*1.5);b.vx+=dx/d*p;b.vz+=dz/d*p;b.w+=(Math.random()-.5)*6;b.knockT=.45;b.hitBy=c;b.hitAt=roundTime;rumble(b,.9,260)}}
-  }else if(it==='ink'){const rot=Math.random()*6,m=blotMesh();m.position.set(c.x-fx*3.4,.08,c.z-fz*3.4);m.rotation.y=rot;
-    hazards.push({id:++uid,k:0,x:c.x-fx*3.4,z:c.z-fz*3.4,rot,r:2.8,life:14,hits:0,arm:.6,owner:c,mesh:m})}
+  }else if(it==='ink'){const rot=Math.random()*6,m=blotMesh();m.position.set(c.x-fx*3.4,c.gy+.08,c.z-fz*3.4);m.rotation.y=rot;
+    hazards.push({id:++uid,k:0,x:c.x-fx*3.4,y:c.gy,z:c.z-fz*3.4,rot,r:2.8,life:14,hits:0,arm:.6,owner:c,mesh:m})}
   else if(it==='shield'){c.shieldT=5;emit('ring',c.x,c.z,4,0x58c8ff)}
   else if(it==='ramp'){
-    const x=c.x-fx*4.4,z=c.z-fz*4.4,rot=c.h,m=rampMesh();m.position.set(x,.08,z);m.rotation.y=rot;
-    hazards.push({id:++uid,k:1,x,z,rot,r:2.4,life:28,hits:0,arm:.55,owner:c,mesh:m});
+    const x=c.x-fx*4.4,z=c.z-fz*4.4,rot=c.h,m=rampMesh();m.position.set(x,c.gy+.08,z);m.rotation.y=rot;
+    hazards.push({id:++uid,k:1,x,y:c.gy,z,rot,r:2.4,life:28,hits:0,arm:.55,owner:c,mesh:m});
     emit('burst',x,z,0xd4a367,7,8,.6);rumble(c,.25,90);
   }else if(it==='crates'){
     for(const[bk,sd]of[[4,0],[5,-2.35],[5,2.35]]){
       const x=c.x-fx*bk+rx*sd,z=c.z-fz*bk+rz*sd;
       const b=newBody({id:++uid,crate:true,temp:true,m:.5,I:.6,circles:[0],cr:1.25,reach:1.25,rr:1.05,mesh:crateMesh(),owner:c,arm:.35});
-      b.x=x;b.z=z;b.y=.55;b.vy=5.5;b.vx=-fx*4+rx*sd*1.2;b.vz=-fz*4+rz*sd*1.2;b.h=c.h+(Math.random()-.5)*.4;b.w=(Math.random()-.5)*4;b.idx=c.idx;
+      b.x=x;b.z=z;b.y=c.gy+.55;b.gy=c.gy;b.vy=5.5;b.vx=-fx*4+rx*sd*1.2;b.vz=-fz*4+rz*sd*1.2;b.h=c.h+(Math.random()-.5)*.4;b.w=(Math.random()-.5)*4;b.idx=c.idx;
       b.mesh.root.position.set(x,b.y,z);b.mesh.root.rotation.y=b.h;
       dropCrates.push(b);
     }
@@ -2287,8 +2432,8 @@ function useItem(c){
     emit('burst',c.x-fx*4,c.z-fz*4,0xc4955a,10,10,.8);rumble(c,.3,110);
   }else if(it==='eraser'){
     const lead=c.spec.len+c.spec.rad+1.4,x=c.x+fx*lead,z=c.z+fz*lead,sp=Math.max(66,Math.hypot(c.vx,c.vz)+26);
-    const m=eraserMesh();m.position.set(x,.08,z);m.rotation.y=c.h;
-    erasers.push({id:++uid,x,z,vx:fx*sp,vz:fz*sp,spin:c.h,idx:c.idx,bounces:0,maxBounces:5,life:6,owner:c,arm:.18,mesh:m});
+    const m=eraserMesh();m.position.set(x,c.gy+.08,z);m.rotation.y=c.h;
+    erasers.push({id:++uid,x,y:c.gy,z,vx:fx*sp,vz:fz*sp,spin:c.h,idx:c.idx,bounces:0,maxBounces:5,life:6,owner:c,arm:.18,mesh:m});
     emit('burst',x,z,0xe98290,7,9,.6);rumble(c,.3,100);
   }else if(it==='swap'){
     const t=pickRival(c);if(!t||swaps.some(s=>s.a===c||s.b===c||s.a===t||s.b===t))return;
@@ -2297,22 +2442,22 @@ function useItem(c){
   }else if(it==='spring'){
     c.springT=.38;c.charge=0;
     if(c.falling){ // coyote ledge save: cancel fall and arc back toward the nearest cardboard centerline
-      c.falling=false;c.fallT=0;c.y=Math.max(c.y,.35);c.vy=21;
+      c.falling=false;c.fallT=0;c.y=Math.max(c.y,c.gy+.35);c.vy=21;
       if(c.mesh.rig){c.mesh.rig.rotation.set(0,0,0);c.mesh.contact.visible=true}
-      const sup=nearestAll(c.x,c.z),dx=PX[sup]-c.x,dz=PZ[sup]-c.z,d=Math.hypot(dx,dz)||1,ux=dx/d,uz=dz/d;
+      const sup=c.idx,dx=PX[sup]-c.x,dz=PZ[sup]-c.z,d=Math.hypot(dx,dz)||1,ux=dx/d,uz=dz/d; // back toward the road it slid off
       const inward=c.vx*ux+c.vz*uz;
       if(inward<18){c.vx+=ux*(18-inward);c.vz+=uz*(18-inward)}
-      emit('hop',c.x,c.z,Math.max(.2,c.y));rumble(c,.55,180);c.dead=false;sev(c,'save');
+      emit('hop',c.x,c.z,.3);rumble(c,.55,180);c.dead=false;sev(c,'save');
     }else{
-      c.vy=20;c.y=Math.max(c.y,.15);
+      c.vy=20;c.y=Math.max(c.y,c.gy+.15);
       if(c.vf<22){c.vx+=fx*8;c.vz+=fz*8}
-      emit('hop',c.x,c.z,Math.max(.2,c.y));rumble(c,.4,150);
+      emit('hop',c.x,c.z,Math.max(.2,c.y-c.gy));rumble(c,.4,150);
     }
   }else if(it==='phase'){
     c.phaseT=3.5;c.slickT=0;emit('ring',c.x,c.z,5,0xf7f5ec);rumble(c,.25,100);
   }else if(it==='mine'){
-    const x=c.x-fx*3.6,z=c.z-fz*3.6,rot=c.h,m=mineMesh();m.position.set(x,.08,z);m.rotation.y=rot;
-    hazards.push({id:++uid,k:2,x,z,rot,r:2.6,life:22,hits:0,arm:.6,owner:c,mesh:m});
+    const x=c.x-fx*3.6,z=c.z-fz*3.6,rot=c.h,m=mineMesh();m.position.set(x,c.gy+.08,z);m.rotation.y=rot;
+    hazards.push({id:++uid,k:2,x,y:c.gy,z,rot,r:2.6,life:22,hits:0,arm:.6,owner:c,mesh:m});
     emit('burst',x,z,0xe0392d,6,8,.5);rumble(c,.25,90);
   }
   sev(c,'item',ITEMKEYS.indexOf(it));c.item=null;renderChips();
@@ -2320,14 +2465,14 @@ function useItem(c){
 function updateItems(dt){
   for(const p of pickups){ // gems respawn a few seconds after being taken
     if(p.t>0){p.t-=dt;p.mesh.visible=p.t<=0;continue}
-    p.mesh.visible=true;p.mesh.rotation.y+=dt*2.2;p.mesh.position.y=1.6+Math.sin(roundTime*3+p.i)*.25;
-    for(const c of cars)if(c.alive&&!c.falling&&!c.item&&Math.hypot(c.x-p.x,c.z-p.z)<2.3&&c.y<2.8){
+    p.mesh.visible=true;p.mesh.rotation.y+=dt*2.2;p.mesh.position.y=p.y+1.6+Math.sin(roundTime*3+p.i)*.25;
+    for(const c of cars)if(c.alive&&!c.falling&&!c.item&&Math.hypot(c.x-p.x,c.z-p.z)<2.3&&c.y-p.y<2.8&&c.y-p.y>-1.5){
       giveItem(c,rollItem(c));sev(c,'gem');p.t=7;p.mesh.visible=false;emit('burst',p.x,p.z,0xb04be0,8,9);rumble(c,.25,90);break}
   }
   const allCrates=crates.concat(dropCrates);
   for(const h of hazards){h.life-=dt;h.arm-=dt;
     if(h.k===0){ // ink blot
-      for(const c of cars)if(c.alive&&!c.falling&&c.y<.6&&c.slickT<=0&&!(c.shieldT>0)&&!(c.phaseT>0)&&(c!==h.owner||h.arm<=0)&&Math.hypot(c.x-h.x,c.z-h.z)<h.r+.9){
+      for(const c of cars)if(c.alive&&!c.falling&&c.y-h.y<.6&&c.y-h.y>-1&&c.slickT<=0&&!(c.shieldT>0)&&!(c.phaseT>0)&&(c!==h.owner||h.arm<=0)&&Math.hypot(c.x-h.x,c.z-h.z)<h.r+.9){
         c.slickT=1.4;c.w+=(Math.random()<.5?-1:1)*(3+Math.random()*2);h.hits++;rumble(c,.6,300);
         if(h.owner!==c){c.hitBy=h.owner;c.hitAt=roundTime}
         emit('splat',c.x,c.z)}
@@ -2335,12 +2480,12 @@ function updateItems(dt){
     }else if(h.k===1){ // cardboard ramp
       const rfx=Math.sin(h.rot),rfz=Math.cos(h.rot),rrx=-rfz,rrz=rfx;
       for(const b of cars.concat(allCrates)){
-        if(!b.alive||b.falling||b.y>1.2||b.phaseT>0||b.rampCd>0||(b===h.owner&&h.arm>0))continue;
+        if(!b.alive||b.falling||b.y-h.y>1.2||b.y-h.y<-1||b.phaseT>0||b.rampCd>0||(b===h.owner&&h.arm>0))continue;
         const dx=b.x-h.x,dz=b.z-h.z,al=dx*rfx+dz*rfz,lt=dx*rrx+dz*rrz;
         if(Math.abs(al)<2.35&&Math.abs(lt)<2.05){
-          if(b.crate){if(Math.hypot(b.vx,b.vz)<8)continue;b.vy=18;b.y=Math.max(b.y,.35);b.rampCd=.45;continue}
+          if(b.crate){if(Math.hypot(b.vx,b.vz)<8)continue;b.vy=18;b.y=Math.max(b.y,b.gy+.35);b.rampCd=.45;continue}
           const fwd=b.vx*rfx+b.vz*rfz;
-          b.vy=fwd<-8?16:22;b.y=Math.max(b.y,.35);b.rampCd=.45;b.charge=0;
+          b.vy=fwd<-8?16:22;b.y=Math.max(b.y,b.gy+.35);b.rampCd=.45;b.charge=0;
           if(fwd>=-8){const sp=Math.hypot(b.vx,b.vz);if(sp<32){b.vx=rfx*32;b.vz=rfz*32}else{b.vx+=rfx*5;b.vz+=rfz*5}}
           h.hits++;
           if(h.owner&&h.owner!==b){b.hitBy=h.owner;b.hitAt=roundTime}
@@ -2350,7 +2495,7 @@ function updateItems(dt){
       if(h.life<=0||h.hits>=8){scene.remove(h.mesh);h.dead=true}
     }else if(h.k===2){ // mine
       if(h.arm<=0){
-        for(const c of cars)if(c.alive&&!c.falling&&c.y<1.5&&!(c.phaseT>0)&&Math.hypot(c.x-h.x,c.z-h.z)<h.r+.8){
+        for(const c of cars)if(c.alive&&!c.falling&&Math.abs(c.y-h.y)<1.5&&!(c.phaseT>0)&&Math.hypot(c.x-h.x,c.z-h.z)<h.r+.8){
           detonateMine(h);break}
       }
       if(!h.dead&&h.life<=0){scene.remove(h.mesh);h.dead=true;emit('burst',h.x,h.z,0x36312d,5,6,.4)}
@@ -2362,9 +2507,10 @@ function updateItems(dt){
     e.idx=nearest(e.x,e.z,e.idx,20);
     let sup=e.idx,lat=(e.x-PX[sup])*NX[sup]+(e.z-PZ[sup])*NZ[sup],hw=HW[sup];
     if(Math.abs(lat)>hw+.2){
-      const alt=nearestAll(e.x,e.z),alat=(e.x-PX[alt])*NX[alt]+(e.z-PZ[alt])*NZ[alt];
-      if(Math.abs(alat)<=HW[alt]+.2){sup=alt;lat=alat;hw=HW[alt]}
+      const alt=deckAt(e.x,e.z,e.y-1.2,e.y+1.2);
+      if(alt>=0){sup=alt;lat=(e.x-PX[alt])*NX[alt]+(e.z-PZ[alt])*NZ[alt];hw=HW[alt]}
     }
+    if(Math.abs(lat)<=hw+.2)e.y=surfY(sup,e.x,e.z);
     const lim=hw-.35-1.05;
     if(RAIL[sup]&&Math.abs(lat)>lim){
       const sg=Math.sign(lat),push=Math.abs(lat)-lim;
@@ -2373,7 +2519,7 @@ function updateItems(dt){
       if(vn>0){e.vx-=2*NX[sup]*sg*vn;e.vz-=2*NZ[sup]*sg*vn;e.bounces++;emit('sparks',e.x,e.z);emit('burst',e.x,e.z,0xe98290,5,8,.5)}
     }else if(Math.abs(lat)>hw+1.5){e.dead=true}
     if(!e.dead){
-      for(const b of allCrates)if(b.alive&&!b.falling&&b.y<1.5){
+      for(const b of allCrates)if(b.alive&&!b.falling&&Math.abs(b.y-e.y)<1.5){
         const dx=e.x-b.x,dz=e.z-b.z,d=Math.hypot(dx,dz);
         if(d<1.25+b.cr&&d>.01){
           const ux=dx/d,uz=dz/d,vn=e.vx*ux+e.vz*uz;
@@ -2385,11 +2531,11 @@ function updateItems(dt){
       for(const h of hazards)if(h.k===2&&!h.dead&&h.arm<=0&&Math.hypot(e.x-h.x,e.z-h.z)<2.6){detonateMine(h);e.dead=true;break}
     }
     if(!e.dead){
-      for(const c of cars)if(c.alive&&!c.falling&&c.y<1.5&&!(c.phaseT>0)&&(c!==e.owner||e.arm<=0)&&Math.hypot(e.x-c.x,e.z-c.z)<1.25+c.cr+.3){
+      for(const c of cars)if(c.alive&&!c.falling&&Math.abs(c.y-e.y)<1.5&&!(c.phaseT>0)&&(c!==e.owner||e.arm<=0)&&Math.hypot(e.x-c.x,e.z-c.z)<1.25+c.cr+.3){
         e.dead=true;emit('burst',c.x,c.z,0xe98290,12,14,1);emit('ring',c.x,c.z,6,0x4c82c4);
         if(!(c.shieldT>0)){
           const sp=Math.hypot(e.vx,e.vz)||1,k=19/Math.sqrt(c.m);
-          c.vx+=e.vx/sp*k;c.vz+=e.vz/sp*k;c.vy=Math.max(c.vy,6);c.y=Math.max(c.y,.15);
+          c.vx+=e.vx/sp*k;c.vz+=e.vz/sp*k;c.vy=Math.max(c.vy,6);c.y=Math.max(c.y,c.gy+.15);
           c.w+=(Math.random()<.5?-1:1)*5.5;c.knockT=Math.max(c.knockT,.55);
           if(e.owner&&e.owner!==c){c.hitBy=e.owner;c.hitAt=roundTime}
           shake=Math.min(1,shake+.45);rumble(c,1,300);
@@ -2402,8 +2548,8 @@ function updateItems(dt){
       else emit('burst',e.x,e.z,0x4c82c4,6,8,.6);
       e.dead=true;scene.remove(e.mesh);
     }else{
-      e.mesh.position.set(e.x,.08,e.z);e.mesh.rotation.y=e.spin;
-      if(Math.random()<dt*22)puff(e.x,.4,e.z,0xe98290,0,.6,0,.3,.25,0);
+      e.mesh.position.set(e.x,e.y+.08,e.z);e.mesh.rotation.y=e.spin;
+      if(Math.random()<dt*22)puff(e.x,e.y+.4,e.z,0xe98290,0,.6,0,.3,.25,0);
     }
   }
   erasers=erasers.filter(e=>!e.dead);
@@ -2414,7 +2560,7 @@ function updateItems(dt){
       s.dead=true;
       if(b.shieldT>0||b.phaseT>0){emit('ring',b.x,b.z,6,0x58c8ff);emit('burst',a.x,a.z,0xd43cb0,8,9,1);continue}
       const ax=a.x,az=a.z,bx=b.x,bz=b.z;
-      for(const k of['x','y','z','vx','vz','vy','h','w','idx','rel','lap','prog','safe','falling','fallT']){const tmp=a[k];a[k]=b[k];b[k]=tmp}
+      for(const k of['x','y','gy','z','vx','vz','vy','h','w','idx','rel','lap','prog','safe','falling','fallT']){const tmp=a[k];a[k]=b[k];b[k]=tmp}
       a.skL=a.skR=b.skL=b.skR=null;a.offT=b.offT=0;a.hitBy=b;b.hitBy=a;a.hitAt=b.hitAt=roundTime;
       for(const c of[a,b]){if(c.mesh.contact)c.mesh.contact.visible=!c.falling;if(!c.falling&&c.mesh.rig)c.mesh.rig.rotation.set(0,0,0)}
       for(const c of[a,b]){c.lapOk=false;c.lapN=Math.floor(c.prog/N)+1}
@@ -2435,8 +2581,9 @@ function updateItems(dt){
       const i=Math.floor(p.pos),j=(i+1)%N,f=p.pos-i,nx=PX[i]+(PX[j]-PX[i])*f+NX[i]*p.lat,nz=PZ[i]+(PZ[j]-PZ[i])*f+NZ[i]*p.lat;
       p.h=Math.atan2(nx-p.x,nz-p.z);p.x=nx;p.z=nz;
     }
-    p.mesh.position.set(p.x,1.8,p.z);p.mesh.rotation.y=p.h;
-    if(Math.random()<dt*45)puff(p.x,1.6,p.z,0xffffff,0,.5,0,.35,.3,0);
+    p.y+=(t.y+1.8-p.y)*Math.min(1,dt*4);
+    p.mesh.position.set(p.x,p.y,p.z);p.mesh.rotation.y=p.h;
+    if(Math.random()<dt*45)puff(p.x,p.y-.2,p.z,0xffffff,0,.5,0,.35,.3,0);
     if(d<2.4){
       p.dead=true;scene.remove(p.mesh);emit('burst',t.x,t.z,WHITE,10,12);
       if(!(t.shieldT>0)&&!(t.phaseT>0)){const sg=Math.random()<.5?-1:1,k=13/Math.sqrt(t.m);
@@ -2489,7 +2636,7 @@ function frameCamera(dt){
   if(state==='countdown'){ // the starting grid: frame all the cars, close and low
     let x=0,z=0,n=0;for(const c of cars)if(c.alive){x+=c.x;z+=c.z;n++}
     const i=leader.idx;
-    if(n){camLook.set(x/n+TX[i]*3,0,z/n+TZ[i]*3);camT.lerp(camLook,Math.min(1,dt*8))}
+    if(n){camLook.set(x/n+TX[i]*3,leader.gy,z/n+TZ[i]*3);camT.lerp(camLook,Math.min(1,dt*8))}
     camD+=(CAM.grid-camD)*Math.min(1,dt*6);
     return;
   }
@@ -2504,15 +2651,17 @@ function frameCamera(dt){
   const D=clamp(Math.max((maxx-minx)/2/ax,Math.max(maxx,-minx)/(ax*(1+k)),(maxz-minz)/(aT+aB),maxz/(aB+k*aT),-minz/(aT+k*aB)),base,wide);
   // pan toward the middle of the pack, as far as the leader's share of the screen allows
   const ox=clamp((minx+maxx)/2,-ax*D*k,ax*D*k),oz=clamp((maxz*aT+minz*aB)/(aT+aB),-aB*D*k,aT*D*k);
-  camLook.set(lx+ox,0,lz+oz);
-  camT.lerp(camLook,Math.min(1,dt*4));
+  // the look point rides the leader's road height, half-way toward the pack's, so the view eases over hills and bridges
+  let gy=0,gn=0;for(const c of cars)if(c.alive&&!c.falling){gy+=c.gy;gn++}
+  camLook.set(lx+ox,gn?(leader.gy+gy/gn)/2:leader.gy,lz+oz);
+  camT.x+=(camLook.x-camT.x)*Math.min(1,dt*4);camT.z+=(camLook.z-camT.z)*Math.min(1,dt*4);camT.y+=(camLook.y-camT.y)*Math.min(1,dt*1.6);
   camD+=(D-camD)*Math.min(1,dt*2.5);
 }
 const ndc=new THREE.Vector3(),ray=new THREE.Raycaster(),ground0=new THREE.Plane(new THREE.Vector3(0,1,0),0),hit=new THREE.Vector3();
 function eliminate(c,showBurst,keepWreck){
   c.alive=false;c.item=null;renderChips();emit('out',c.slot);rumble(c,1,500);
   if(showBurst){
-    ray.setFromCamera({x:clamp(ndc.x,-.92,.92),y:clamp(ndc.y,-.88,.88)},camera);
+    ray.setFromCamera({x:clamp(ndc.x,-.92,.92),y:clamp(ndc.y,-.88,.88)},camera);ground0.constant=-camT.y;
     if(ray.ray.intersectPlane(ground0,hit))emit('burst',hit.x,hit.z,COLORS[c.slot],26,22);
   }
   if(!keepWreck)c.mesh.root.visible=false;
@@ -2651,9 +2800,11 @@ function frameViews(dt){
       v.yaw+=wrapA(hd-v.yaw)*Math.min(1,dt*(state==='countdown'?8:3.2));
       const a=CAM.chase.ahead;
       v.t.x+=(c.x+Math.sin(v.yaw)*a+c.vx*.12-v.t.x)*k;v.t.z+=(c.z+Math.cos(v.yaw)*a+c.vz*.12-v.t.z)*k;
+      v.t.y+=((c.falling?v.t.y:c.gy)-v.t.y)*Math.min(1,dt*(state==='countdown'?8:2.5));
       v.D=CAM.chase.dist;
     }else{
       v.t.x+=(c.x+c.vx*.3-v.t.x)*k;v.t.z+=(c.z+c.vz*.3-v.t.z)*k; // look a little ahead of where the car is heading
+      v.t.y+=((c.falling?v.t.y:c.gy)-v.t.y)*Math.min(1,dt*2);
       v.yaw=Math.PI;v.D=CAM.base;
     }
   }
@@ -2667,7 +2818,7 @@ function tagAt(el,c,dy){tv.set(c.x,c.y+3.4,c.z).project(camera);
 const camP=new THREE.Vector3(),camAim=new THREE.Vector3();let viewReach=80;
 // camera D away from the look point T, tilted th below the horizon, with the top of the screen facing yaw
 function setNear(n){if(camera.near!==n){camera.near=n;camera.updateProjectionMatrix()}}
-function camPos(T,D,th,yaw){camP.set(T.x-Math.sin(yaw)*D*Math.cos(th),D*Math.sin(th),T.z-Math.cos(yaw)*D*Math.cos(th))}
+function camPos(T,D,th,yaw){camP.set(T.x-Math.sin(yaw)*D*Math.cos(th),T.y+D*Math.sin(th),T.z-Math.cos(yaw)*D*Math.cos(th))}
 function aimCamera(dt,v){
   let dist;setNear(20);
   if(state==='lobby'){
@@ -2685,13 +2836,13 @@ function aimCamera(dt,v){
     let T=v?v.t:camT,D=(v?v.D:camD)*tall,th=v&&chaseView(v)?CAM.chase.tilt*DEG:tiltFor(v?v.D:camD),yaw=v?v.yaw:Math.PI;
     if(!v&&camWin>.002&&winCar){ // round over: swoop down behind the winner
       const e=camWin*camWin*(3-2*camWin),w=winCar;
-      camAim.set(w.x+Math.sin(winYaw)*4,0,w.z+Math.cos(winYaw)*4).sub(T).multiplyScalar(e).add(T);T=camAim;
+      camAim.set(w.x+Math.sin(winYaw)*4,w.gy,w.z+Math.cos(winYaw)*4).sub(T).multiplyScalar(e).add(T);T=camAim;
       D+=(CAM.win.dist*tall-D)*e;th+=(CAM.win.tilt*DEG-th)*e;yaw+=wrapA(winYaw-yaw)*e;
     }
     camPos(T,D,th,yaw);
     // close views need a close near plane, or the road in front of the camera gets cut away
     setNear(clamp(D*.35,2,20));
-    camera.position.set(camP.x+sx,camP.y,camP.z+sz);camera.lookAt(T.x+sx,0,T.z+sz);
+    camera.position.set(camP.x+sx,camP.y,camP.z+sz);camera.lookAt(T.x+sx,T.y,T.z+sz);
     // how far the view reaches, for the fog: further when the camera looks across the ground
     dist=D*Math.max(1,.74*Math.sin(th)/Math.sin(Math.max(3*DEG,th-HALF_FOV)));
     viewReach=D*(reach(th).top+.5);
@@ -2773,8 +2924,9 @@ function sync(dt){
     }else{
       r.rotation.set(0,c.h,0);
       if(m.rig){
-        m.rig.rotation.x=c.y>.04?clamp(-c.vy*.022,-.42,.42):0;m.rig.rotation.y=0;m.rig.rotation.z=0;
-        m.contact.visible=!!c.overRoad&&c.y<8;m.contact.position.y=.055-c.y;m.contact.scale.setScalar(clamp(1-c.y*.09,.3,1));
+        const up=c.y-c.gy,pitch=-Math.atan(slopeAt(c.idx)*Math.cos(c.h-Math.atan2(TX[c.idx],TZ[c.idx]))); // nose follows the hill
+        m.rig.rotation.x=up>.04?clamp(-c.vy*.022,-.42,.42):pitch;m.rig.rotation.y=0;m.rig.rotation.z=0;
+        m.contact.visible=!!c.overRoad&&up<8;m.contact.position.y=.055-up;m.contact.scale.setScalar(clamp(1-up*.09,.3,1));
       }
     }
     if(!m.body)continue;
@@ -2794,7 +2946,7 @@ function sync(dt){
     const sw=swaps.find(s=>s.a===c||s.b===c);
     if(m.swapRing){m.swapRing.visible=!!sw&&c.alive&&!c.crashed;
       if(m.swapRing.visible){m.swapRing.rotation.y+=dt*5;m.swapRing.scale.setScalar(.72+clamp(sw.t/.75,0,1)*.45)}}
-    if(!c.alive||c.falling||c.y>.15){c.skL=c.skR=null;continue}
+    if(!c.alive||c.falling||c.y-c.gy>.15){c.skL=c.skR=null;continue}
     const fx=Math.sin(c.h),fz=Math.cos(c.h),rx=-fz,rz=fx,S=c.spec,bk=S.len+.45,sd=S.rad-.05;
     if(m.pipes&&!m.phased&&state!=='lobby'){ // exhaust: lazy puffs at idle, a dark stream on the throttle
       const hot=m.acc>12;m.puffT-=dt*(hot?15:Math.abs(c.vf)<3?3.5:1.2);
@@ -2804,14 +2956,14 @@ function sync(dt){
     if(m.brakes&&!m.phased){const bm=sliding||c.vf<-2?tailBrakeM:tailIdleM;for(const bl of m.brakes)bl.material=bm}
     if(sliding){ // tire marks from both rear wheels
       const lx=c.x-fx*bk-rx*sd,lz=c.z-fz*bk-rz*sd,qx=c.x-fx*bk+rx*sd,qz=c.z-fz*bk+rz*sd;
-      if(c.skL){skidQuad(c.skL[0],c.skL[1],lx,lz);skidQuad(c.skR[0],c.skR[1],qx,qz)}
+      if(c.skL){skidQuad(c.skL[0],c.skL[1],lx,lz,c.gy+.06);skidQuad(c.skR[0],c.skR[1],qx,qz,c.gy+.06)}
       c.skL=[lx,lz];c.skR=[qx,qz];
     }else c.skL=c.skR=null;
     if(sliding&&Math.random()<dt*40){ // warm sunlit drift puffs; turning yellow, then orange, as the drift boost charges
       const s=Math.random()<.5?-1:1,col=c.slickT>0?0x1b1830:c.charge>=1.1?0xff8a1f:c.charge>=FEEL.driftMin?0xf7d21c:0xf6ead4;
-      puff(c.x-fx*bk+rx*s*sd,.4,c.z-fz*bk+rz*s*sd,col,(Math.random()-.5)*2,1.5,(Math.random()-.5)*2,.7,.7,0);
+      puff(c.x-fx*bk+rx*s*sd,c.gy+.4,c.z-fz*bk+rz*s*sd,col,(Math.random()-.5)*2,1.5,(Math.random()-.5)*2,.7,.7,0);
     }
-    if(c.boostT>0&&Math.random()<dt*60)puff(c.x-fx*(bk+.6),.7,c.z-fz*(bk+.6),Math.random()<.5?0xff8a1f:0xf7d21c,-fx*6+(Math.random()-.5)*3,1+Math.random()*2,-fz*6+(Math.random()-.5)*3,.3,.45,0);
+    if(c.boostT>0&&Math.random()<dt*60)puff(c.x-fx*(bk+.6),c.gy+.7,c.z-fz*(bk+.6),Math.random()<.5?0xff8a1f:0xf7d21c,-fx*6+(Math.random()-.5)*3,1+Math.random()*2,-fz*6+(Math.random()-.5)*3,.3,.45,0);
   }
   for(const h of hazards)if(h.k===2&&h.mesh.userData&&h.mesh.userData.cap){
     const armed=net.role==='guest'?!!h.armed:h.arm<=0;
@@ -2878,7 +3030,7 @@ rollTrack();renderSlots();requestAnimationFrame(frame);
 if(!document.hasFocus())$('focus').style.display='grid';
 window.__camH=()=>camD;
 window.__game={get state(){return state},get cars(){return cars},get N(){return N},get pickups(){return pickups},get hazards(){return hazards},get planes(){return planes},get dropCrates(){return dropCrates},get erasers(){return erasers},get swaps(){return swaps},ITEMS,get seed(){return trackSeed},get look(){return look},LOOKS,
-  join,startMatch,quickStart,useItem,giveItem,netSnapshot,netSnap,CAM,net,NETCFG,groundAt,get views(){return views},get battle(){return battle},get roundTime(){return roundTime},set roundTime(v){roundTime=v},randomTrack,validLoop,analyzeLoop,sampleLoop,setTrack,SPECS,FEEL,KB,sim(sec){for(let k=0;k<sec/STEP;k++){update(STEP);if(k%2)aimCamera(STEP*2)}},get crates(){return crates},get stats(){return SD},statsDeath,sev,get leader(){return leader},get T(){return{PX,PZ,TX,TZ,NX,NZ,HW,RAIL,CROSS,CROSSINGS}},place};
+  join,startMatch,quickStart,useItem,giveItem,netSnapshot,netSnap,CAM,net,NETCFG,groundAt,get views(){return views},get battle(){return battle},get roundTime(){return roundTime},set roundTime(v){roundTime=v},randomTrack,validLoop,analyzeLoop,sampleLoop,setTrack,SPECS,FEEL,KB,sim(sec){for(let k=0;k<sec/STEP;k++){update(STEP);if(k%2)aimCamera(STEP*2)}},get crates(){return crates},get stats(){return SD},statsDeath,sev,get leader(){return leader},get T(){return{PX,PZ,PY,TX,TZ,NX,NZ,HW,RAIL,CROSS,CROSSINGS,BRIDGE}},place,TRACKS,get track(){return curTrack},get trackMode(){return trackMode},set trackMode(v){trackMode=v;rollTrack();renderSlots()},deckAt,surfY};
 }
 </script>
 </body></html>
