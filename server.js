@@ -18,12 +18,24 @@ const MAX_GUESTS = 3;        // devices per room besides the host (the game has 
 const MAX_MESSAGE = 64 * 1024;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O, they read like 1 and 0
 
-// ---------- the page ----------
+// ---------- the page & static PNG tile assets ----------
 const PAGE = path.join(__dirname, 'index.html');
+const ASSETS = path.join(__dirname, 'assets');
+const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.js': 'application/javascript; charset=utf-8' };
 const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
   if (url === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok'); return; }
+  if (url.startsWith('/assets/')) {
+    const name = path.basename(url.slice(8)), ext = path.extname(name).toLowerCase();
+    if (!MIME[ext] || '/assets/' + name !== url) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found'); return; }
+    fs.readFile(path.join(ASSETS, name), (err, data) => {
+      if (err) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found'); return; }
+      res.writeHead(200, { 'content-type': MIME[ext], 'cache-control': 'public, max-age=60' });
+      res.end(req.method === 'HEAD' ? undefined : data);
+    });
+    return;
+  }
   if (url !== '/' && url !== '/index.html') { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found'); return; }
   fs.readFile(PAGE, (err, data) => {
     if (err) { res.writeHead(500, { 'content-type': 'text/plain' }); res.end('index.html is missing next to server.js'); return; }

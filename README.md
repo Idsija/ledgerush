@@ -2,7 +2,7 @@
 
 An original top-down 3D couch party racer for the browser, built with Three.js.
 
-The track is a cardboard road on popsicle-stick stilts above a cutting mat, and most of it has no fences. In the classic mode the camera follows whoever is leading. Fall off the road, or stay off the screen for 2 seconds, and you're out. The last car still on screen scores a point, and the first to 5 points wins. In battle mode everyone gets their own view and you knock each other off the road instead.
+The track is a hand-painted storybook cardboard road on popsicle-stick stilts above Paper Mario-inspired scalloped-grass hills, cozy folded-paper cottages, and a flowing sky-aqua stream, and most of it has no fences. In the classic mode the camera follows whoever is leading. Fall off the road, or stay off the screen for 2 seconds, and you're out. The last car still on screen scores a point, and the first to 5 points wins. In battle mode everyone gets their own view and you knock each other off the road instead.
 
 It plays on one shared screen, and other devices on the same network can join the same game.
 
@@ -43,7 +43,7 @@ The **Mode** button in the lobby switches between three modes.
   - **2, 3 or 5 minutes**: when the clock runs out the best score wins. You get 1 point for knocking a rival off the road and lose 1 each time you fall. A fall counts as a knock-off for the last car that hit you in the 3.5 seconds before it. Ties go to the car with fewer crashes.
 - **Practice**: no eliminations. Fall off or stay off screen and you are put back on the road. Works solo.
 
-A car that falls off the road lands on the mat as a flattened, smoking wreck. In classic it stays there for the rest of the round. In battle and practice the car is put back on the road a moment later.
+A car that falls off the road lands on the cardboard terrace below as a flattened, flaming wreck — or splashes into the turquoise river with a floating ripple. In classic it stays there for the rest of the round. In battle and practice the car is put back on the road a moment later.
 
 ## Network play
 
@@ -85,7 +85,7 @@ Hold a slide for about half a second and straighten up to get a drift boost. The
 
 ## Power-ups
 
-Drive through a purple gem to pick one up. You hold one at a time. Its icon floats over your car and sits next to your name at the top. When you pick one up, a label says what it does and which key uses it. A red **Incoming!** tag shows over a car that a paper plane is chasing.
+Drive through a purple gem to pick one up. You hold one at a time. Its icon floats over your car and sits next to your name at the top. When you pick one up, a label says what it does and which key uses it. A red **Incoming!** tag shows over a car that a paper plane is chasing, and a purple **Swap!** tag warns both cars before a **Cut & paste** swap fires.
 
 | Item | What it does |
 |---|---|
@@ -94,6 +94,13 @@ Drive through a purple gem to pick one up. You hold one at a time. Its icon floa
 | Ink blot | Dropped behind you; cars that hit it lose grip and spin |
 | Paper plane | Flies down the road after the leader and knocks them sideways |
 | Shield | For 5 seconds you shrug off items and shove harder |
+| Cardboard ramp | Dropped behind you; launches cars into the air and stays on the road |
+| Crate spill | Dumps three pushable cardboard crates behind you |
+| Pink eraser | Fires straight ahead, ricochets off walls and crates, and shoves rivals |
+| Cut & paste | Warns a rival with a short countdown, then swaps positions with them |
+| Folded spring | Hops over hazards and corners, or saves you right after sliding off a ledge |
+| Tracing paper | Turns you translucent for 3.5 seconds so you pass straight through cars, crates and items |
+| Mine | Dropped behind you; arms after 0.6 seconds and blasts nearby cars and crates |
 
 ## Camera
 
