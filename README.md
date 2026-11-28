@@ -106,13 +106,13 @@ Drive through a purple gem to pick one up. You hold one at a time. Its icon floa
 
 The **Records** button in the lobby opens three tabs: achievements, track records and totals. A paper slip in the corner announces each achievement you unlock and each record you beat while you play.
 
-Track records are kept in three books: **Classic track**, **Random tracks** and **All tracks**.
+Track records are kept in four books: **Classic track**, **Ridge track**, **Random tracks** and **All tracks**.
 
 | Record | Notes |
 |---|---|
 | Fastest lap, slowest lap | Per track only. The slowest lap does not count practice. |
 | Top speed | |
-| Longest jump | Time in the air off a ramp, spring or blast |
+| Longest jump | Time in the air off a hump, ramp, spring or blast |
 | Longest drift | One unbroken slide |
 | Longest on the road | Time from the start (or a respawn) to a crash or the end of the round; not practice |
 | Quickest wipeout | Time from the start (or a respawn) to falling off or being left off screen |
@@ -132,14 +132,28 @@ In classic the camera follows the leader. When cars spread out it pans back towa
 
 ## Tracks
 
-**Track: classic** is a hand-made figure-8 cardboard loop with an open taped crossroads. **Track: random** generates a new crossy figure-8 loop for every match from a seed shown in the lobby; **New track** re-rolls it.
+The **Track** button cycles through three choices.
+
+- **Classic** is the hand-made figure-8. The road climbs onto a railed bridge where it crosses itself, dips through the far bend, throws you over a hump and then runs underneath the bridge, and sweeps high around the last loop home.
+- **Ridge** is a hand-made track built around height. A long ridge high above the valley curls down through a hairpin, passes under its own bridge and comes back low, right beside the ridge. The ridge's inner edge has no fence: steer off it and you drop onto the low road and skip the curl. Miss the low road and you fall like anywhere else.
+- **Random** generates a new figure-8 for every match from a seed shown in the lobby; **New track** re-rolls it. Every random track gets rolling hills. Where it crosses itself there is usually a bridge and sometimes a flat crossroads, and about half of them get a hump. When two stretches happen to run side by side at different heights, that is a drop like the one on Ridge.
+
+How height works:
+
+- Hills pull on the car: you lose speed climbing and gain it going down (`FEEL.hill`).
+- A hump or any sharp crest throws a fast car into the air. In the air you steer only a little.
+- A car that leaves the road falls, and lands on any road below it on the way down (a lower stretch beside a ridge, or the road under a bridge). Only a car that reaches the ground or the river is out.
+- Bridges have fences, so you cannot simply turn off them, but a blast or a ramp can still throw you over.
+- Laps and the leader follow the road you land on. A drop that skips ahead counts as a short cut. A drop that would skip more than 35% of a lap (`SKIP`) counts as dropping back a lap instead, and that lap sets no lap record, so falling off a bridge onto the road below never pays.
+
+Track recipes are lists of control points `[x, z, half-width, rail, height, hump]` (see `CLASSIC` and `RIDGE` in `index.html`). Where the loop crosses itself, `shapeHeights` evens nearly level arms into a flat crossroads, or lifts the higher arm and sinks the lower one until the bridge clears the road below by `CLEAR` (8). `analyzeLoop` rejects stretches that are too close without enough height between them, roads steeper than 0.4, and bends that are too tight.
 
 ## Tuning
 
 All tuning numbers live in three tables in the script in `index.html`:
 
 - `SPECS`: one row per car (top speed, acceleration, grip, drift grip, mass, boost length, collider size).
-- `FEEL`: shared settings (steering response, drift-boost timing, collision bounce, how long a hit loosens grip).
+- `FEEL`: shared settings (steering response, drift-boost timing, collision bounce, how long a hit loosens grip, how hard hills pull).
 - `CAM`: camera height when the pack is tight and when it is spread out, how much of the screen the pack may fill, and the off-screen grace time in seconds.
 
 ## Look
@@ -148,4 +162,4 @@ The **Look** button switches between the PS1 filter (low resolution, dithering, 
 
 ## Status
 
-Prototype. One hand-made track plus generated ones, placeholder papercraft visuals, no sound yet. Network play has been tested with two browsers on one machine, not yet on separate devices or against the public pairing server.
+Prototype. Two hand-made tracks plus generated ones, placeholder papercraft visuals, no sound yet. Network play has been tested with two browsers on one machine, not yet on separate devices or against the public pairing server.
