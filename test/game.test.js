@@ -164,45 +164,115 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  for (const trackName of ['classic', 'ridge']) {
-    test(`on ${trackName}, a car on the bridge stays on it and a car on the road below stays below`, async () => {
+  for (const trackName of ['classic', 'ridge', 'corkscrew', 'pretzel']) {
+    test(`on ${trackName}, a car on a bridge stays on it and a car on the road below stays below`, async () => {
       const page = await race(trackName, [0]);
-      const r = await page.evaluate(() => {
-        const cx = CROSSINGS.find(q => q.bridge), c = cars[0];
+      const rows = await page.evaluate(() => {
+        const c = cars[0];
         const ride = k => {
-          place(c, k - 20, 0); let fell = false, y = null;
+          place(c, (k - 20 + N) % N, 0); let fell = false, y = null;
           for (let t = 0; t < 2.4; t += STEP) {
             c.vx = TX[c.idx] * 20; c.vz = TZ[c.idx] * 20; track(c, STEP);
             if (c.falling) fell = true;
-            if (Math.abs(c.idx - k) < 3) y = c.y;
+            if (circDist(N, c.idx, k) < 3) y = c.y;
           }
           return { fell, y, road: PY[k] };
         };
-        return { up: ride(cx.ci), down: ride(cx.cj) };
+        return CROSSINGS.filter(q => q.bridge).map(cx => ({ up: ride(cx.ci), down: ride(cx.cj) }));
       });
-      for (const arm of [r.up, r.down]) {
-        assert.equal(arm.fell, false);
-        assert.ok(arm.y !== null && Math.abs(arm.y - arm.road) < .5, `rides at ${arm.y} on a road at ${arm.road}`);
+      assert.ok(rows.length >= 1, 'the track has a bridge');
+      for (const r of rows) {
+        for (const arm of [r.up, r.down]) {
+          assert.equal(arm.fell, false);
+          assert.ok(arm.y !== null && Math.abs(arm.y - arm.road) < .5, `rides at ${arm.y} on a road at ${arm.road}`);
+        }
+        assert.ok(r.up.y - r.down.y > 7, 'the two arms pass at different heights');
       }
-      assert.ok(r.up.y - r.down.y > 7, 'the two arms pass at different heights');
       await page.close();
     });
   }
 
-  test('on ridge, dropping off the ridge lands on the road below instead of crashing', async () => {
-    const page = await race('ridge', [0]);
-    const r = await page.evaluate(() => {
-      const [u, l] = analyzeLoop(curTrack).ledges[0], c = cars[0];
-      place(c, u, 0);
-      const dx = PX[l] - PX[u], dz = PZ[l] - PZ[u], d = Math.hypot(dx, dz);
-      c.vx = dx / d * 12; c.vz = dz / d * 12;
-      for (let t = 0; t < 4 && !(c.drops > 0) && !c.crashed; t += STEP) track(c, STEP);
-      return { drops: c.drops | 0, crashed: c.crashed, falling: c.falling, y: c.y, road: PY[c.idx], lower: PY[l], upper: PY[u] };
+  for (const trackName of ['ridge', 'switchback']) {
+    test(`on ${trackName}, dropping off the open edge lands on the road below as a short cut`, async () => {
+      const page = await race(trackName, [0]);
+      const r = await page.evaluate(() => {
+        // of the drops off an open edge that are a short cut, the one where the lower road is closest beside
+        let best = null;
+        for (const [u, l] of analyzeLoop(curTrack).ledges) {
+          const s = ((l - u) % N + N) % N / N, d = Math.hypot(PX[l] - PX[u], PZ[l] - PZ[u]);
+          if (!RAIL[u] && s < SKIP && (!best || d < best.d)) best = { u, l, d };
+        }
+        const { u, l } = best, c = cars[0];
+        place(c, u, 0); c.lapOk = true;
+        const prog0 = c.prog, dx = PX[l] - PX[u], dz = PZ[l] - PZ[u], d = Math.hypot(dx, dz);
+        c.vx = dx / d * 12; c.vz = dz / d * 12;
+        for (let t = 0; t < 4 && !(c.drops > 0) && !c.crashed; t += STEP) track(c, STEP);
+        return { drops: c.drops | 0, crashed: c.crashed, falling: c.falling, y: c.y, road: PY[c.idx], upper: PY[u], gain: (c.prog - prog0) / N, lapOk: c.lapOk };
+      });
+      assert.equal(r.crashed, false);
+      assert.equal(r.falling, false);
+      assert.equal(r.drops, 1, 'it landed once');
+      assert.ok(Math.abs(r.y - r.road) < .5 && r.upper - r.y > 4, 'it is down on the lower road');
+      assert.ok(r.gain > .05 && r.gain < .35, `it skipped ahead ${r.gain.toFixed(2)} of a lap`);
+      assert.equal(r.lapOk, true, 'a short cut keeps the lap good for records');
+      await page.close();
     });
-    assert.equal(r.crashed, false);
-    assert.equal(r.falling, false);
-    assert.equal(r.drops, 1, 'it landed once');
-    assert.ok(Math.abs(r.y - r.road) < .5 && r.upper - r.y > 4, 'it is down on the lower road');
+  }
+
+  test('on leap, the hump taken flat out clears the canyon and a slow car falls in', async () => {
+    const page = await race('leap', [0]);
+    const r = await page.evaluate(() => {
+      const crest = curTrack.cp.findIndex(p => p[5] > 0); // the control point with the hump
+      let hump = 0, best = -1e9; // the sample at the top of the hump crest
+      for (let i = 0; i < N; i++) { const v = PY[i] - (PY[(i + 20) % N] + PY[(i - 20 + N) % N]) / 2; if (v > best) { best = v; hump = i; } }
+      const jump = v => {
+        const c = cars[0]; place(c, hump - 30, 0); c.drops = 0; c.crashed = false; c.falling = false; c.lapOk = true;
+        const prog0 = c.prog;
+        for (let t = 0; t < 4 && !c.crashed && !(c.drops > 0); t += STEP) {
+          if (c.idx < hump && c.y <= c.gy + .02) { c.vx = TX[c.idx] * v; c.vz = TZ[c.idx] * v; } // held on the road up to the crest
+          track(c, STEP);
+        }
+        return { crashed: c.crashed, drops: c.drops | 0, gain: (c.prog - prog0) / N, lapOk: c.lapOk, y: c.y, road: PY[c.idx] };
+      };
+      return { crest, top: jump(SPECS[0].maxV), slow: jump(30) };
+    });
+    assert.ok(r.crest > 0, 'the track has a hump');
+    assert.equal(r.top.crashed, false, 'at top speed the car makes it across');
+    assert.equal(r.top.drops, 1);
+    assert.ok(Math.abs(r.top.y - r.top.road) < .5, 'and lands on the low road');
+    assert.ok(r.top.gain > .1 && r.top.gain < .35, `skipping ${r.top.gain.toFixed(2)} of a lap`);
+    assert.equal(r.top.lapOk, true, 'a short cut keeps the lap good for records');
+    assert.equal(r.slow.crashed, true, 'at 30 the car drops into the canyon');
+    await page.close();
+  });
+
+  test('the lobby Track button steps through every hand-made track, then Random', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-track': 'classic' } });
+    const names = await page.evaluate(() => {
+      const out = [];
+      for (let k = 0; k < 7; k++) { out.push(document.querySelector('#tmode span').textContent.replace(/ #\d+$/, '')); document.getElementById('tmode').click(); }
+      return out;
+    });
+    assert.deepEqual(names, ['Classic', 'Ridge', 'Corkscrew', 'Pretzel', 'Leap', 'Switchback', 'Random']);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('each hand-made track keeps its own record book', async () => {
+    const page = await race('pretzel', [0]);
+    const r = await page.evaluate(() => {
+      SD.books = {};
+      record(cars[0], 'fastLap', 41000); record(cars[0], 'topSpeed', 400);
+      $('sdlg').hidden = false; recTab = 'rec'; recBook = 'pretzel'; renderRecs();
+      const tabs = [...document.querySelectorAll('#rbooks button')].map(b => b.textContent);
+      const note = document.querySelector('#rbody .note').textContent;
+      return { books: Object.keys(SD.books).sort(), lap: SD.books.pretzel && SD.books.pretzel.fastLap && SD.books.pretzel.fastLap.v, tabs, note };
+    });
+    assert.deepEqual(r.books, ['all', 'pretzel'], 'the lap and top speed went to the Pretzel book, top speed also to All');
+    assert.equal(r.lap, 41000);
+    for (const t of ['Classic track', 'Ridge track', 'Corkscrew track', 'Pretzel track', 'Leap track', 'Switchback track', 'Random tracks', 'All tracks'])
+      assert.ok(r.tabs.includes(t), `the records screen has a ${t} tab`);
+    assert.match(r.note, /Pretzel track/);
     await page.close();
   });
 
@@ -223,7 +293,7 @@ test.describe('browser', { skip }, () => {
   });
 
   // ---------- whole races ----------
-  for (const trackName of ['classic', 'ridge', 'random']) {
+  for (const trackName of ['classic', 'ridge', 'corkscrew', 'pretzel', 'leap', 'switchback', 'random']) {
     test(`four CPU cars each drive a full lap of ${trackName} in practice, with no broken numbers`, async () => {
       const page = await race(trackName, [0, 1, 2, 3]);
       const r = await page.evaluate(() => {

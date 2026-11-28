@@ -132,10 +132,14 @@ In classic the camera follows the leader. When cars spread out it pans back towa
 
 ## Tracks
 
-The **Track** button cycles through three choices.
+The **Track** button cycles through six hand-made tracks and Random. Every track works in classic, battle and practice, and each hand-made track keeps its own record book.
 
 - **Classic** is the hand-made figure-8. The road climbs onto a railed bridge where it crosses itself, dips through the far bend, throws you over a hump and then runs underneath the bridge, and sweeps high around the last loop home.
 - **Ridge** is a hand-made track built around height. A long ridge high above the valley curls down through a hairpin, passes under its own bridge and comes back low, right beside the ridge. The ridge's inner edge has no fence: steer off it and you drop onto the low road and skip the curl. Miss the low road and you fall like anywhere else.
+- **Corkscrew** is one endless left-hander with no straights. A long climbing sweep round the outside leads over a bridge into a tight, fenced curl that spirals down underneath it, then a low run home. Hold the line or drift.
+- **Pretzel** has three lobes in a row and two bridges. You go up over the right-hand bridge, round the right lobe and under it, through the middle, under the left-hand bridge, and climb the left lobe to cross over it. Lots of up and down, and the bridge approaches are fenced.
+- **Leap** climbs to a high mesa that ends in a hump, right where the road ducks down into a narrow fenced canyon bend. Brake and take the bend, or hit the hump at top speed and fly across the canyon onto the low road on the far side, which skips about a fifth of the lap. Anything much slower than top speed drops into the canyon.
+- **Switchback** climbs the outside and then zigzags down a hillside through two hairpins. Just before each hairpin the next terrace runs right below the open edge: drop onto it to skip the hairpin, or miss it and fall to the valley.
 - **Random** generates a new figure-8 for every match from a seed shown in the lobby; **New track** re-rolls it. Every random track gets rolling hills. Where it crosses itself there is usually a bridge and sometimes a flat crossroads, and about half of them get a hump. When two stretches happen to run side by side at different heights, that is a drop like the one on Ridge.
 
 How height works:
@@ -146,7 +150,7 @@ How height works:
 - Bridges have fences, so you cannot simply turn off them, but a blast or a ramp can still throw you over.
 - Laps and the leader follow the road you land on. A drop that skips ahead counts as a short cut. A drop that would skip more than 35% of a lap (`SKIP`) counts as dropping back a lap instead, and that lap sets no lap record, so falling off a bridge onto the road below never pays.
 
-Track recipes are lists of control points `[x, z, half-width, rail, height, hump]` (see `CLASSIC` and `RIDGE` in `js/track.js`). Where the loop crosses itself, `shapeHeights` evens nearly level arms into a flat crossroads, or lifts the higher arm and sinks the lower one until the bridge clears the road below by `CLEAR` (8). `analyzeLoop` rejects stretches that are too close without enough height between them, roads steeper than 0.4, and bends that are too tight.
+Track recipes are lists of control points `[x, z, half-width, rail, height, hump]` (see `CLASSIC`, `RIDGE` and the others in `js/track.js`; add a new one to `TRACKS` and `TRACKNAME` and it shows up in the lobby and the records screen). Where the loop crosses itself, `shapeHeights` evens nearly level arms into a flat crossroads, or lifts the higher arm and sinks the lower one until the bridge clears the road below by `CLEAR` (8). `analyzeLoop` rejects stretches that are too close without enough height between them, roads steeper than 0.4, and bends that are too tight.
 
 ## Tuning
 
@@ -211,17 +215,18 @@ npm install
 npm test
 ```
 
-`test/tracks.test.js` runs in Node with no browser. It checks that `analyzeLoop` passes for every hand-made track and for 38 random seeds from 1 to 99999, that no stretch is steeper than 0.4, that bridges clear the road below, that random starts sit away from crossings, and that a seed (or a recipe sent over the network) always rebuilds the same track.
+`test/tracks.test.js` runs in Node with no browser. It checks that `analyzeLoop` passes for every hand-made track and for 38 random seeds; that each hand-made track keeps the bridges, drops and humps it was designed around, starts on a gentle stretch clear of crossings and has no drop off an open edge that skips close to `SKIP` from 1 to 99999, that no stretch is steeper than 0.4, that bridges clear the road below, that random starts sit away from crossings, and that a seed (or a recipe sent over the network) always rebuilds the same track.
 
 `test/game.test.js` runs the game in headless Chromium through Playwright, which is not a dependency of the game. Install it once with `npm i --no-save playwright && npx playwright install chromium`; without it these checks are skipped. They start `server.js`, also open `index.html` as a local file and as the single-file bundle, and serve Three.js from the `three` npm package so no internet is needed. `Math.random` is seeded and the frame loop is held, so every run is the same. They check:
 
 - the page loads with no errors each way, and the server serves the game files and nothing else;
-- every car nears but never passes its top speed on the level and brakes to a stop, hills pull, a head-on hit keeps momentum and moves the lighter car more, rails hold, open edges drop you to the ground, bridges and the road under them each keep their car, a ridge drop lands on the road below, and a drop that skips too much of a lap costs a lap;
-- four CPU cars each finish a lap on classic, ridge and a random track, and a classic match and a two-minute battle run to the end;
+- every car nears but never passes its top speed on the level and brakes to a stop, hills pull, a head-on hit keeps momentum and moves the lighter car more, rails hold, open edges drop you to the ground, bridges and the road under them each keep their car, a drop off Ridge or Switchback lands on the road below and counts as a short cut, the Leap hump clears the canyon at top speed and not at 30, and a drop that skips too much of a lap costs a lap;
+- the lobby Track button reaches every track, and a record set on a hand-made track goes into that track's own book;
+- four CPU cars each finish a lap on every hand-made track and a random track, and a classic match and a two-minute battle run to the end;
 - sound waits for a key press, then a whole match plays engines, countdown, stings, hits and item sounds; the Sound button setting survives a reload; and in split-screen each player's car is panned to their side.
 
 To use a Chromium that Playwright did not install, set `CHROMIUM_PATH`.
 
 ## Status
 
-Prototype. Two hand-made tracks plus generated ones, placeholder papercraft visuals, sound and music made in the browser. Automated checks cover tracks and physics (`npm test`). Network play has been tested with two browsers on one machine, not yet on separate devices or against the public pairing server.
+Prototype. Six hand-made tracks plus generated ones, placeholder papercraft visuals, sound and music made in the browser. Automated checks cover tracks and physics (`npm test`). Network play has been tested with two browsers on one machine, not yet on separate devices or against the public pairing server.

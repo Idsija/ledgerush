@@ -6,7 +6,7 @@ const MODES=['race','battle','practice'],MODENAME={race:'classic',battle:'battle
 const savedMode=()=>{const m=store.get('lr2-mode','race');return MODES.includes(m)?m:'race'};
 let battle=false,battleWin=store.get('lr2-battle','lives');if(!WINS.includes(battleWin))battleWin='lives';
 const winName=w=>w==='lives'?LIVES+' crashes':w/60+' minutes';
-const TRACKMODES=['classic','ridge','random'],savedTrack=()=>{const t=store.get('lr2-track','classic');return TRACKMODES.includes(t)?t:'classic'};
+const TRACKMODES=[...Object.keys(TRACKS),'random'],savedTrack=()=>{const t=store.get('lr2-track','classic');return TRACKMODES.includes(t)?t:'classic'};
 let gameMode=savedMode(),trackMode=savedTrack(),trackSeed=0,practice=false;
 const prefs=store.get('lr2-prefs',{})||{};
 const camT=new THREE.Vector3(),camLook=new THREE.Vector3();
