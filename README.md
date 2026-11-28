@@ -1,4 +1,4 @@
-# Ledge Rush
+  # Ledge Rush
 
 An original top-down 3D couch party racer for the browser, built with Three.js.
 
