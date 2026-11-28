@@ -30,17 +30,48 @@ for (const name of Object.keys(TRACKS)) {
     assert.ok(finite(T), 'every sample is a finite number');
     const info = analyzeLoop(T);
     assert.equal(info.ok, true, `analyzeLoop says: ${info.why}`);
-    assert.ok(info.crossings.length >= 1, 'it crosses itself at least once');
     for (const c of info.crossings.filter(c => c.bridge))
       assert.ok(T.py[c.ci] - T.py[c.cj] >= CLEAR - .05, `bridge at ${c.ci} clears the road below by ${CLEAR}`);
     assert.ok(maxSlope(T) <= .4 + 1e-9, 'no stretch is steeper than 0.4');
   });
 }
 
-test('the ridge track has a drop beside the ridge', () => {
-  const info = analyzeLoop(sampleLoop(TRACKS.ridge));
-  assert.ok(info.ledges.length > 0);
+// what each hand-made track is built around, so a later edit cannot quietly lose it
+const FEATURES = {
+  classic: { bridges: 1, flat: 0, drops: false, hump: true },
+  ridge: { bridges: 1, flat: 0, drops: true, hump: true },
+  corkscrew: { bridges: 1, flat: 0, drops: false, hump: false },
+  pretzel: { bridges: 2, flat: 0, drops: false, hump: false },
+  leap: { bridges: 0, flat: 0, drops: false, hump: true },
+  switchback: { bridges: 0, flat: 0, drops: true, hump: false },
+};
+// share of a lap a drop from upper sample u to lower sample l skips, when it counts as a short cut. A drop backwards
+// costs time, and one that skips more than SKIP (35%, js/physics.js) counts as a lap behind, so neither is a short cut.
+const SKIP = .35;
+const skipOf = (T, u, l) => { const s = ((l - u) % T.n + T.n) % T.n / T.n; return s < SKIP ? s : 0; };
+
+test('every hand-made track is listed with its features and a lobby name', () => {
+  const TRACKNAME = g('TRACKNAME');
+  assert.deepEqual(Object.keys(TRACKS).sort(), Object.keys(FEATURES).sort());
+  for (const name of Object.keys(TRACKS)) assert.ok(TRACKNAME[name], `${name} has a name`);
 });
+
+for (const name of Object.keys(FEATURES)) {
+  test(`hand-made track "${name}" plays as designed`, () => {
+    const F = FEATURES[name], CP = TRACKS[name], T = sampleLoop(CP), info = analyzeLoop(T);
+    assert.equal(info.crossings.filter(c => c.bridge).length, F.bridges, 'bridges');
+    assert.equal(info.crossings.filter(c => !c.bridge).length, F.flat, 'flat crossroads');
+    assert.equal(CP.some(p => +p[5] > 0), F.hump, 'hump');
+    const open = info.ledges.filter(([u]) => !T.rail[u]);
+    assert.equal(open.some(([u, l]) => skipOf(T, u, l) > 0), F.drops, 'open drops that are a short cut');
+    assert.ok(T.len >= 700 && T.len <= 1250, `length ${T.len.toFixed(0)} is within 700..1250`);
+    // the grid at sample 0 sits away from every crossing and on a gentle stretch
+    for (const c of info.crossings) assert.ok(Math.min(circDist(T.n, 0, c.ci), circDist(T.n, 0, c.cj)) >= 30, 'start is clear of crossings');
+    for (let i = -24; i < 16; i++) assert.ok(Math.abs(T.py[(i + T.n) % T.n] - T.py[0]) < 3, 'the grid is on a gentle stretch');
+    // a drop is a short cut, never most of a lap: no drop off an open edge comes close to SKIP
+    for (const [u, l] of open) assert.ok(skipOf(T, u, l) <= .32, `a drop from ${u} to ${l} skips ${skipOf(T, u, l).toFixed(2)} of a lap`);
+  });
+}
 
 for (const seed of SEEDS) {
   test(`random track ${seed} passes analyzeLoop`, () => {

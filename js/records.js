@@ -6,7 +6,7 @@
 // load() returns the saved object (or null), save(d) keeps it. d.log holds the last 50 finished matches as plain
 // summaries, ready to be posted to a server one by one.
 const STATS_STORE={load:()=>store.get('lr2-stats',null),save:d=>store.set('lr2-stats',d)};
-const BOOKS={classic:'Classic track',ridge:'Ridge track',random:'Random tracks',all:'All tracks'};
+const BOOKS=Object.assign(Object.fromEntries(Object.keys(TRACKS).map(k=>[k,TRACKNAME[k]+' track'])),{random:'Random tracks',all:'All tracks'});
 // lap: only kept per track; pace: on random tracks a lap is ranked by time per metre, so short and long tracks compare fairly
 const RECS=[
   {id:'fastLap', name:'Fastest lap',               fmt:'time', low:true, lap:true},
@@ -195,7 +195,7 @@ function renderRecs(){
         return`<tr><th>${r.name}</th><td><b>${fmtRec(r,e.v)}</b>${r.lap&&recBook==='random'&&e.seed?` <span class="dim">track #${e.seed}</span>`:''}</td><td>${e.who}</td><td>${car}</td><td>${MODENAME[e.mode]||''}</td><td>${date(e.at)}</td></tr>`}).join('')+
       '</tbody></table></div>'+
       `<p class="note">${recBook==='random'?'Random tracks change every match, so they share one record book. Lap records there are ranked by pace (time per metre of track), so a short track and a long one compare fairly; the track number is shown with each lap.':
-        recBook==='all'?'The best of every track and mode. Lap times are kept per track only.':'Records on the hand-made '+(recBook==='ridge'?'Ridge':'classic')+' track, in every mode.'} Slowest lap, longest on the road and the match records do not count practice.</p>`;
+        recBook==='all'?'The best of every track and mode. Lap times are kept per track only.':'Records on the hand-made '+TRACKNAME[recBook]+' track, in every mode.'} Slowest lap, longest on the road and the match records do not count practice.</p>`;
   }else{
     const hm=ms=>{const m=Math.round(ms/60000);return Math.floor(m/60)+' h '+(m%60)+' min'};
     const rows=[['Matches played',T.matches],['Matches won',T.wins],['Rounds won (classic)',T.roundWins],['Laps finished',T.laps],
