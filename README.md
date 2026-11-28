@@ -174,6 +174,21 @@ The **Sound** button (bottom right) cycles **on**, **no music** and **off**, and
 
 Who hears what: in classic every car is heard from the shared camera, panned left or right by where it is on screen. In split-screen battle each view listens around its own car and leans toward its side of the screen. This device's own players are louder than CPU cars and players on other devices. In network play every device makes its own sound from what the host sends, so a guest hears the same race as the host, mixed for its own players.
 
+## CPU drivers
+
+CPU drivers read everything from the track data, so they handle hand-made and random tracks alike. When a track is built, `makePlan` in `js/bots.js` works out:
+
+- a racing line that cuts the bends as far as the road allows, staying further from open edges than from walls;
+- for each car type and level, the fastest speed through every bend (from the car's turn rate), braking early enough for the next one, uphill or downhill;
+- crests: for each one, the fastest speed whose jump still lands on the road ahead, so CPU cars fly over humps on straights but not into bends;
+- bends worth drifting through (long, tight, walled in or with room outside), where they slide in and come out with a drift boost;
+- drops off an open edge onto a lower road that cut a corner without skipping too much of a lap. On Ridge they sometimes take the drop flat out; on Switchback, where the terrace below runs back the other way, they slow down, turn off the edge and swing round on landing;
+- jumps that cut a corner: a crest that, taken flat out with the wheel held straight, flies the car onto a road further round (the Leap canyon). The plan simulates the flight the way the physics does and works out the slowest speed that still makes it; a hard CPU car sometimes goes for it and brakes for the bend instead when it is not fast enough.
+
+While racing they steer around slower cars, crates and dropped hazards, ram rivals toward an open edge in classic and battle (never in practice), and use power-ups when they help: a boost on a clear straight, a mine or ink when someone is right behind, a shield when a plane is coming. A sharp driver keeps a Folded spring to bounce back after sliding off.
+
+The lobby's CPU button sets the level for every CPU car (`lr2-cpu` in localStorage): easy drives slower and a little sloppy, never drifts or rams and eases off when it is far ahead of every person; hard drives the full plan. Tune the levels in `BOTLEVEL`.
+
 ## Code layout
 
 There is no build step. `index.html` holds the page markup and loads `style.css`, Three.js r128 from cdnjs, and then the files in `js/` as plain scripts, in this order:
@@ -190,7 +205,7 @@ There is no build step. `index.html` holds the page markup and loads `style.css`
 | `js/game.js` | Game state, the lobby, modes and track choice, the help dialog, the power-up table (`ITEMS`) |
 | `js/records.js` | Records, achievements and totals (`STATS_STORE`) |
 | `js/net.js` | Effects (`emit`, which the host plays and passes on) and network play (`NETCFG`, pairing, hosting, joining, messages) |
-| `js/bots.js` | CPU drivers (`botInput`, `botWantsItem`) |
+| `js/bots.js` | CPU drivers: the difficulty levels (`BOTLEVEL`, the lobby's CPU button), the plan worked out from the track data (`makePlan`: racing line, corner speeds, crests, drift bends, ridge shortcuts), and driving and power-up choices (`botInput`, `botWantsItem`) |
 | `js/physics.js` | `drive`, `collide`, `track` (moving, falling and landing), `trackProg` (laps) |
 | `js/items.js` | Power-ups: picking up, using, and updating them on the road |
 | `js/round.js` | Round flow: the classic camera, eliminations, respawns, `update` (one fixed step) |
@@ -224,7 +239,7 @@ npm test
 - the page loads with no errors each way, and the server serves the game files and nothing else;
 - every car nears but never passes its top speed on the level and brakes to a stop, hills pull, a head-on hit keeps momentum and moves the lighter car more, rails hold, open edges drop you to the ground, bridges and the road under them each keep their car, a drop off Ridge or Switchback lands on the road below and counts as a short cut, the Leap hump clears the canyon at top speed and not at 30, and a drop that skips too much of a lap costs a lap;
 - the lobby Track button reaches every track, and a record set on a hand-made track goes into that track's own book;
-- four CPU cars each finish a lap on every hand-made track and a random track, and a classic match and a two-minute battle run to the end;
+- four CPU cars (one of each type) each do two laps at racing pace on every hand-made track and on five random tracks, hard CPU drivers lap faster than easy ones, a hard one takes the Ridge and Switchback drops on purpose, the plan finds the drops and the Leap jump in the track data, the lobby's CPU button cycles and is remembered, and a classic match and a two-minute battle run to the end;
 - a car under a bridge shows through the deck in its colour while a car in the open looks the same with its silhouette on; the round-winning slow motion slows frames but not the game clock; the countdown numbers bounce in;
 - sound waits for a key press, then a whole match plays engines, countdown, stings, hits and item sounds; the Sound button setting survives a reload; and in split-screen each player's car is panned to their side.
 

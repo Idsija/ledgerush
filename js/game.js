@@ -100,6 +100,7 @@ function renderSlots(){
   $('reroll').hidden=trackMode!=='random'||guest;
   $('start').textContent=guest?'Host starts':'Start '+(gameMode==='race'?'race':gameMode);
   for(const id of['start','gmode','bwin','tmode'])$(id).disabled=guest;
+  renderCpuLevel(guest);
   // one short line about the mode in the lobby; the full how-to lives behind "Help & keys"
   $('lobbyNote').textContent=gameMode==='practice'?'Practice: drive freely, falling off just puts you back.':
     gameMode==='battle'?(battleWin==='lives'?'Battle: own screen each. Knock rivals off. '+LIVES+' crashes and you are out.':'Battle: own screen each. +1 per knock-off, −1 per fall. Best score at the bell wins.'):
