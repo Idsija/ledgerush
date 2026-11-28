@@ -102,6 +102,30 @@ Drive through a purple gem to pick one up. You hold one at a time. Its icon floa
 | Tracing paper | Turns you translucent for 3.5 seconds so you pass straight through cars, crates and items |
 | Mine | Dropped behind you; arms after 0.6 seconds and blasts nearby cars and crates |
 
+## Records and achievements
+
+The **Records** button in the lobby opens three tabs: achievements, track records and totals. A paper slip in the corner announces each achievement you unlock and each record you beat while you play.
+
+Track records are kept in three books: **Classic track**, **Random tracks** and **All tracks**.
+
+| Record | Notes |
+|---|---|
+| Fastest lap, slowest lap | Per track only. The slowest lap does not count practice. |
+| Top speed | |
+| Longest jump | Time in the air off a ramp, spring or blast |
+| Longest drift | One unbroken slide |
+| Longest on the road | Time from the start (or a respawn) to a crash or the end of the round; not practice |
+| Quickest wipeout | Time from the start (or a respawn) to falling off or being left off screen |
+| Most crashes in a match, most knock-offs in a match | Finished classic and battle matches only |
+
+Random tracks change every match, so they share one book. Lap records there are ranked by pace (time per metre of track), so a lap on a short track and one on a long track compare fairly, and the track number is shown with the lap.
+
+There are 26 achievements, from finishing a lap and landing in the river to winning a classic match 5 to 0, winning a battle without crashing and using every power-up. The totals tab counts matches, wins, laps, crashes (on the terrace, in the river, off screen), knock-offs, power-ups, distance and time.
+
+Only human players count; CPU cars set no records. Everything is saved in the browser (`localStorage`, key `lr2-stats`), so each device keeps the records of the players who sit at it. In a network game the host passes each stat on to the device the player is on. **Reset records** in the dialog erases them.
+
+The saved data goes through `STATS_STORE` in `index.html` (a `load` and a `save` function), so a server can take over storage later. It also keeps the last 50 finished matches as plain summaries in `log`, ready to post to a server.
+
 ## Camera
 
 In classic the camera follows the leader. When cars spread out it pans back toward the pack and rises, so being a bit too fast or too slow widens the view before it costs anyone the round. A car that leaves the screen gets a countdown badge at the screen edge and is out after 2 seconds off screen. Getting back in view cancels the countdown. Late in a round the widest view closes in, so somebody has to drop out. In battle each view follows its own car and looks a little ahead of it.
