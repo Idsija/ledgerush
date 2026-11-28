@@ -557,4 +557,26 @@ test.describe('browser', { skip }, () => {
     assert.deepEqual(r, ['3', '3', 'bump', 'bump']);
     await page.close();
   });
+  // ---------- touch ----------
+  test('a touch seat joins with point-the-way steering, and the stick and buttons drive it', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'practice' } });
+    const r = await page.evaluate(() => {
+      touchMode(true); renderSlots();
+      const tap = document.querySelector('#slots button.tjoin'); tap.click();
+      startMatch(); const c = cars.find(c => c.src === 'tc0'), out = { mode: c.mode, ctl: ctl(c), drive: false };
+      document.body.classList.add('playing');
+      c.h = 0; TOUCH.x = 0; TOUCH.y = 1; out.ahead = readInput(c); // screen down is +z, the way the car faces
+      TOUCH.x = 0; TOUCH.y = 0; out.idle = readInput(c);
+      TOUCH.btn.drift.add(1); TOUCH.btn.item.add(2); out.btns = readInput(c); touchRelease(); out.released = readInput(c);
+      c.mode = 'turn'; TOUCH.x = 1; TOUCH.btn.gas.add(3); out.classic = readInput(c); touchRelease();
+      return out;
+    });
+    assert.equal(r.mode, 'point'); assert.equal(r.ctl, 'Touch');
+    assert.ok(r.ahead.thr > .9 && Math.abs(r.ahead.steer) < .01, JSON.stringify(r.ahead));
+    assert.equal(r.idle.thr, 0);
+    assert.ok(r.btns.hb && r.btns.item); assert.ok(!r.released.hb && !r.released.item);
+    assert.equal(r.classic.thr, 1); assert.equal(r.classic.steer, 1);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
 });

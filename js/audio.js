@@ -30,7 +30,8 @@ function audioUnlock(){
     if(AU.ctx.state==='suspended'&&!document.hidden)AU.ctx.resume();
   }catch(e){}
 }
-for(const ev of['pointerdown','keydown','touchstart'])addEventListener(ev,audioUnlock,{capture:true,passive:true});
+// iOS only lets sound start from the end of a tap (touchend or click), so listen for those too
+for(const ev of['pointerdown','keydown','touchstart','touchend','click'])addEventListener(ev,audioUnlock,{capture:true,passive:true});
 document.addEventListener('visibilitychange',()=>{const x=AU.ctx;if(!x)return;
   try{if(document.hidden)x.suspend();else if(AU.mode!=='off')x.resume()}catch(e){}});
 function soundMode(m){
@@ -182,7 +183,7 @@ function engines(){
     // this device's players are the ones you listen to; others sit lower in the mix
     const lvl=on?(c.mine?.085/Math.sqrt(Math.max(1,mineN)):.03)*(.55+.45*Math.min(1,r*1.5))*(c.falling?.5:1)*h.g:0;
     e.g.gain.setTargetAtTime(lvl,t,.05);
-    const slide=on&&!air&&c.overRoad!==false?clamp((c.slip-5)/12,0,1)+(c.slickT>0?.4:0):0;
+    const slide=on&&!air&&c.overRoad!==false?clamp(((c.slip||0)-5)/12,0,1)+(c.slickT>0?.4:0):0;
     e.ng.gain.setTargetAtTime(Math.min(1,slide)*(c.mine?.07:.035)*h.g,t,.04);
     if(e.p)e.p.pan.setTargetAtTime(clamp(h.p,-1,1),t,.05);
   }

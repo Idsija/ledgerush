@@ -16,8 +16,8 @@ const isCpu=src=>src.startsWith('cpu');
 // x.. a player on another device as seen by a guest
 const isNet=src=>src[0]==='n'||src[0]==='x';
 const netNo=src=>src[0]==='n'?parseInt(src.slice(1))||0:0;
-const srcLabel=src=>isCpu(src)?'CPU driver':src[0]==='n'?'Device '+(netNo(src)+1)+(src.includes(':gp')?' · gamepad':' · keyboard'):src[0]==='x'?(src==='x0'?'On the host device':'Device '+((+src.slice(1)||0)+1)):src[0]==='k'?'Keys: '+kbKeys(KB[+src[2]],' '):'Gamepad '+(+src[2]+1);
-const ctl=c=>c.bot?'CPU':isNet(c.src)?'Net':c.src[0]==='k'?kbShort(KB[+c.src[2]]):'Pad '+(+c.src[2]+1);
+const srcLabel=src=>isCpu(src)?'CPU driver':src[0]==='n'?'Device '+(netNo(src)+1)+(src.includes(':gp')?' · gamepad':src.includes(':tc')?' · touch':' · keyboard'):src[0]==='x'?(src==='x0'?'On the host device':'Device '+((+src.slice(1)||0)+1)):src[0]==='k'?'Keys: '+kbKeys(KB[+src[2]],' '):src[0]==='t'?'Touch screen':'Gamepad '+(+src[2]+1);
+const ctl=c=>c.bot?'CPU':isNet(c.src)?'Net':c.src[0]==='k'?kbShort(KB[+c.src[2]]):c.src[0]==='t'?'Touch':'Pad '+(+c.src[2]+1);
 
 function newBody(o){return Object.assign({x:0,z:0,y:0,gy:0,vx:0,vz:0,vy:0,h:0,w:0,idx:0,rel:0,lap:0,prog:0,falling:false,fallT:0,crashed:false,crashT:0,alive:true,spin:[0,0,0],knockT:0,shieldT:0,phaseT:0,springT:0,rampCd:0,overRoad:true},o)}
 function place(b,i,f,lap){
@@ -81,11 +81,12 @@ const STEERICON={turn:'<svg width="16" height="16" viewBox="0 0 24 24" fill="non
 // card stats, from the car table: each bar is 1 to 5 relative to the other cars
 const STATROWS=[['Pickup','accel'],['Turning','turn'],['Weight','mass'],['Drift boost','boost']];
 const statPips=(key,v)=>{const vs=SPECS.map(S=>S[key]),lo=Math.min(...vs),hi=Math.max(...vs);return 1+Math.round((v-lo)/((hi-lo)||1)*4)};
-const whoTag=src=>isCpu(src)?'CPU':src[0]==='k'?kbShort(KB[+src[2]]):src[0]==='g'?'Pad '+(+src[2]+1):srcLabel(src).replace(' · keyboard','').replace(' · gamepad',' pad');
+const whoTag=src=>isCpu(src)?'CPU':src[0]==='k'?kbShort(KB[+src[2]]):src[0]==='g'?'Pad '+(+src[2]+1):src[0]==='t'?'Touch':srcLabel(src).replace(' · keyboard','').replace(' · gamepad',' pad').replace(' · touch',' touch');
 function renderSlots(){
-  const guest=net.role==='guest';
+  const guest=net.role==='guest',tjoin=TOUCH.on&&!slots.some(s=>s.src==='tc0'&&(!guest||s.own));let tfirst=tjoin;
   $('slots').innerHTML=[0,1,2,3].map(k=>{const s=slots[k];
-    if(!s)return`<div class="slot empty" style="--c:${CSS[k]}"><b>${NAMES[k]}</b><div class="ghost">+</div><span>Press any of your keys<br>or <kbd>A</kbd> on a pad to join</span>${guest?'':`<button class="addcpu" data-a="cpu" data-k="${k}">Add CPU</button>`}</div>`;
+    if(!s){const tb=tfirst?`<button class="go tjoin" data-a="touch" data-k="${k}">Tap to join</button>`:'';tfirst=false;
+      return`<div class="slot empty" style="--c:${CSS[k]}"><b>${NAMES[k]}</b>${tb||`<div class="ghost">+</div>`}${TOUCH.on?'':'<span>Press any of your keys<br>or <kbd>A</kbd> on a pad to join</span>'}${guest?'':`<button class="addcpu" data-a="cpu" data-k="${k}">Add CPU</button>`}</div>`}
     // a guest device only edits its own seats; the host edits local seats and can remove anyone
     const S=SPECS[s.car],cpu=isCpu(s.src),mine=guest?!!s.own:!isNet(s.src),pt=s.mode==='point',
       steer=STEERICON[pt?'point':'turn']+(pt?'Point the way':'Classic steering'),stTip=pt?'Hold the direction on screen you want to go':'Turn from the car’s own point of view';
@@ -111,6 +112,7 @@ function renderSlots(){
     `<p><b>Start:</b> `+(guest?'the host starts the race and picks the mode and the track.':'<kbd>Enter</kbd> or <kbd>Space</kbd> starts, <kbd>C</kbd> adds a CPU car, <kbd>Esc</kbd> comes back to the lobby.')+`</p>`+
     `<p><b>Modes:</b> Classic is one shared screen: fall off the road or stay off screen for 2 seconds and you are out; first to ${WIN} points wins. Battle gives everyone their own view: knock the others off the road, `+(battleWin==='lives'?LIVES+' crashes and you are out.':'and when the clock runs out the best score wins (+1 for a knock-off, −1 each time you fall).')+` Practice has no eliminations.</p>`+
     `<p><b>Themes:</b> Day, Night or Winter change the look of any track, never how the cars handle. At night, watch for red brake lights ahead.</p>`+
+    (TOUCH.on?`<p><b>Touch:</b> tap <b>Tap to join</b> on an empty card. Your left thumb steers: put it down anywhere on the left half and push toward where you want to go. On the right, <b>Drift</b> and <b>Item</b>; with classic steering you also get <b>Gas</b> and <b>Brake</b>. <b>☰</b> top left, tapped twice, goes back to the lobby. Turn the phone sideways.</p>`:'')+
     `<p><b>Power-ups:</b> purple gems hold a power-up. Grab one, then press your item key.</p>`;
   netBar();netLobbyChanged();
 }
@@ -134,7 +136,7 @@ function slotAction(k,a){
   if(a!=='leave'&&!isCpu(s.src)&&!isNet(s.src)){prefs[s.src]={car:s.car,mode:s.mode};store.set('lr2-prefs',prefs)}
   renderSlots();
 }
-$('slots').onclick=e=>{const b=e.target.closest('button[data-a]');if(b)slotAction(+b.dataset.k,b.dataset.a)};
+$('slots').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;if(b.dataset.a==='touch')touchJoin();else slotAction(+b.dataset.k,b.dataset.a)};
 $('nopen').onclick=()=>{const b=$('nopen'),on=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',on);$('netbox').hidden=!on};
 $('start').onclick=()=>quickStart();
 $('gmode').onclick=()=>{gameMode=MODES[(MODES.indexOf(gameMode)+1)%MODES.length];store.set('lr2-mode',gameMode);renderSlots()};
@@ -183,7 +185,7 @@ function pollPads(){
 }
 function quickStart(){
   if(state!=='lobby'||net.role==='guest')return;
-  if(!slots.some(s=>!isCpu(s.src)))join('kb0');
+  if(!slots.some(s=>!isCpu(s.src))){if(TOUCH.on)touchJoin();else join('kb0')}
   if(gameMode!=='practice')while(slots.length<2)join('cpu'+cpuN++);
   startMatch(false);
 }
@@ -200,7 +202,7 @@ function makeCars(){
       src:s.src,bot:isCpu(s.src),net:netNo(s.src),mine:net.role==='guest'?!!s.own:!isCpu(s.src)&&!isNet(s.src),mode:s.mode,slot:k,points:0,crashes:0,kos:0,score:0,item:null,itemPrev:false,botItemT:0,mesh:carMesh(S.id,COLORS[k]),lane:0,care:16+Math.random()*6})});
   clearSkids();makeTags();setViews();statsMatch();
   $('lobby').style.display='none';document.body.classList.add('playing');$('big').style.color='';
-  const hint=$('hint');hint.textContent=(practice?'Practice · ':'')+(net.role==='guest'?'Esc leaves':'Esc: lobby');hint.style.animation='none';void hint.offsetWidth;hint.style.animation='';
+  const hint=$('hint');hint.textContent=[practice?'Practice':'',TOUCH.on?'':net.role==='guest'?'Esc leaves':'Esc: lobby'].filter(Boolean).join(' · ');hint.style.animation='none';void hint.offsetWidth;hint.style.animation='';
 }
 function startMatch(rematch){
   if(!slots.length||net.role==='guest')return;
