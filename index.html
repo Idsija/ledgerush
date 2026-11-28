@@ -1140,7 +1140,7 @@ const winName=w=>w==='lives'?LIVES+' crashes':w/60+' minutes';
 let gameMode=savedMode(),trackMode=store.get('lr2-track','classic')==='random'?'random':'classic',trackSeed=0,practice=false;
 const prefs=store.get('lr2-prefs',{})||{};
 const camT=new THREE.Vector3(),camLook=new THREE.Vector3();
-let camH=62,shake=0,lobbyAng=0,cpuN=0,uid=0;
+let camD=71,camWin=0,winYaw=Math.PI,winOrbit=0,winCar=null,shake=0,lobbyAng=0,cpuN=0,uid=0;
 const isCpu=src=>src.startsWith('cpu');
 // sources: kb0..kb4 keyboard layouts, gp0.. gamepads, cpu.. CPU drivers, n<device>:<source> a player on another device (host side),
 // x.. a player on another device as seen by a guest
@@ -1349,8 +1349,8 @@ function startRound(base){
   for(const p of pickups){const d=((p.i-base)%N+N)%N;p.t=d>N-15||d<22?4:0}
   clearItems();
   leader=cars[0];
-  base=wrapI(base);camT.set(PX[base]+TX[base]*8,0,PZ[base]+TZ[base]*8);camH=62;
-  for(const v of views)if(v.car)v.t.set(v.car.x,0,v.car.z);
+  base=wrapI(base);camT.set(PX[base]+TX[base]*8,0,PZ[base]+TZ[base]*8);camD=CAM.grid;camWin=0;
+  for(const v of views)if(v.car){v.t.set(v.car.x,0,v.car.z);v.yaw=v.car.h}
   roundTime=0;timer=3;state='countdown';renderChips();
 }
 // every power-up has its own icon and colour, used in the lobby legend, the score chips and the tag above the car
@@ -2448,31 +2448,65 @@ function updateItems(dt){
 
 // ================= round flow =================
 const CAM={
-  base:62,     // camera height when the pack is tight
-  wide:82,     // highest it rises to keep spread-out cars in view
+  grid:44,     // camera distance on the starting grid: close and low, then it pulls up on GO
+  base:71,     // camera distance when the pack is tight
+  wide:94,     // furthest it pulls back to keep spread-out cars in view
+  tilt:[40,50,66], // degrees below the horizon at grid, base and wide distance: tight packs get a lower view, spread packs look down
   margin:.78,  // share of the screen the pack may fill before the view widens
   leadKeep:.5, // how far toward the screen edge the leader may drift when the view pans back to the pack
-  grace:2};    // seconds a car may stay off screen before it is out
-// Follow the leader, but pan toward the pack and rise when cars spread out, so being a bit
+  grace:2,     // seconds a car may stay off screen before it is out
+  win:{dist:24,tilt:16},          // low chase shot on the round winner
+  chase:{on:true,dist:34,tilt:30,ahead:7}}; // battle: each player's own view sits behind their car
+const HALF_FOV=21*Math.PI/180,DEG=Math.PI/180;
+// tilt follows distance: lower and flatter up close, steeper as the view pulls back
+function tiltFor(D){
+  const [g,b,w]=CAM.tilt;
+  return (D<=CAM.base?g+(b-g)*clamp((D-CAM.grid)/(CAM.base-CAM.grid),0,1):b+(w-b)*clamp((D-CAM.base)/(CAM.wide-CAM.base),0,1))*DEG;
+}
+// ground the screen covers around the look point, per unit of camera distance, at a given tilt:
+// sideways, toward the top and toward the bottom. Tilted, it sees further up the screen than down.
+function reach(th){
+  const s=Math.sin(th),c=1/Math.tan(th);
+  return{x:Math.tan(HALF_FOV),top:s*(1/Math.tan(Math.max(3*DEG,th-HALF_FOV))-c),bot:s*(c-1/Math.tan(th+HALF_FOV))};
+}
+// the car the round-end shot rides behind: the winner while it is still on the road
+function winnerShot(){
+  if(state!=='roundover'&&state!=='matchover')return null;
+  let w=roundWinner;
+  if(!w){const a=cars.filter(c=>c.alive);if(a.length===1)w=a[0]} // a guest is not told the winner; the last car standing is it
+  return w&&w.alive&&!w.falling?w:null;
+}
+// Follow the leader, but pan toward the pack and pull back when cars spread out, so being a bit
 // too fast or too slow widens the view before it costs anyone the round.
 function frameCamera(dt){
   if(!leader)return;
+  const win=winnerShot();
+  camWin+=((win?1:0)-camWin)*Math.min(1,dt*2.2);
+  if(win){winCar=win;const sp=Math.hypot(win.vx,win.vz),hd=sp>4?Math.atan2(win.vx,win.vz):win.h;
+    winOrbit=state==='matchover'?winOrbit+dt*.35:0;
+    winYaw+=wrapA(hd+winOrbit-winYaw)*Math.min(1,dt*3)}
+  else if(camWin<.01){winYaw=Math.PI;winOrbit=0}
+  if(state==='countdown'){ // the starting grid: frame all the cars, close and low
+    let x=0,z=0,n=0;for(const c of cars)if(c.alive){x+=c.x;z+=c.z;n++}
+    const i=leader.idx;
+    if(n){camLook.set(x/n+TX[i]*3,0,z/n+TZ[i]*3);camT.lerp(camLook,Math.min(1,dt*8))}
+    camD+=(CAM.grid-camD)*Math.min(1,dt*6);
+    return;
+  }
   const i=leader.idx,lx=leader.x+TX[i]*5+leader.vx*.22,lz=leader.z+TZ[i]*5+leader.vz*.22;
   // late in a round the widest view closes in, so somebody has to drop out
-  const wide=Math.max(36,CAM.wide-(!practice&&roundTime>25?(roundTime-25)*1.2:0)),base=Math.min(CAM.base,wide);
-  // ground the screen covers per unit of camera height: sideways, toward the top and toward the bottom.
-  // The camera is tilted, so it sees further up the screen than down.
-  const k=CAM.leadKeep,ax=.437*CAM.margin*Math.max(1,camera.aspect),aT=.633*CAM.margin,aB=.413*CAM.margin;
+  const wide=Math.max(41,CAM.wide-(!practice&&roundTime>25?(roundTime-25)*1.4:0)),base=Math.min(CAM.base,wide);
+  const R=reach(tiltFor(camD)),k=CAM.leadKeep,ax=R.x*CAM.margin*Math.max(1,camera.aspect),aT=R.top*CAM.margin,aB=R.bot*CAM.margin;
   let minx=0,maxx=0,minz=0,maxz=0; // spread of the other cars, measured from the leader's look point
-  if(state!=='countdown')for(const c of cars)if(c.alive&&!c.falling&&c!==leader){
+  for(const c of cars)if(c.alive&&!c.falling&&c!==leader){
     minx=Math.min(minx,c.x-lx);maxx=Math.max(maxx,c.x-lx);minz=Math.min(minz,c.z-lz);maxz=Math.max(maxz,c.z-lz)}
-  // lowest height at which everyone fits while the leader stays inside the middle part of the screen
-  const H=clamp(Math.max((maxx-minx)/2/ax,Math.max(maxx,-minx)/(ax*(1+k)),(maxz-minz)/(aT+aB),maxz/(aB+k*aT),-minz/(aT+k*aB)),base,wide);
+  // shortest distance at which everyone fits while the leader stays inside the middle part of the screen
+  const D=clamp(Math.max((maxx-minx)/2/ax,Math.max(maxx,-minx)/(ax*(1+k)),(maxz-minz)/(aT+aB),maxz/(aB+k*aT),-minz/(aT+k*aB)),base,wide);
   // pan toward the middle of the pack, as far as the leader's share of the screen allows
-  const ox=clamp((minx+maxx)/2,-ax*H*k,ax*H*k),oz=clamp((maxz*aT+minz*aB)/(aT+aB),-aB*H*k,aT*H*k);
+  const ox=clamp((minx+maxx)/2,-ax*D*k,ax*D*k),oz=clamp((maxz*aT+minz*aB)/(aT+aB),-aB*D*k,aT*D*k);
   camLook.set(lx+ox,0,lz+oz);
-  camT.lerp(camLook,Math.min(1,dt*(state==='countdown'?8:4)));
-  camH+=(H-camH)*Math.min(1,dt*2.5);
+  camT.lerp(camLook,Math.min(1,dt*4));
+  camD+=(D-camD)*Math.min(1,dt*2.5);
 }
 const ndc=new THREE.Vector3(),ray=new THREE.Raycaster(),ground0=new THREE.Plane(new THREE.Vector3(0,1,0),0),hit=new THREE.Vector3();
 function eliminate(c,showBurst,keepWreck){
@@ -2589,7 +2623,7 @@ function setViews(){
   if(!battle||!cars.length)return;
   const mine=cars.filter(c=>c.mine).slice(0,4);
   // nobody on this device is driving: one view that watches the leader
-  for(const c of mine.length?mine:[null])views.push({car:c,t:new THREE.Vector3(c?c.x:0,0,c?c.z:0),H:CAM.base});
+  for(const c of mine.length?mine:[null])views.push({car:c,t:new THREE.Vector3(c?c.x:0,0,c?c.z:0),D:CAM.base,yaw:c?c.h:Math.PI});
   if(mine.length===3){ // three players: the spare corner shows the whole track
     let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
     for(let i=0;i<N;i++){x0=Math.min(x0,PX[i]);x1=Math.max(x1,PX[i]);z0=Math.min(z0,PZ[i]);z1=Math.max(z1,PZ[i])}
@@ -2604,11 +2638,24 @@ function layoutViews(){
   viewKey=key;const R=viewRects(views.length);
   views.forEach((v,i)=>{[v.x,v.y,v.w,v.h]=R[i];Object.assign(v.el.style,{left:v.x*100+'%',top:v.y*100+'%',width:v.w*100+'%',height:v.h*100+'%'})});
 }
+// A player's own view is a chase camera: behind their car, turning with it, looking ahead.
+// "Point the way" steering reads the stick against the screen, so a turning view would chase its
+// own tail; those players keep a view that always faces the same way.
+function chaseView(v){return CAM.chase.on&&!!v.car&&v.car.mode!=='point'}
 function frameViews(dt){
   for(const v of views){if(v.over)continue;
     const c=v.car&&v.car.alive?v.car:leader;if(!c)continue; // out of the match: watch the leader
     const k=Math.min(1,dt*(state==='countdown'?8:5));
-    v.t.x+=(c.x+c.vx*.3-v.t.x)*k;v.t.z+=(c.z+c.vz*.3-v.t.z)*k; // look a little ahead of where the car is heading
+    if(chaseView(v)){
+      const sp=Math.hypot(c.vx,c.vz),hd=sp>4?Math.atan2(c.vx,c.vz):c.h; // the way it is going, or facing when slow
+      v.yaw+=wrapA(hd-v.yaw)*Math.min(1,dt*(state==='countdown'?8:3.2));
+      const a=CAM.chase.ahead;
+      v.t.x+=(c.x+Math.sin(v.yaw)*a+c.vx*.12-v.t.x)*k;v.t.z+=(c.z+Math.cos(v.yaw)*a+c.vz*.12-v.t.z)*k;
+      v.D=CAM.chase.dist;
+    }else{
+      v.t.x+=(c.x+c.vx*.3-v.t.x)*k;v.t.z+=(c.z+c.vz*.3-v.t.z)*k; // look a little ahead of where the car is heading
+      v.yaw=Math.PI;v.D=CAM.base;
+    }
   }
 }
 
@@ -2617,8 +2664,12 @@ function show(el,on){if(el&&el._on!==on){el._on=on;el.style.display=on?'flex':'n
 function tagAt(el,c,dy){tv.set(c.x,c.y+3.4,c.z).project(camera);
   if(Math.abs(tv.z)>1){show(el,false);return} // behind the camera
   el.style.transform=`translate(${((VR.x+(tv.x*.5+.5)*VR.w)*innerWidth).toFixed(1)}px,${((VR.y+(-tv.y*.5+.5)*VR.h)*innerHeight+dy).toFixed(1)}px) translate(-50%,-100%)`}
+const camP=new THREE.Vector3(),camAim=new THREE.Vector3();let viewReach=80;
+// camera D away from the look point T, tilted th below the horizon, with the top of the screen facing yaw
+function setNear(n){if(camera.near!==n){camera.near=n;camera.updateProjectionMatrix()}}
+function camPos(T,D,th,yaw){camP.set(T.x-Math.sin(yaw)*D*Math.cos(th),D*Math.sin(th),T.z-Math.cos(yaw)*D*Math.cos(th))}
 function aimCamera(dt,v){
-  let dist;
+  let dist;setNear(20);
   if(state==='lobby'){
     lobbyAng+=dt*.05;const R=190;
     camera.position.set(Math.sin(lobbyAng)*R,170,Math.cos(lobbyAng)*R);camera.lookAt(0,-10,0);dist=250;
@@ -2626,13 +2677,24 @@ function aimCamera(dt,v){
     camera.position.set(v.t.x,v.H,v.t.z+v.H*.3);camera.lookAt(v.t.x,0,v.t.z);dist=v.H*1.05;
   }else{
     // the shared camera follows the leader; a battle view follows its own car
-    const c=v?(v.car&&v.car.alive?v.car:leader):leader,T=v?v.t:camT;
+    const c=v?(v.car&&v.car.alive?v.car:leader):leader;
     if(!v)shake*=Math.pow(.02,dt);
     // shake: hits, a light tremble near top speed, stronger while boosting
     const sp=c?Math.hypot(c.vx,c.vz):0,amp=(v?(c&&c.knockT>0?.6:0):shake*1.6)+clamp((sp-36)/12,0,1)*.16+(c&&c.boostT>0?.22:0);
-    const sx=(Math.random()-.5)*amp,sz=(Math.random()-.5)*amp;
-    const H=(v?v.H:camH)*(camera.aspect<1?1.25/camera.aspect*.8+.2:1);
-    camera.position.set(T.x+sx,H,T.z+H*.55+sz);camera.lookAt(T.x+sx,0,T.z+sz);dist=H*1.14;
+    const sx=(Math.random()-.5)*amp,sz=(Math.random()-.5)*amp,tall=camera.aspect<1?1.25/camera.aspect*.8+.2:1;
+    let T=v?v.t:camT,D=(v?v.D:camD)*tall,th=v&&chaseView(v)?CAM.chase.tilt*DEG:tiltFor(v?v.D:camD),yaw=v?v.yaw:Math.PI;
+    if(!v&&camWin>.002&&winCar){ // round over: swoop down behind the winner
+      const e=camWin*camWin*(3-2*camWin),w=winCar;
+      camAim.set(w.x+Math.sin(winYaw)*4,0,w.z+Math.cos(winYaw)*4).sub(T).multiplyScalar(e).add(T);T=camAim;
+      D+=(CAM.win.dist*tall-D)*e;th+=(CAM.win.tilt*DEG-th)*e;yaw+=wrapA(winYaw-yaw)*e;
+    }
+    camPos(T,D,th,yaw);
+    // close views need a close near plane, or the road in front of the camera gets cut away
+    setNear(clamp(D*.35,2,20));
+    camera.position.set(camP.x+sx,camP.y,camP.z+sz);camera.lookAt(T.x+sx,0,T.z+sz);
+    // how far the view reaches, for the fog: further when the camera looks across the ground
+    dist=D*Math.max(1,.74*Math.sin(th)/Math.sin(Math.max(3*DEG,th-HALF_FOV)));
+    viewReach=D*(reach(th).top+.5);
   }
   camera.updateMatrixWorld();
   return dist;
@@ -2662,7 +2724,7 @@ function drawView(dt,v,multi){
   scene.fog.near=dist+(state==='lobby'?140:45);scene.fog.far=dist+(state==='lobby'?420:250);
   const ct=state==='lobby'?origin:v?v.t:camT;
   sun.position.set(ct.x+52,98,ct.z-32);sun.target.position.copy(ct);
-  const sc=sun.shadow.camera,e=state==='lobby'?170:Math.min(280,Math.max(60,(v?v.H:camH)*1.3));
+  const sc=sun.shadow.camera,e=state==='lobby'?170:v&&v.over?Math.min(280,v.H*1.3):Math.min(280,Math.max(60,viewReach*1.05));
   if(sc.right!==e){sc.left=-e;sc.right=e;sc.top=e;sc.bottom=-e;sc.updateProjectionMatrix()}
   if(look==='clean'){const x=VR.x*W,y=(1-VR.y-VR.h)*Hh,w=VR.w*W,h=VR.h*Hh;
     renderer.setViewport(x,y,w,h);renderer.setScissor(x,y,w,h);renderer.setScissorTest(multi);renderer.render(scene,camera)}
@@ -2814,7 +2876,7 @@ function frame(now){
 }
 rollTrack();renderSlots();requestAnimationFrame(frame);
 if(!document.hasFocus())$('focus').style.display='grid';
-window.__camH=()=>camH;
+window.__camH=()=>camD;
 window.__game={get state(){return state},get cars(){return cars},get N(){return N},get pickups(){return pickups},get hazards(){return hazards},get planes(){return planes},get dropCrates(){return dropCrates},get erasers(){return erasers},get swaps(){return swaps},ITEMS,get seed(){return trackSeed},get look(){return look},LOOKS,
   join,startMatch,quickStart,useItem,giveItem,netSnapshot,netSnap,CAM,net,NETCFG,groundAt,get views(){return views},get battle(){return battle},get roundTime(){return roundTime},set roundTime(v){roundTime=v},randomTrack,validLoop,analyzeLoop,sampleLoop,setTrack,SPECS,FEEL,KB,sim(sec){for(let k=0;k<sec/STEP;k++){update(STEP);if(k%2)aimCamera(STEP*2)}},get crates(){return crates},get stats(){return SD},statsDeath,sev,get leader(){return leader},get T(){return{PX,PZ,TX,TZ,NX,NZ,HW,RAIL,CROSS,CROSSINGS}},place};
 }
