@@ -2,7 +2,7 @@
 
 An original top-down 3D couch party racer for the browser, built with Three.js.
 
-The track is a cardboard road on popsicle-stick stilts above a cutting mat, and most of it has no fences. The camera follows whoever is leading. Fall off the road or off the screen and you're out. The last car still on screen scores a point, and the first to 5 points wins.
+The track is a cardboard road on popsicle-stick stilts above a cutting mat, and most of it has no fences. The camera follows whoever is leading. Fall off the road, or stay off the screen for 2 seconds, and you're out. The last car still on screen scores a point, and the first to 5 points wins.
 
 ## Play
 
@@ -33,7 +33,7 @@ Every key can be changed in the lobby under **Controls**. Each player also picks
 ## Modes
 
 - **Race**: 2 to 4 cars, eliminations, first to 5 points.
-- **Practice**: no eliminations. Fall off or drop off screen and you are put back on the road. Works solo.
+- **Practice**: no eliminations. Fall off or stay off screen and you are put back on the road. Works solo.
 
 ## Cars
 
@@ -48,7 +48,7 @@ Hold a slide for about half a second and straighten up to get a drift boost. The
 
 ## Power-ups
 
-Drive through a purple gem to pick one up. You hold one at a time.
+Drive through a purple gem to pick one up. You hold one at a time. Its icon floats over your car and sits next to your name at the top. When you pick one up, a label says what it does and which key uses it. A red **Incoming!** tag shows over a car that a paper plane is chasing.
 
 | Item | What it does |
 |---|---|
@@ -56,7 +56,11 @@ Drive through a purple gem to pick one up. You hold one at a time.
 | Shockwave | Pushes nearby cars and crates away |
 | Ink blot | Dropped behind you; cars that hit it lose grip and spin |
 | Paper plane | Flies down the road after the leader and knocks them sideways |
-| Shield | For a few seconds you shrug off items and shove harder |
+| Shield | For 5 seconds you shrug off items and shove harder |
+
+## Camera
+
+The camera follows the leader. When cars spread out it pans back toward the pack and rises, so being a bit too fast or too slow widens the view before it costs anyone the round. A car that leaves the screen gets a countdown badge at the screen edge and is out after 2 seconds off screen. Getting back in view cancels the countdown. Late in a round the widest view closes in, so somebody has to drop out.
 
 ## Tracks
 
@@ -64,10 +68,11 @@ Drive through a purple gem to pick one up. You hold one at a time.
 
 ## Tuning
 
-All handling numbers live in two tables near the top of the script in `index.html`:
+All tuning numbers live in three tables in the script in `index.html`:
 
 - `SPECS`: one row per car (top speed, acceleration, grip, drift grip, mass, boost length, collider size).
-- `FEEL`: shared settings (drift-boost timing, collision bounce, how long a hit loosens grip).
+- `FEEL`: shared settings (steering response, drift-boost timing, collision bounce, how long a hit loosens grip).
+- `CAM`: camera height when the pack is tight and when it is spread out, how much of the screen the pack may fill, and the off-screen grace time in seconds.
 
 ## Look
 
