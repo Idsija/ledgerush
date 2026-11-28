@@ -8,7 +8,7 @@ It plays on one shared screen, and other devices on the same network can join th
 
 ## Play
 
-Open `index.html` in a modern browser (Chrome, Edge or Firefox). It loads Three.js r128 from cdnjs, so you need an internet connection. That is enough for play on one screen. For network play, run the game's own server (see [Network play](#network-play)):
+Open `index.html` in a modern browser (Chrome, Edge or Firefox). It loads `style.css` and the scripts in `js/` next to it, so keep the folder together. It also loads Three.js r128 from cdnjs, so you need an internet connection. That is enough for play on one screen. For network play, run the game's own server (see [Network play](#network-play)):
 
 ```sh
 npm install
@@ -49,7 +49,7 @@ A car that falls off the road lands on the cardboard terrace below as a flattene
 
 The lobby has two buttons: **Host network game** and **Join network game**. One device hosts and runs the race; up to three other devices join it. Each device can seat more than one player, up to 4 cars in total, and the host can fill empty seats with CPU cars. Both classic and battle work over the network. In classic every device shows the same shared camera. In battle every device shows a view for each of its own players.
 
-There are two ways the devices find each other. The game picks the first one that works, so the same `index.html` runs on both kinds of hosting.
+There are two ways the devices find each other. The game picks the first one that works, so the same files run on both kinds of hosting.
 
 1. **The game's own server** (`server.js`, Node 18 or newer). It serves the page, lists the games that are open on your network and passes messages between the devices. Deploy the repository to any host that runs Node and allows WebSockets, and start it with `npm start`. It listens on the port in `PORT`, 3000 by default. Devices that reach the site from the same network (the same public address) see each other's games after pressing **Join network game**, without typing anything. When exactly one game is open it is joined at once. The room code also works from anywhere.
 2. **Static hosting** (a plain file host without the server). Hosting a game shows a 4-letter room code, and the other devices type it after pressing **Join network game**. The devices pair up through the free public PeerJS pairing server and then talk to each other directly. There is no list of games in this case, because a static site cannot know who is on your network.
@@ -63,7 +63,7 @@ Things to know:
 - In classic the host's screen decides who is off screen. A device with a very different screen shape can see a car slightly inside or outside its own edge when that happens.
 - Network play does not work when the page is opened as a local file with no server, or inside a sandboxed preview that blocks WebSockets and WebRTC.
 
-The settings are in `NETCFG` in the script in `index.html`:
+The settings are in `NETCFG` in `js/net.js`:
 
 - `server`: the WebSocket address of the game's own server. Empty means the same host the page came from, at `/ws`.
 - `broker`: the pairing server used on static hosting. It speaks the PeerJS server protocol, so you can point it at your own PeerJS server.
@@ -124,7 +124,7 @@ There are 26 achievements, from finishing a lap and landing in the river to winn
 
 Only human players count; CPU cars set no records. Everything is saved in the browser (`localStorage`, key `lr2-stats`), so each device keeps the records of the players who sit at it. In a network game the host passes each stat on to the device the player is on. **Reset records** in the dialog erases them.
 
-The saved data goes through `STATS_STORE` in `index.html` (a `load` and a `save` function), so a server can take over storage later. It also keeps the last 50 finished matches as plain summaries in `log`, ready to post to a server.
+The saved data goes through `STATS_STORE` in `js/records.js` (a `load` and a `save` function), so a server can take over storage later. It also keeps the last 50 finished matches as plain summaries in `log`, ready to post to a server.
 
 ## Camera
 
@@ -146,11 +146,11 @@ How height works:
 - Bridges have fences, so you cannot simply turn off them, but a blast or a ramp can still throw you over.
 - Laps and the leader follow the road you land on. A drop that skips ahead counts as a short cut. A drop that would skip more than 35% of a lap (`SKIP`) counts as dropping back a lap instead, and that lap sets no lap record, so falling off a bridge onto the road below never pays.
 
-Track recipes are lists of control points `[x, z, half-width, rail, height, hump]` (see `CLASSIC` and `RIDGE` in `index.html`). Where the loop crosses itself, `shapeHeights` evens nearly level arms into a flat crossroads, or lifts the higher arm and sinks the lower one until the bridge clears the road below by `CLEAR` (8). `analyzeLoop` rejects stretches that are too close without enough height between them, roads steeper than 0.4, and bends that are too tight.
+Track recipes are lists of control points `[x, z, half-width, rail, height, hump]` (see `CLASSIC` and `RIDGE` in `js/track.js`). Where the loop crosses itself, `shapeHeights` evens nearly level arms into a flat crossroads, or lifts the higher arm and sinks the lower one until the bridge clears the road below by `CLEAR` (8). `analyzeLoop` rejects stretches that are too close without enough height between them, roads steeper than 0.4, and bends that are too tight.
 
 ## Tuning
 
-All tuning numbers live in three tables in the script in `index.html`:
+All tuning numbers live in three tables in `js/core.js`:
 
 - `SPECS`: one row per car (top speed, acceleration, grip, drift grip, mass, boost length, collider size).
 - `FEEL`: shared settings (steering response, drift-boost timing, collision bounce, how long a hit loosens grip, how hard hills pull).
@@ -160,6 +160,58 @@ All tuning numbers live in three tables in the script in `index.html`:
 
 The **Look** button switches between the PS1 filter (low resolution, dithering, reduced colours) and a clean full-resolution picture.
 
+## Code layout
+
+There is no build step. `index.html` holds the page markup and loads `style.css`, Three.js r128 from cdnjs, and then the files in `js/` as plain scripts, in this order:
+
+| File | What is in it |
+|---|---|
+| `js/core.js` | Constants, `SPECS` (car table), `FEEL` (shared handling), `CAM` (camera), `clamp`, `mulberry` (seeded random), `store` (localStorage) |
+| `js/scene.js` | Renderer, scene, lights, paper textures and materials, the meadow, river and scenery around the track, `groundAt` |
+| `js/track.js` | Track recipes (`CLASSIC`, `RIDGE`, `TRACKS`), `sampleLoop`, `shapeHeights`, `analyzeLoop`, `randomTrack` |
+| `js/road.js` | The current track (`N`, `PX`, `PZ`, `PY`, `TX`, `TZ`, `NX`, `NZ`, `HW`, `RAIL`, `CROSS`, `CROSSINGS`, `BRIDGE`), `buildTrack` (road mesh, rails, trestles), and road queries (`nearest`, `surfY`, `slopeAt`, `deckAt`, `baseY`) |
+| `js/cars.js` | Car models, wreck flames, dents, and the lobby car previews |
+| `js/props.js` | Meshes for pickups and items on the road, paper particles, tyre marks |
+| `js/input.js` | Keyboard layouts (`KB`), key binding, gamepads, steering styles, `readInput` |
+| `js/game.js` | Game state, the lobby, modes and track choice, the help dialog, the power-up table (`ITEMS`) |
+| `js/records.js` | Records, achievements and totals (`STATS_STORE`) |
+| `js/net.js` | Effects (`emit`, which the host plays and passes on) and network play (`NETCFG`, pairing, hosting, joining, messages) |
+| `js/bots.js` | CPU drivers (`botInput`, `botWantsItem`) |
+| `js/physics.js` | `drive`, `collide`, `track` (moving, falling and landing), `trackProg` (laps) |
+| `js/items.js` | Power-ups: picking up, using, and updating them on the road |
+| `js/round.js` | Round flow: the classic camera, eliminations, respawns, `update` (one fixed step) |
+| `js/battle.js` | Battle scoring and one view per player |
+| `js/render.js` | Drawing: syncing meshes, tags and badges, the PS1 post filter, the frame loop |
+| `js/main.js` | Start-up, and the test hook `window.__game` |
+
+Things to know when you change the code:
+
+- The files share one global scope. Every top-level `const`, `let` and `function` in one file can be used by the files after it, and by any file once the game is running. There are no imports.
+- Order matters only for code that runs while the page loads. A file may call a function from a later file inside a function body (it runs later), but not at its own top level. Add a new file by adding a `<script src="js/...">` line to `index.html` in the right place; `server.js` serves any `js/<name>.js` (lower-case letters, digits and dashes).
+- Top-level names should not clash with browser globals. `CSS` and `origin` already shadow `window.CSS` and `window.origin`, so use `window.CSS` if you ever need the browser one.
+- `js/core.js` and `js/track.js` must not touch the page or WebGL while they load, because the track tests load them in Node.
+
+### Single file
+
+`npm run bundle` writes `dist/ledge-rush.html`, one file with `style.css` and every script pasted inline in the same order. Use it for hosts that take a single HTML file, such as a claude.ai Artifact. It plays exactly the same; a test checks that. The files in the repository are what you edit; the bundle is only an export and is not committed.
+
+## Tests
+
+```sh
+npm install
+npm test
+```
+
+`test/tracks.test.js` runs in Node with no browser. It checks that `analyzeLoop` passes for every hand-made track and for 38 random seeds from 1 to 99999, that no stretch is steeper than 0.4, that bridges clear the road below, that random starts sit away from crossings, and that a seed (or a recipe sent over the network) always rebuilds the same track.
+
+`test/game.test.js` runs the game in headless Chromium through Playwright, which is not a dependency of the game. Install it once with `npm i --no-save playwright && npx playwright install chromium`; without it these checks are skipped. They start `server.js`, also open `index.html` as a local file and as the single-file bundle, and serve Three.js from the `three` npm package so no internet is needed. `Math.random` is seeded and the frame loop is held, so every run is the same. They check:
+
+- the page loads with no errors each way, and the server serves the game files and nothing else;
+- every car nears but never passes its top speed on the level and brakes to a stop, hills pull, a head-on hit keeps momentum and moves the lighter car more, rails hold, open edges drop you to the ground, bridges and the road under them each keep their car, a ridge drop lands on the road below, and a drop that skips too much of a lap costs a lap;
+- four CPU cars each finish a lap on classic, ridge and a random track, and a classic match and a two-minute battle run to the end.
+
+To use a Chromium that Playwright did not install, set `CHROMIUM_PATH`.
+
 ## Status
 
-Prototype. Two hand-made tracks plus generated ones, placeholder papercraft visuals, no sound yet. Network play has been tested with two browsers on one machine, not yet on separate devices or against the public pairing server.
+Prototype. Two hand-made tracks plus generated ones, placeholder papercraft visuals, no sound yet. Automated checks cover tracks and physics (`npm test`). Network play has been tested with two browsers on one machine, not yet on separate devices or against the public pairing server.

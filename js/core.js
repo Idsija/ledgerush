@@ -1,0 +1,47 @@
+// Ledge Rush · Constants, the car table (SPECS), shared feel (FEEL) and camera (CAM) settings, and small helpers.
+// Touches no page or WebGL state when it loads, so the tests can load it in Node.
+const $=id=>document.getElementById(id);
+const COLORS=[0xe23b2e,0x2f6fe0,0xf7d21c,0x2fae4a],CSS=['#e23b2e','#2f6fe0','#f7d21c','#2fae4a'],NAMES=['Red','Blue','Yellow','Green'];
+const WIN=5,STEP=1/240,FLOOR=-22,WATER_Y=-23.6,DESK_Y=-25.8,SPACING=1.3;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),wrapA=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+/* ================= CAR TABLE =================
+   One row per car type. Tune handling here; nothing else needs to change.
+   maxV       top speed (units/s)            accel      throttle acceleration
+   brake      braking deceleration           turn       steering rate with grip (rad/s)
+   driftTurn  steering rate while drifting   grip       how fast sideways slip is killed
+   driftGrip  the same while holding drift   mass       weight in collisions (heavier shoves lighter)
+   boost      drift-boost length multiplier  len / rad  collider: two circles of radius rad at +-len */
+const SPECS=[
+  {id:'rally', name:'Rally', blurb:'Balanced all-rounder.',                     maxV:45,  accel:56,brake:64,turn:3.3,driftTurn:4.3,grip:14,driftGrip:2,  mass:1,  boost:1,  len:.85,rad:1.05},
+  {id:'dart',  name:'Dart',  blurb:'Light and quick to turn. Easy to shove.',   maxV:44.8,accel:66,brake:70,turn:3.9,driftTurn:4.8,grip:16,driftGrip:2.6,mass:.62,boost:.9, len:.62,rad:.95},
+  {id:'hauler',name:'Hauler',blurb:'Slow off the line, heavy. Shoves everyone.',maxV:44.8,accel:52,brake:58,turn:3,  driftTurn:3.8,grip:15,driftGrip:2.8,mass:1.9,boost:.8, len:1.1,rad:1.2},
+  {id:'slider',name:'Slider',blurb:'Slides easily. Big boost out of drifts.',   maxV:45,  accel:54,brake:60,turn:3.4,driftTurn:5,  grip:10,driftGrip:1.4,mass:.9, boost:1.7,len:.9, rad:1}];
+// Shared feel settings
+const FEEL={
+  steerRate:18,      // how fast the wheels follow your input (1/s); higher is snappier
+  speedSteer:.2,     // share of steering lost at top speed
+  cornerGrip:.65,    // grip multiplier when cornering hard near top speed
+  driftMin:.55,      // seconds of sliding before a drift earns a boost
+  driftMax:1.6,      // charge cap
+  boostBase:.35,boostExtra:.5, // boost seconds = (base + extra * charge) * spec.boost
+  boostSpeed:1.28,boostAccel:1.9,
+  restitution:.8,bumpKick:3,   // collision bounciness and the extra arcade shove
+  spinDamp:5,        // how fast tyres kill a spin from a hit (1/s)
+  knockGrip:.25,     // grip multiplier for a moment after a hard hit, so shoves carry
+  hill:.45};         // how much hills pull on a car (1 = full gravity along the slope)
+
+
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+const CAM={
+  grid:44,     // camera distance on the starting grid: close and low, then it pulls up on GO
+  base:71,     // camera distance when the pack is tight
+  wide:94,     // furthest it pulls back to keep spread-out cars in view
+  tilt:[40,50,66], // degrees below the horizon at grid, base and wide distance: tight packs get a lower view, spread packs look down
+  margin:.78,  // share of the screen the pack may fill before the view widens
+  leadKeep:.5, // how far toward the screen edge the leader may drift when the view pans back to the pack
+  grace:2,     // seconds a car may stay off screen before it is out
+  win:{dist:24,tilt:16},          // low chase shot on the round winner
+  chase:{on:true,dist:34,tilt:30,ahead:7}}; // battle: each player's own view sits behind their car
