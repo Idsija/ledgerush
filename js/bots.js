@@ -14,6 +14,8 @@ const BOTLEVEL={
   easy:  {corner:.6, top:.78,look:1.2, wobble:.09,brake:.62,margin:1,  drift:0,  ram:0,  cut:.1, leap:0,  react:1.6,ease:.84,smart:.3},
   normal:{corner:.84,top:.92,look:1.05,wobble:.03,brake:.8, margin:.4, drift:.5, ram:.45,cut:.4, leap:.15,react:.6, ease:.94,smart:.75},
   hard:  {corner:1,  top:1,  look:1,   wobble:0,  brake:.9, margin:0,  drift:1,  ram:1,  cut:.8, leap:.5, react:.15,ease:1,  smart:1}};
+// battle: share of its speed a CPU car keeps while it waits for the rival it hunts to catch up
+const BATTLE_WAIT={easy:.75,normal:.6,hard:.5};
 let cpuLevel=store.get('lr2-cpu','normal');if(!CPU_LEVELS.includes(cpuLevel))cpuLevel='normal';
 function renderCpuLevel(guest){
   const b=$('cpulvl');if(!b)return;
@@ -197,6 +199,28 @@ function botInput(c){
       if(s>bs){bs=s;best=r}
     }
     if(best&&bs*L.ram>(battle?.4:.55)){ai.ram=best;ai.ramT=.7+L.ram*.8;ai.ramCd=3+Math.random()*4/L.ram}
+  }
+  // ---- battle: hunt. Pick the nearest rival along the road (people a little sooner than CPU cars), run it down when
+  // it is ahead, ease off and let it come when it is behind, and ram it once it is close. Two cars that pick each
+  // other always meet: the one in front waits, the one behind charges ----
+  if(battle&&!practice&&state==='race'&&!cutting&&!leaping){
+    ai.huntCd=(ai.huntCd||0)-STEP;
+    const gapTo=r=>{let g=w(r.idx-i);if(g>n/2)g-=n;return g};
+    if(ai.huntCd<=0||!ai.hunt||!ai.hunt.alive||ai.hunt.falling){
+      ai.huntCd=.6;let bd=1e9;ai.hunt=null;
+      for(const r of cars){if(r===c||!r.alive||r.falling)continue;
+        const d=Math.abs(gapTo(r))*(r.bot?1:.7)*(r.shieldT>0||r.phaseT>0?1.8:1);
+        if(d<bd){bd=d;ai.hunt=r}}
+    }
+    const r=ai.hunt;
+    if(r&&!r.falling){
+      const g=gapTo(r);
+      if(g<-10&&ai.ramT<=0)pace=Math.min(pace,BATTLE_WAIT[cpuLevel]);           // it is behind: let it come
+      if(g>0&&g*SPACING<26&&ai.ramT<=0&&ai.huntRamCd<=0&&Math.abs(r.y-c.y)<1.5&&!(r.shieldT>0)&&!(r.phaseT>0)){
+        ai.ram=r;ai.ramT=.8+Math.max(L.ram,.3)*.8;ai.huntRamCd=1.2+Math.random()*1.5;
+      }
+    }
+    ai.huntRamCd=(ai.huntRamCd||0)-STEP;
   }
   const ramming=ai.ramT>0&&ai.ram;
   ai.cutting=!!cutting||!!leaping||(ai.cutting&&c.falling);

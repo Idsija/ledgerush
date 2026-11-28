@@ -233,7 +233,11 @@ test.describe('browser', { skip }, () => {
           if (c.idx < hump && c.y <= c.gy + .02) { c.vx = TX[c.idx] * v; c.vz = TZ[c.idx] * v; } // held on the road up to the crest
           track(c, STEP);
         }
-        return { crashed: c.crashed, drops: c.drops | 0, gain: (c.prog - prog0) / N, lapOk: c.lapOk, y: c.y, road: PY[c.idx] };
+        const out = { crashed: c.crashed, drops: c.drops | 0, gain: (c.prog - prog0) / N, lapOk: c.lapOk, y: c.y, road: PY[c.idx] };
+        // it comes down across the low road; with the wheel let go it must slide to a stop on it, not off it
+        for (let t = 0; t < 2.5 && out.drops && !c.falling; t += STEP) { drive(c, { thr: 0, steer: 0, hb: false }, STEP); track(c, STEP); }
+        out.stays = !c.falling;
+        return out;
       };
       return { crest, top: jump(SPECS[0].maxV), slow: jump(30) };
     });
@@ -241,6 +245,7 @@ test.describe('browser', { skip }, () => {
     assert.equal(r.top.crashed, false, 'at top speed the car makes it across');
     assert.equal(r.top.drops, 1);
     assert.ok(Math.abs(r.top.y - r.top.road) < .5, 'and lands on the low road');
+    assert.equal(r.top.stays, true, 'and stays on it after landing');
     assert.ok(r.top.gain > .1 && r.top.gain < .35, `skipping ${r.top.gain.toFixed(2)} of a lap`);
     assert.equal(r.top.lapOk, true, 'a short cut keeps the lap good for records');
     assert.equal(r.slow.crashed, true, 'at 30 the car drops into the canyon');
@@ -449,6 +454,20 @@ test.describe('browser', { skip }, () => {
       await page.close();
     });
   }
+  test('in battle, CPU cars hunt each other down instead of spreading out round the track', async () => {
+    const page = await race('classic', [0, 1, 2, 3], 'battle', { 'lr2-battle': 120 });
+    const r = await page.evaluate(() => {
+      __game.sim(4); let near = 0, n = 0;
+      for (let t = 0; t < 60; t += .5) { __game.sim(.5); n++;
+        // how often each car has a rival within two car lengths of road
+        for (const c of cars) if (cars.some(o => o !== c && o.alive && Math.hypot(o.x - c.x, o.z - c.z) < 12)) near++; }
+      return { near: near / n / cars.length, kos: cars.reduce((s, c) => s + c.kos, 0) };
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.near > .5, `cars spend ${Math.round(r.near * 100)}% of the time near a rival`);
+    assert.ok(r.kos >= 3, `${r.kos} knock-offs in a minute`);
+    await page.close();
+  });
   // ---------- sound ----------
   test('sound starts after a key press, plays the race through, and stays quiet until then', async () => {
     const page = await race('classic', [0, 1, 2, 3], 'race');
