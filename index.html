@@ -62,6 +62,14 @@ button{font:800 16px Rubik,sans-serif;min-height:44px;padding:0 16px;border-radi
 button:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
 button:focus-visible{outline:3px solid #2f6fe0;outline-offset:2px}
 button.go{background:var(--red);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button[hidden]{display:none}
+.row.net{margin-top:10px}.row.net button{min-height:36px;font-size:14px;padding:0 12px;background:#5b5045}
+.row.net[hidden]{display:none}
+#nstat{font-size:13px;color:var(--soft);flex:1 1 260px;line-height:1.5}#nstat b{font:15px Bungee,sans-serif;color:var(--ink);letter-spacing:.08em}
+#nrooms{display:flex;gap:8px;flex-wrap:wrap}#nrooms:empty{display:none}
+.row.net label{font-size:13px;color:var(--soft)}
+#ncode{font:800 18px Rubik,sans-serif;letter-spacing:.2em;text-transform:uppercase;width:6.2em;min-height:36px;padding:0 8px;border:2px solid var(--ink);border-radius:4px;background:#fff;color:var(--ink)}
 button.mini{min-height:32px;padding:0 9px;font-size:13px;box-shadow:0 2px 0 rgba(0,0,0,.3)}
 button.x{background:transparent;color:var(--ink);box-shadow:none;font-size:20px;line-height:1;padding:0 6px;min-height:28px}
 button.wide{width:100%;margin-top:auto}
@@ -99,6 +107,20 @@ thead th{font-size:12px;color:var(--soft);font-weight:600}
     <button id="tmode"></button>
     <button id="reroll" hidden>New track</button>
     <button id="ctrl">Controls</button>
+  </div>
+  <div class="row net">
+    <button id="nhost">Host network game</button>
+    <button id="njoin">Join network game</button>
+    <button id="nleave" hidden>Leave network game</button>
+    <span id="nstat" role="status"></span>
+  </div>
+  <div class="row net" id="npick" hidden>
+    <span id="nrooms"></span>
+    <label for="ncode">Room code</label>
+    <input id="ncode" maxlength="4" size="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <button id="ngo">Join</button>
+    <button id="nlook">Look again</button>
+    <button id="ncancel">Cancel</button>
   </div>
   <p class="note" id="lobbyNote"></p>
   <div class="legend" id="legend"></div>
@@ -235,6 +257,7 @@ function sampleLoop(CP){
     const s=t*M,a=Math.floor(s)%M,b=(a+1)%M,f=s-Math.floor(s),e=f*f*(3-2*f);
     T.hw[i]=CP[a][2]*(1-e)+CP[b][2]*e;T.rail[i]=CP[a][3];T.seg[i]=a;
   }
+  T.cp=CP;T.shift=0;T.seed=0; // the recipe: enough for another device to rebuild the same loop
   return T;
 }
 const turnOf=(T,i,j)=>Math.abs(Math.atan2(T.tx[i]*T.tz[j]-T.tz[i]*T.tx[j],T.tx[i]*T.tx[j]+T.tz[i]*T.tz[j]));
@@ -268,9 +291,10 @@ function randomTrack(seed){
     for(let i=0;i<T.n;i++)bend[T.seg[i]]+=turnOf(T,i,(i+1)%T.n);
     const railSeg=Array.from(bend,b=>b>.95&&r()<.75?1:0);
     for(let i=0;i<T.n;i++)T.rail[i]=railSeg[T.seg[i]];
+    cp.forEach((p,k)=>p[3]=railSeg[k]);
     let best=0,bv=1e9;const w=i=>((i%T.n)+T.n)%T.n; // start on the straightest stretch
     for(let i=0;i<T.n;i+=5){let v=Math.max(0,7.5-T.hw[i])*.2;for(let k=-14;k<34;k+=4)v+=turnOf(T,w(i+k),w(i+k+4));if(v<bv){bv=v;best=i}}
-    T.seed=seed;return shiftLoop(T,best);
+    T.seed=seed;T.shift=best;return shiftLoop(T,best);
   }
   return null;
 }
@@ -450,8 +474,10 @@ const codeOf=e=>{let c=e.code||'';
   if(e.key==='Shift'&&!e.code)c=e.location===2?'ShiftRight':'ShiftLeft';return c};
 let waitBind=null; // {i,a} while the controls dialog waits for a key
 const dlgOpen=()=>!$('dlg').hidden;
+const typing=e=>e.target&&e.target.tagName==='INPUT';
 function keyDown(e){
   const code=codeOf(e);if(!code)return;
+  if(typing(e)){if(code==='Enter'||code==='NumpadEnter'){e.preventDefault();netJoinCode()}else if(code==='Escape')e.target.blur();return}
   if(waitBind){e.preventDefault();
     if(code!=='Escape'){const m=KB[waitBind.i].keys,old=m[waitBind.a],other=findBind(code);
       if(other)KB[other.i].keys[other.a]=old;m[waitBind.a]=code;store.set('lr2-keys',KB.map(k=>k.keys))}
@@ -463,13 +489,13 @@ function keyDown(e){
   $('focus').style.display='none';
   if(!e.repeat)onKey(code);
 }
-function keyUp(e){const code=codeOf(e);keys.delete(code);if(code==='ShiftLeft'||code==='ShiftRight'){keys.delete('ShiftLeft');keys.delete('ShiftRight')}}
+function keyUp(e){if(typing(e))return;const code=codeOf(e);keys.delete(code);if(code==='ShiftLeft'||code==='ShiftRight'){keys.delete('ShiftLeft');keys.delete('ShiftRight')}}
 document.addEventListener('keydown',keyDown,true);
 document.addEventListener('keyup',keyUp,true);
 addEventListener('blur',()=>{keys.clear();$('focus').style.display='grid'});
 addEventListener('focus',()=>$('focus').style.display='none');
 const cv=renderer.domElement;cv.tabIndex=0;cv.style.outline='none';
-document.addEventListener('pointerdown',e=>{try{window.focus();if(!e.target.closest('button'))cv.focus({preventScroll:true})}catch(err){}$('focus').style.display='none'},true);
+document.addEventListener('pointerdown',e=>{try{window.focus();if(!e.target.closest('button,input'))cv.focus({preventScroll:true})}catch(err){}$('focus').style.display='none'},true);
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!dlgOpen())b.blur()});
 let padList=[];
 const pollPadList=()=>{try{padList=navigator.getGamepads?[...navigator.getGamepads()]:[]}catch(e){padList=[]}};
@@ -477,6 +503,7 @@ const padPrev={};
 const NOINPUT={thr:0,steer:0,hb:false,item:false};
 function readInput(c){
   if(c.bot)return botInput(c);
+  if(c.net)return netInput(c);
   const s=c.src;
   if(s[0]==='k'){const m=KB[+s[2]].keys,h=a=>keys.has(m[a])?1:0,x=h('right')-h('left'),y=h('down')-h('up'),hb=!!h('drift'),item=!!h('item');
     if(c.mode==='point')return pointInput(c,x,y,1,hb,item);
@@ -496,6 +523,7 @@ function pointInput(c,x,y,mag,hb,item){
   return{thr:mag*(Math.abs(diff)>2.2?.4:1),steer:clamp(-diff*2.8,-1,1),hb,item};
 }
 function rumble(c,strength,ms){
+  if(c&&c.net){netRumble(c,strength,ms);return}
   if(!c||c.bot||!c.src||c.src[0]!=='g')return;
   try{const g=padList[+c.src[2]],v=g&&g.vibrationActuator;if(v&&v.playEffect)v.playEffect('dual-rumble',{duration:ms,strongMagnitude:clamp(strength,0,1),weakMagnitude:clamp(strength*.6,0,1)})}catch(e){}
 }
@@ -505,10 +533,14 @@ let state='lobby',timer=0,roundTime=0,slots=[],cars=[],crates=[],pickups=[],haza
 let gameMode=store.get('lr2-mode','race')==='practice'?'practice':'race',trackMode=store.get('lr2-track','classic')==='random'?'random':'classic',trackSeed=0,practice=false;
 const prefs=store.get('lr2-prefs',{})||{};
 const camT=new THREE.Vector3(),camLook=new THREE.Vector3();
-let camH=62,shake=0,lobbyAng=0,cpuN=0;
+let camH=62,shake=0,lobbyAng=0,cpuN=0,uid=0;
 const isCpu=src=>src.startsWith('cpu');
-const srcLabel=src=>isCpu(src)?'CPU driver':src[0]==='k'?'Keys: '+kbKeys(KB[+src[2]],' '):'Gamepad '+(+src[2]+1);
-const ctl=c=>c.bot?'CPU':c.src[0]==='k'?kbShort(KB[+c.src[2]]):'Pad '+(+c.src[2]+1);
+// sources: kb0..kb4 keyboard layouts, gp0.. gamepads, cpu.. CPU drivers, n<device>:<source> a player on another device (host side),
+// x.. a player on another device as seen by a guest
+const isNet=src=>src[0]==='n'||src[0]==='x';
+const netNo=src=>src[0]==='n'?parseInt(src.slice(1))||0:0;
+const srcLabel=src=>isCpu(src)?'CPU driver':src[0]==='n'?'Device '+(netNo(src)+1)+(src.includes(':gp')?' · gamepad':' · keyboard'):src[0]==='x'?(src==='x0'?'On the host device':'Device '+((+src.slice(1)||0)+1)):src[0]==='k'?'Keys: '+kbKeys(KB[+src[2]],' '):'Gamepad '+(+src[2]+1);
+const ctl=c=>c.bot?'CPU':isNet(c.src)?'Net':c.src[0]==='k'?kbShort(KB[+c.src[2]]):'Pad '+(+c.src[2]+1);
 
 function newBody(o){return Object.assign({x:0,z:0,y:0,vx:0,vz:0,vy:0,h:0,w:0,idx:0,rel:0,lap:0,prog:0,falling:false,alive:true,spin:[0,0,0],knockT:0,shieldT:0},o)}
 function place(b,i,f,lap){
@@ -531,41 +563,52 @@ function setupProps(){
   for(const b of crates)place(b,b.home[0],b.home[1]);
 }
 function clearItems(){for(const h of hazards)scene.remove(h.mesh);for(const p of planes)scene.remove(p.mesh);hazards=[];planes=[]}
-function setTrack(T){buildTrack(T);lastBase=0;setupProps();clearItems();clearSkids()}
+let curTrack=null;
+function setTrack(T){curTrack=T;buildTrack(T);lastBase=0;setupProps();clearItems();clearSkids();netTrackChanged()}
 function rollTrack(){
   if(trackMode==='random'){trackSeed=1+Math.floor(Math.random()*99999);const T=randomTrack(trackSeed);if(T){setTrack(T);return}}
   trackSeed=0;setTrack(sampleLoop(CLASSIC));
 }
 
 function renderSlots(){
+  const guest=net.role==='guest';
   $('slots').innerHTML=[0,1,2,3].map(k=>{const s=slots[k];
     if(!s)return`<div class="slot empty" style="--c:${CSS[k]}"><b>${NAMES[k]}</b><span>Open. Press any of your keys, or A on a gamepad, to join.</span></div>`;
-    const S=SPECS[s.car];
-    return`<div class="slot" style="--c:${CSS[k]}"><div class="top"><b>${NAMES[k]}</b><button class="x" data-a="leave" data-k="${k}" aria-label="Remove ${NAMES[k]}">×</button></div>
+    // a guest device only edits its own seats; the host edits local seats and can remove anyone
+    const S=SPECS[s.car],cpu=isCpu(s.src),mine=guest?!!s.own:!isNet(s.src),steer='Steering: '+(s.mode==='point'?'point the way':'classic');
+    return`<div class="slot" style="--c:${CSS[k]}"><div class="top"><b>${NAMES[k]}</b>${mine||!guest?`<button class="x" data-a="leave" data-k="${k}" aria-label="Remove ${NAMES[k]}">×</button>`:''}</div>
       <span>${srcLabel(s.src)}</span>
-      <div class="pick"><button class="mini" data-a="prev" data-k="${k}" aria-label="Previous car">◀</button><strong>${S.name}</strong><button class="mini" data-a="next" data-k="${k}" aria-label="Next car">▶</button></div>
+      <div class="pick">${mine?`<button class="mini" data-a="prev" data-k="${k}" aria-label="Previous car">◀</button>`:''}<strong>${S.name}</strong>${mine?`<button class="mini" data-a="next" data-k="${k}" aria-label="Next car">▶</button>`:''}</div>
       <span class="blurb">${S.blurb}</span>
-      ${isCpu(s.src)?'':`<button class="mini wide" data-a="mode" data-k="${k}">Steering: ${s.mode==='point'?'point the way':'classic'}</button>`}</div>`}).join('');
+      ${cpu?'':mine?`<button class="mini wide" data-a="mode" data-k="${k}">${steer}</button>`:`<span class="blurb">${steer}</span>`}</div>`}).join('');
   $('gmode').textContent=gameMode==='practice'?'Mode: practice':'Mode: race';
   $('tmode').textContent=trackMode==='random'?'Track: random'+(trackSeed?' #'+trackSeed:''):'Track: classic';
-  $('reroll').hidden=trackMode!=='random';
-  $('start').textContent=gameMode==='practice'?'Start practice':'Start race';
+  $('reroll').hidden=trackMode!=='random'||guest;
+  $('start').textContent=guest?'The host starts the race':gameMode==='practice'?'Start practice':'Start race';
+  for(const id of['start','cpu','gmode','tmode'])$(id).disabled=guest;
   const layouts=KB.map(m=>`<kbd>${kbKeys(m,' ')}</kbd>`).join(' ');
-  $('lobbyNote').innerHTML=`Join with any of your keys (${layouts}) or <kbd>A</kbd> on a gamepad. On your card, left and right pick a car, down switches steering and your drift key leaves. <kbd>Enter</kbd> or <kbd>Space</kbd> starts, <kbd>C</kbd> adds a CPU car, <kbd>Esc</kbd> comes back here. `+
+  $('lobbyNote').innerHTML=`Join with any of your keys (${layouts}) or <kbd>A</kbd> on a gamepad. On your card, left and right pick a car, down switches steering and your drift key leaves. `+
+    (guest?'The host starts the race and picks the mode and the track. ':'<kbd>Enter</kbd> or <kbd>Space</kbd> starts, <kbd>C</kbd> adds a CPU car, <kbd>Esc</kbd> comes back here. ')+
     (gameMode==='practice'?'Practice has no eliminations: fall off and you are put back on the road. ':'')+'Purple gems hold a power-up: grab one, then press your item key.';
+  netBar();netLobbyChanged();
 }
-function join(src){
-  if(state!=='lobby'||slots.length>=4||slots.some(s=>s.src===src))return;
-  const p=prefs[src]||{};
+function join(src,pref){
+  if(state!=='lobby')return;
+  if(net.role==='guest'){ // ask the host for a seat
+    if(isCpu(src)||slots.some(s=>s.own&&s.src===src))return;
+    const p=prefs[src]||{};netSend(net.host,{t:'join',src,car:p.car|0,mode:p.mode==='point'?'point':'turn'},true);return}
+  if(slots.length>=4||slots.some(s=>s.src===src))return;
+  const p=pref||prefs[src]||{};
   slots.push({src,car:isCpu(src)?Math.floor(Math.random()*SPECS.length):clamp(p.car|0,0,SPECS.length-1),mode:p.mode==='point'?'point':'turn'});renderSlots();
 }
 function slotAction(k,a){
   const s=slots[k];if(!s||state!=='lobby')return;
+  if(net.role==='guest'){if(s.own)netSend(net.host,{t:'slot',src:s.src,a},true);return}
   if(a==='leave')slots.splice(k,1);
   else if(a==='prev')s.car=(s.car+SPECS.length-1)%SPECS.length;
   else if(a==='next')s.car=(s.car+1)%SPECS.length;
   else if(a==='mode'&&!isCpu(s.src))s.mode=s.mode==='point'?'turn':'point';
-  if(a!=='leave'&&!isCpu(s.src)){prefs[s.src]={car:s.car,mode:s.mode};store.set('lr2-prefs',prefs)}
+  if(a!=='leave'&&!isCpu(s.src)&&!isNet(s.src)){prefs[s.src]={car:s.car,mode:s.mode};store.set('lr2-prefs',prefs)}
   renderSlots();
 }
 $('slots').onclick=e=>{const b=e.target.closest('button[data-a]');if(b)slotAction(+b.dataset.k,b.dataset.a)};
@@ -598,7 +641,7 @@ function onKey(code){
       return}
     if(code==='KeyC')join('cpu'+cpuN++);
   }else{
-    if(code==='Escape')toLobby();
+    if(code==='Escape'){if(net.role==='guest')netLeave('You left the network game.');else toLobby()}
     else if(state==='matchover'&&go)startMatch(true);
   }
 }
@@ -614,7 +657,7 @@ function pollPads(){
     }else if(state==='matchover'&&hit('st'))startMatch(true)});
 }
 function quickStart(){
-  if(state!=='lobby')return;
+  if(state!=='lobby'||net.role==='guest')return;
   if(!slots.some(s=>!isCpu(s.src)))join('kb0');
   if(gameMode==='race')while(slots.length<2)join('cpu'+cpuN++);
   startMatch(false);
@@ -623,19 +666,24 @@ function toLobby(){
   state='lobby';for(const c of cars)scene.remove(c.mesh.root);cars=[];clearItems();$('tags').innerHTML='';
   $('lobby').style.display='grid';$('chips').innerHTML='';say('','');$('big').style.color='';$('hint').textContent='';renderSlots();
 }
+function makeCars(){
+  for(const c of cars)scene.remove(c.mesh.root);
+  // mine: driven from this device, so it gets the on-screen help; net: driven from another device (host side)
+  cars=slots.map((s,k)=>{const S=SPECS[s.car];
+    return newBody({spec:S,m:S.mass,I:S.mass*1.6,circles:[-S.len,S.len],cr:S.rad,reach:S.len+S.rad,rr:S.rad+.2,
+      src:s.src,bot:isCpu(s.src),net:netNo(s.src),mine:net.role==='guest'?!!s.own:!isCpu(s.src)&&!isNet(s.src),mode:s.mode,slot:k,points:0,item:null,itemPrev:false,botItemT:0,mesh:carMesh(S.id,COLORS[k]),lane:0,care:16+Math.random()*6})});
+  clearSkids();makeTags();
+  $('lobby').style.display='none';$('big').style.color='';
+  $('hint').textContent=(practice?'Practice: no eliminations · ':'')+(net.role==='guest'?'Esc: leave the network game':'Esc: back to lobby');
+}
 function startMatch(rematch){
-  if(!slots.length)return;
+  if(!slots.length||net.role==='guest')return;
   practice=gameMode==='practice';
   if(!practice&&slots.length<2)return;
   if(rematch&&trackMode==='random')rollTrack();
-  for(const c of cars)scene.remove(c.mesh.root);
-  cars=slots.map((s,k)=>{const S=SPECS[s.car];
-    return newBody({spec:S,m:S.mass,I:S.mass*1.6,circles:[-S.len,S.len],cr:S.rad,reach:S.len+S.rad,rr:S.rad+.2,
-      src:s.src,bot:isCpu(s.src),mode:s.mode,slot:k,points:0,item:null,itemPrev:false,botItemT:0,mesh:carMesh(S.id,COLORS[k]),lane:0,care:16+Math.random()*6})});
-  clearSkids();makeTags();
-  $('lobby').style.display='none';$('big').style.color='';
-  $('hint').textContent=practice?'Practice: no eliminations · Esc: back to lobby':'Esc: back to lobby';
+  makeCars();
   startRound(0);
+  netStarted();
 }
 function startRound(base){
   lastBase=base;const i1=base-7,spots=[[base,-.4],[base,.4],[i1,-.4],[i1,.4]];
@@ -659,12 +707,12 @@ const ITEMS={
 const icon=(k,size)=>`<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${ITEMS[k].col}" stroke="${ITEMS[k].col}" stroke-width="0" aria-hidden="true">${ITEMS[k].svg}</svg>`;
 $('legend').innerHTML=Object.keys(ITEMS).map(k=>`<div>${icon(k,20)}<span><b>${ITEMS[k].name}</b>: ${ITEMS[k].does}</span></div>`).join('');
 const itemKey=c=>c.bot?'':c.src[0]==='k'?keyName(KB[+c.src[2]].keys.item):'X';
-function giveItem(c,k){
-  c.item=k;c.tagT=3;c.botItemT=.4+Math.random()*1.6;
-  if(c.tag){ // people get a short call-out saying what it is and which key uses it; CPU cars just show the icon
-    c.tag.innerHTML=icon(k,22)+(c.bot?'':`<span><b>${ITEMS[k].name}</b>: ${ITEMS[k].short} · press <kbd>${itemKey(c)}</kbd></span>`);c.tag.classList.toggle('open',!c.bot)}
-  renderChips();
+function showItem(c,k){
+  c.tagT=3;
+  if(c.tag){ // players on this device get a short call-out saying what it is and which key uses it; other cars just show the icon
+    c.tag.innerHTML=icon(k,22)+(c.mine?`<span><b>${ITEMS[k].name}</b>: ${ITEMS[k].short} · press <kbd>${itemKey(c)}</kbd></span>`:'');c.tag.classList.toggle('open',!!c.mine)}
 }
+function giveItem(c,k){c.item=k;c.botItemT=.4+Math.random()*1.6;showItem(c,k);renderChips()}
 function makeTags(){
   $('tags').innerHTML='';
   for(const c of cars){
@@ -677,6 +725,398 @@ function renderChips(){
 }
 function say(big,small){$('big').textContent=big;$('small').textContent=small}
 let toastT=0;function toast(t,css){const e=$('toast');e.textContent=t;e.style.color=css;e.style.opacity=1;toastT=1.6}
+
+// ================= network play =================
+// One device hosts and runs the race. The others send their inputs and draw what the host sends back.
+// Devices find each other through the game's own server (server.js) when the page comes from it.
+// Without one (static hosting) they use a public PeerJS pairing server and a room code. Once paired,
+// game data goes straight between the devices over WebRTC; with the game's own server it can also
+// pass through that server when a direct connection is not possible.
+const NETCFG={
+  server:'',                                     // '' = the server this page came from, or e.g. 'wss://example.com/ws'
+  broker:'wss://0.peerjs.com/peerjs?key=peerjs', // public pairing server, used when there is no game server
+  ice:[{urls:'stun:stun.l.google.com:19302'}],   // helps two devices find a direct route; [] to use none
+  prefix:'ledgerush-',                           // room names on the public pairing server
+  direct:true};                                  // false: never connect directly, always go through the game server
+const NETV=1,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover'];
+const net={role:null,kind:'',sig:null,pending:null,pick:null,code:'',status:'',busy:false,peers:new Map(),host:null,
+  me:0,mid:0,seq:0,lastSeq:0,sendT:0,snapT:0,fxq:[],fresh:false,lobbyOk:false,joinT:0,ui:['','','']};
+const r1=v=>Math.round(v*10)/10,r2=v=>Math.round(v*100)/100,r3=v=>Math.round(v*1000)/1000;
+const chOpen=ch=>!!ch&&ch.readyState==='open';
+const spinOf=()=>[(Math.random()-.5)*5,(Math.random()-.5)*3,(Math.random()-.5)*5];
+
+// ---------- effects: the host plays them and passes them on ----------
+const FX={
+  burst:(x,z,col,n,sp)=>burst(x,z,col,Math.min(n,40),sp),
+  ring:(x,z,max,col)=>ring(x,z,max,col),
+  sparks:(x,z)=>{for(let k=0;k<6;k++)puff(x,1,z,0xffd75e,(Math.random()-.5)*14,4+Math.random()*5,(Math.random()-.5)*14,.45,.25,25)},
+  splat:(x,z)=>{for(let k=0;k<8;k++)puff(x,.6,z,0x1b1830,(Math.random()-.5)*10,3+Math.random()*4,(Math.random()-.5)*10,.5,.3,25)},
+  out:slot=>{if(NAMES[slot])toast(NAMES[slot]+' is out!',CSS[slot])},
+  rumble:(slot,s,ms)=>rumble(cars[slot],s,ms)};
+function emit(name,...a){
+  a=a.map(r1);FX[name](...a);
+  if(net.role==='host'&&net.peers.size&&net.fxq.length<80)net.fxq.push([name,...a]);
+}
+function netRumble(c,strength,ms){if(net.role==='host'&&net.fxq.length<80)net.fxq.push(['rumble',c.slot,r2(strength),ms])}
+
+// ---------- pairing ----------
+function wsOpen(url,ms){return new Promise((ok,no)=>{let ws;try{ws=new WebSocket(url)}catch(e){no(e);return}
+  const t=setTimeout(()=>{ws.onopen=ws.onerror=ws.onclose=null;try{ws.close()}catch(e){}no(new Error('timeout'))},ms);
+  ws.onopen=()=>{clearTimeout(t);ws.onerror=ws.onclose=null;ok(ws)};
+  ws.onerror=ws.onclose=()=>{clearTimeout(t);no(new Error('unreachable'))}})}
+// the game's own server: room list, room codes and a relay
+async function sigServer(){
+  const url=NETCFG.server||(/^https?:$/.test(location.protocol)?(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws':'');
+  if(!url)throw new Error('none');
+  const ws=await wsOpen(url,2500),waits=[];
+  const sig={kind:'server',ws,
+    raw(m){if(ws.readyState===1)ws.send(JSON.stringify(m))},
+    send(to,d){if(ws.readyState===1&&ws.bufferedAmount<262144)ws.send(JSON.stringify({t:'to',to,d}))},
+    ask(m,types,ms=4000){return new Promise((ok,no)=>{const w={types,ok,t:setTimeout(()=>{waits.splice(waits.indexOf(w),1);no(new Error('timeout'))},ms)};waits.push(w);if(m)sig.raw(m)})},
+    close(){sig.dead=true;try{ws.close()}catch(e){}}};
+  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(err){return}
+    if(!m||typeof m!=='object')return;
+    const i=waits.findIndex(w=>w.types.includes(m.t));
+    if(i>=0){const w=waits.splice(i,1)[0];clearTimeout(w.t);w.ok(m)}
+    else if(m.t==='from'&&m.d&&typeof m.d==='object'){if(sig.onmsg)sig.onmsg(String(m.from),m.d)}
+    else if(m.t==='peer'){if(sig.onpeer)sig.onpeer(String(m.id))}
+    else if(m.t==='gone'){if(sig.ongone)sig.ongone(String(m.id))}
+    else if(m.t==='closed'){if(sig.onclosed)sig.onclosed('The host closed the game.')}};
+  ws.onclose=()=>{if(!sig.dead&&sig.onclosed)sig.onclosed('Lost the connection to the game server.')};
+  try{const hi=await sig.ask(null,['hi'],2000);if(hi.app!=='ledgerush')throw new Error('none')}catch(e){sig.close();throw e}
+  return sig;
+}
+// a public PeerJS server: it only passes the connection offers along, under a room name
+async function sigBroker(id){
+  const ws=await wsOpen(NETCFG.broker+'&id='+encodeURIComponent(id)+'&token='+Math.random().toString(36).slice(2)+'&version=1.5.4',6000);
+  const sig={kind:'broker',ws,
+    send(to,d){if(ws.readyState===1)ws.send(JSON.stringify({type:d.k==='answer'?'ANSWER':d.k==='ice'?'CANDIDATE':'OFFER',dst:to,payload:d}))},
+    close(){sig.dead=true;clearInterval(beat);try{ws.close()}catch(e){}}};
+  const beat=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"HEARTBEAT"}')},5000);
+  const opened=new Promise((ok,no)=>{const t=setTimeout(()=>no(new Error('timeout')),6000);
+    ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(err){return}
+      if(!m||typeof m!=='object')return;
+      if(m.type==='OPEN'){clearTimeout(t);ok()}
+      else if(m.type==='ID-TAKEN'){clearTimeout(t);no(new Error('taken'))}
+      else if(m.type==='ERROR'||m.type==='INVALID-KEY'){clearTimeout(t);no(new Error('unreachable'))}
+      else if(m.type==='EXPIRE'){if(sig.onexpire)sig.onexpire(String(m.src))}
+      else if((m.type==='OFFER'||m.type==='ANSWER'||m.type==='CANDIDATE')&&m.payload&&typeof m.payload==='object'&&typeof m.src==='string'){if(sig.onmsg)sig.onmsg(m.src,m.payload)}}});
+  ws.onclose=()=>{clearInterval(beat);if(!sig.dead&&sig.onclosed)sig.onclosed('')};
+  try{await opened}catch(e){sig.close();throw e}
+  return sig;
+}
+const netCode=()=>{let c='';for(let k=0;k<4;k++)c+='ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)];return c};
+const cleanCode=c=>String(c||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);
+
+// ---------- one connection to another device ----------
+function mkPeer(id,initiator){
+  const p={id,no:0,pc:null,r:null,u:null,ready:false,cand:[],remote:false};
+  if(!NETCFG.direct&&net.kind==='server')return p;
+  let pc;try{pc=p.pc=new RTCPeerConnection({iceServers:NETCFG.ice})}catch(e){return p}
+  pc.onicecandidate=e=>{if(e.candidate&&net.sig)net.sig.send(id,{k:'ice',c:e.candidate.toJSON()})};
+  const hook=ch=>{ // 'r' is reliable (lobby, effects), 'u' drops late packets (positions, inputs)
+    if(ch.label==='r')p.r=ch;else if(ch.label==='u')p.u=ch;else return;
+    ch.onopen=ch.onclose=()=>netChan(p,ch);
+    ch.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(err){return}netMsg(p,m)}};
+  if(initiator){hook(pc.createDataChannel('r'));hook(pc.createDataChannel('u',{ordered:false,maxRetransmits:0}));
+    pc.createOffer().then(o=>pc.setLocalDescription(o)).then(()=>{if(net.sig)net.sig.send(id,{k:'offer',sdp:pc.localDescription.sdp})}).catch(()=>{})}
+  else pc.ondatachannel=e=>hook(e.channel);
+  pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'||pc.connectionState==='closed')netRtcLost(p)};
+  return p;
+}
+async function netSignal(p,d){ // the other side's offer, answer and routes
+  const pc=p.pc;if(!pc)return;
+  try{
+    if(d.k==='offer'){await pc.setRemoteDescription({type:'offer',sdp:String(d.sdp)});p.remote=true;
+      await pc.setLocalDescription(await pc.createAnswer());if(net.sig)net.sig.send(p.id,{k:'answer',sdp:pc.localDescription.sdp})}
+    else if(d.k==='answer'){await pc.setRemoteDescription({type:'answer',sdp:String(d.sdp)});p.remote=true}
+    else if(d.k==='ice'){if(!p.remote){p.cand.push(d.c);return}await pc.addIceCandidate(d.c);return}
+    for(const c of p.cand.splice(0))await pc.addIceCandidate(c);
+  }catch(e){}
+}
+function netChan(p,ch){
+  if(ch.readyState==='open'){if(ch.label==='r'&&net.kind==='broker'&&net.role==='guest'&&net.host===p)netSend(p,{t:'hello',v:NETV},true)}
+  else if(ch.label==='r'&&net.kind==='broker')netRtcLost(p);
+  if(state==='lobby')netBar();
+}
+function netRtcLost(p){
+  if(net.kind==='server'){p.u=p.r=null;return} // the game server keeps passing messages along
+  if(net.role==='host')netDropPeer(p.id);
+  else if(net.role==='guest'&&net.host===p)netLeave(net.lobbyOk?'Lost the connection to the host.':'Could not connect to the host. Check that both devices are on the same network.');
+}
+function netSend(p,m,reliable){
+  if(!p||!net.sig)return;
+  if(!reliable&&chOpen(p.u)){if(p.u.bufferedAmount<65536)try{p.u.send(JSON.stringify(m))}catch(e){}return}
+  if(net.kind==='server'){net.sig.send(p.id,{k:'d',d:m});return}
+  if(chOpen(p.r))try{p.r.send(JSON.stringify(m))}catch(e){}
+}
+
+// ---------- hosting ----------
+async function netHost(){
+  if(net.role||net.busy)return;
+  net.busy=true;net.status='Connecting…';net.pick=null;netBar();
+  try{
+    let sig=null;
+    try{sig=await sigServer()}catch(e){}
+    if(sig){const m=await sig.ask({t:'host'},['hosted','err']);if(m.t!=='hosted'||cleanCode(m.code).length<4){sig.close();throw new Error('busy')}net.code=cleanCode(m.code)}
+    else for(let tries=0;tries<4&&!sig;tries++){const code=netCode();
+      try{sig=await sigBroker(NETCFG.prefix+code);net.code=code}catch(e){if(e.message!=='taken'||tries===3)throw e}}
+    net.sig=sig;net.kind=sig.kind;net.role='host';net.status='';net.peers.clear();net.fxq.length=0;
+    sig.onpeer=id=>netAddPeer(id);
+    sig.ongone=id=>netDropPeer(id);
+    sig.onmsg=(from,d)=>{let p=net.peers.get(from);
+      if(!p){if(net.kind!=='broker'||d.k!=='offer')return;
+        if(net.peers.size>=3){sig.send(from,{k:'full'});return}
+        p=netAddPeer(from)}
+      if(d.k==='d')netMsg(p,d.d);else netSignal(p,d)};
+    sig.onclosed=why=>{if(net.kind==='server')netLeave(why);else{net.status='The pairing service dropped out. Devices that are already connected can keep playing.';netBar()}};
+  }catch(e){net.status=netWhy(e)}
+  net.busy=false;renderSlots();
+}
+function netAddPeer(id){
+  let p=net.peers.get(id);if(p)return p;
+  p=mkPeer(id,false);
+  for(p.no=1;[...net.peers.values()].some(q=>q.no===p.no);p.no++);
+  net.peers.set(id,p);
+  setTimeout(()=>{if(net.peers.get(id)===p&&!p.ready)netDropPeer(id)},20000); // never finished connecting
+  return p;
+}
+function netDropPeer(id){
+  const p=net.peers.get(id);if(!p)return;
+  net.peers.delete(id);const was=p.ready;p.ready=false;
+  if(p.pc)setTimeout(()=>{try{p.pc.close()}catch(e){}},300);
+  if(state==='lobby')slots=slots.filter(s=>netNo(s.src)!==p.no);
+  else{ // a CPU driver takes over the cars of a device that left
+    for(const c of cars)if(c.net===p.no){c.net=0;c.bot=true;c.src=slots[c.slot].src='cpu'+cpuN++}
+    renderChips()}
+  if(was)toast('Device '+(p.no+1)+' left','#f7f0df');
+  renderSlots();
+}
+const netSeat=s=>({o:isCpu(s.src)?-1:netNo(s.src),ls:s.src[0]==='n'?s.src.slice(s.src.indexOf(':')+1):'',car:s.car,mode:s.mode});
+const netLobbyMsg=p=>({t:'lobby',v:NETV,you:p.no,gm:gameMode,tm:trackMode,seed:trackSeed,open:state==='lobby',slots:slots.map(netSeat)});
+const netTrackMsg=()=>({t:'track',cp:curTrack.cp,shift:curTrack.shift,seed:curTrack.seed|0});
+const netStartMsg=p=>Object.assign(netLobbyMsg(p),{t:'start',mid:net.mid,practice});
+function netAll(make,reliable){for(const p of net.peers.values())if(p.ready)netSend(p,make(p),reliable)}
+function netLobbyChanged(){
+  if(net.role!=='host')return;
+  netAll(netLobbyMsg,true);
+  if(net.kind==='server')net.sig.raw({t:'info',open:state==='lobby',players:slots.length});
+}
+function netTrackChanged(){if(net.role==='host'&&curTrack)netAll(netTrackMsg,true)}
+function netStarted(){if(net.role!=='host')return;net.mid++;net.seq=0;netAll(netStartMsg,true);netLobbyChanged()}
+function netInput(c){
+  const n=c.netIn;if(!n||performance.now()-n.at>700)return NOINPUT;
+  const item=n.item||n.latch;n.latch=false;return{thr:n.thr,steer:n.steer,hb:n.hb,item};
+}
+function netSnapshot(){
+  return{t:'s',mid:net.mid,n:++net.seq,st:state,tm:r2(timer),rt:r2(roundTime),ld:leader?leader.slot:0,sh:r2(shake),
+    ui:[$('big').textContent,$('small').textContent,$('big').style.color],
+    c:cars.map(c=>[r2(c.x),r2(c.y),r2(c.z),r3(c.h),r1(c.vx),r1(c.vz),r2(c.w),(c.alive?1:0)|(c.falling?2:0)|(c.off?4:0),r2(c.steer||0),r1(c.vr||0),r1(c.vf||0),
+      r2(c.charge||0),r2(c.boostT||0),r2(c.shieldT||0),r2(c.slickT||0),c.item?ITEMKEYS.indexOf(c.item)+1:0,c.points,r2(c.offT||0),c.idx]),
+    b:crates.map(b=>[r2(b.x),r2(b.y),r2(b.z),r2(b.h),(b.alive?1:0)|(b.falling?2:0)]),
+    p:pickups.map(p=>p.t>0?0:1).join(''),
+    hz:hazards.map(h=>[h.id,r1(h.x),r1(h.z),r2(h.mesh.rotation.y)]),
+    pl:planes.map(p=>[p.id,r2(p.x),r2(p.z),r2(p.h),p.t.slot])};
+}
+
+// ---------- joining ----------
+async function netJoin(){ // the Join button: look for games on this network first
+  if(net.role||net.busy)return;
+  net.busy=true;net.status='Looking for games on this network…';netBar();
+  try{
+    let sig=null;
+    try{sig=await sigServer()}catch(e){}
+    if(sig){net.pending=sig;
+      const m=await sig.ask({t:'list'},['rooms']),rooms=(Array.isArray(m.rooms)?m.rooms:[]).map(r=>({code:cleanCode(r&&r.code),players:r&&r.players|0,racing:!!(r&&r.racing)})).filter(r=>r.code.length===4);
+      if(rooms.length===1){net.busy=false;await netJoinRoom(rooms[0].code);return}
+      net.pick={kind:'server',rooms};net.status=rooms.length?'Pick a game, or type a room code.':'No game found on this network yet. Type the room code from the host\'s screen, or look again.'}
+    else{net.pick={kind:'broker',rooms:[]};net.status='Type the room code shown on the host\'s screen.'}
+  }catch(e){net.status=netWhy(e)}
+  net.busy=false;renderSlots();
+  if(net.pick)try{$('ncode').focus()}catch(e){}
+}
+function netJoinCode(){netJoinRoom($('ncode').value)}
+async function netJoinRoom(code){
+  if(net.role||net.busy)return;
+  code=cleanCode(code);
+  if(code.length<4){net.status='A room code has 4 letters.';netBar();return}
+  net.busy=true;net.status='Joining game '+code+'…';netBar();
+  let sig=net.pending;net.pending=null;
+  try{
+    if(sig&&sig.ws.readyState!==1)sig=null;
+    if(!sig&&!(net.pick&&net.pick.kind==='broker'))try{sig=await sigServer()}catch(e){}
+    let hostId;
+    if(sig){const m=await sig.ask({t:'join',code},['joined','err']);
+      if(m.t!=='joined'){net.pending=sig;sig=null;throw new Error(m.why==='full'?'full':'nogame')}
+      hostId=String(m.host)}
+    else{sig=await sigBroker(NETCFG.prefix+'g-'+Math.random().toString(36).slice(2,12));hostId=NETCFG.prefix+code}
+    net.sig=sig;net.kind=sig.kind;net.role='guest';net.code=code;net.pick=null;net.status='';net.lobbyOk=false;net.mid=0;net.me=0;
+    net.host=mkPeer(hostId,true);
+    sig.onmsg=(from,d)=>{if(net.role!=='guest'||!net.host||from!==net.host.id)return;
+      if(d.k==='d')netMsg(net.host,d.d);else if(d.k==='full')netLeave('That game is full.');else netSignal(net.host,d)};
+    sig.onclosed=why=>{if(net.kind==='server')netLeave(why);else if(!chOpen(net.host&&net.host.r))netLeave('Lost the pairing service before the host answered.')};
+    sig.onexpire=src=>{if(src===hostId&&!net.lobbyOk)netLeave('No game with the code '+code+'.')};
+    slots=[];
+    if(net.kind==='server')netSend(net.host,{t:'hello',v:NETV},true);
+    clearTimeout(net.joinT);
+    net.joinT=setTimeout(()=>{if(net.role==='guest'&&!net.lobbyOk)netLeave(net.kind==='broker'?'No game answered to the code '+code+'. Check the code and that both devices are on the same network.':'The host did not answer.')},15000);
+  }catch(e){if(sig&&sig!==net.pending)sig.close();net.status=netWhy(e)}
+  net.busy=false;renderSlots();
+}
+function netWhy(e){
+  const w=e&&e.message;
+  return w==='nogame'?'No game with that code.':w==='full'?'That game is full.':w==='busy'?'The game server is full right now. Try again in a minute.':
+    w==='taken'?'Could not get a free room code. Try again.':'Network play is not available from this page. It needs the deployed site, see the readme.';
+}
+function netLeave(why){
+  const role=net.role;
+  clearTimeout(net.joinT);
+  if(role==='host')netAll(()=>({t:'bye'}),true);else if(role==='guest')netSend(net.host,{t:'bye'},true);
+  const pcs=[...net.peers.values(),net.host].filter(p=>p&&p.pc).map(p=>p.pc),sigs=[net.sig,net.pending];
+  const hostNos=role==='host'?[...net.peers.values()].map(p=>p.no):[];
+  Object.assign(net,{role:null,kind:'',sig:null,pending:null,pick:null,code:'',host:null,busy:false,lobbyOk:false,mid:0,status:typeof why==='string'?why:''});
+  net.peers.clear();net.fxq.length=0;
+  setTimeout(()=>{for(const s of sigs)if(s)s.close();for(const pc of pcs)try{pc.close()}catch(e){}},300);
+  if(role==='guest'){ // back to this device's own lobby and settings
+    slots=[];gameMode=store.get('lr2-mode','race')==='practice'?'practice':'race';trackMode=store.get('lr2-track','classic')==='random'?'random':'classic';
+    if(state!=='lobby')toLobby();
+    rollTrack();
+  }else if(role==='host'){
+    if(state==='lobby')slots=slots.filter(s=>!isNet(s.src));
+    else{for(const c of cars)if(c.net){c.net=0;c.bot=true;c.src=slots[c.slot].src='cpu'+cpuN++}renderChips()}
+  }
+  renderSlots();
+}
+
+// ---------- messages ----------
+function netMsg(p,m){
+  if(!m||typeof m!=='object')return;
+  if(net.role==='host'){
+    if(net.peers.get(p.id)!==p)return;
+    switch(m.t){
+      case'hello':
+        p.ready=true;netSend(p,netTrackMsg(),true);netSend(p,netLobbyMsg(p),true);
+        if(state!=='lobby')netSend(p,netStartMsg(p),true); // a match is running: let the new device watch it
+        renderSlots();break;
+      case'join':if(state==='lobby'&&p.ready&&typeof m.src==='string'&&/^(kb|gp)\d$/.test(m.src))join('n'+p.no+':'+m.src,{car:m.car|0,mode:m.mode});break;
+      case'slot':{const k=slots.findIndex(s=>s.src==='n'+p.no+':'+m.src);if(k>=0&&['leave','prev','next','mode'].includes(m.a))slotAction(k,m.a);break}
+      case'in':
+        if(Array.isArray(m.i))for(const a of m.i.slice(0,4)){if(!Array.isArray(a))continue;
+          const c=cars[a[0]|0];if(!c||c.net!==p.no)continue;
+          const n=c.netIn||(c.netIn={latch:false});
+          n.thr=clamp(+a[1]||0,-1,1);n.steer=clamp(+a[2]||0,-1,1);n.hb=!!a[3];n.item=!!a[4];if(n.item)n.latch=true;n.at=performance.now()}
+        break;
+      case'bye':netDropPeer(p.id);break;
+    }
+  }else if(net.role==='guest'&&p===net.host){
+    switch(m.t){
+      case'track':{const cp=m.cp;
+        if(!Array.isArray(cp)||cp.length<4||cp.length>40||!cp.every(q=>Array.isArray(q)&&q.length===4&&q.every(Number.isFinite)&&Math.abs(q[0])<1000&&Math.abs(q[1])<1000))return;
+        const T=sampleLoop(cp.map(q=>[q[0],q[1],clamp(q[2],3,14),q[3]?1:0]));
+        if(T.n<50||T.n>4000)return;
+        shiftLoop(T,((m.shift|0)%T.n+T.n)%T.n);T.seed=trackSeed=m.seed|0;setTrack(T);break}
+      case'lobby':case'start':
+        if(m.v!==NETV){netLeave('This device runs a different version of the game than the host. Reload the page on both.');return}
+        net.lobbyOk=true;clearTimeout(net.joinT);net.me=m.you|0;
+        gameMode=m.gm==='practice'?'practice':'race';trackMode=m.tm==='random'?'random':'classic';trackSeed=m.seed|0;
+        slots=(Array.isArray(m.slots)?m.slots:[]).slice(0,4).map((s,k)=>{s=s||{};const own=s.o===net.me&&/^(kb|gp)\d$/.test(s.ls);
+          return{src:own?s.ls:s.o<0?'cpu'+k:'x'+(s.o|0),own,car:clamp(s.car|0,0,SPECS.length-1),mode:s.mode==='point'?'point':'turn'}});
+        for(const s of slots)if(s.own)prefs[s.src]={car:s.car,mode:s.mode};
+        store.set('lr2-prefs',prefs);
+        if(m.t==='start'){if(!slots.length)return;
+          practice=!!m.practice;net.mid=m.mid|0;net.lastSeq=0;net.fresh=true;net.ui=['','',''];
+          clearItems();makeCars();state='countdown';timer=3;roundTime=0;leader=cars[0];say('','');renderChips()}
+        else if(m.open&&state!=='lobby'){net.mid=0;toLobby()}
+        else if(state==='lobby')renderSlots();
+        break;
+      case's':netSnap(m);break;
+      case'fx':
+        if(state!=='lobby'&&m.mid===net.mid&&Array.isArray(m.e))for(const e of m.e.slice(0,80))
+          if(Array.isArray(e)&&Object.prototype.hasOwnProperty.call(FX,e[0])&&e.slice(1).every(Number.isFinite))FX[e[0]](...e.slice(1,7));
+        break;
+      case'bye':netLeave('The host closed the game.');break;
+    }
+  }
+}
+// what the host sent: put every car, crate and item where the host says it is
+function netSnap(m){
+  if(state==='lobby'||m.mid!==net.mid||!(m.n>net.lastSeq)||!Array.isArray(m.c)||m.c.length!==cars.length)return;
+  net.lastSeq=m.n;net.snapT=performance.now();
+  state=STATES.includes(m.st)?m.st:state;timer=+m.tm||0;roundTime=+m.rt||0;shake=clamp(+m.sh||0,0,1);
+  let dirty=false;
+  m.c.forEach((a,i)=>{const c=cars[i];if(!Array.isArray(a)||a.length<19||!a.every(Number.isFinite))return;
+    const ox=c.x,oz=c.z,fell=c.falling,item=ITEMKEYS[a[15]-1]||null,alive=!!(a[7]&1);
+    c.x=a[0];c.y=a[1];c.z=a[2];c.h=a[3];c.vx=a[4];c.vz=a[5];c.w=a[6];c.falling=!!(a[7]&2);c.off=!!(a[7]&4);
+    c.steer=a[8];c.vr=a[9];c.vf=a[10];c.slip=Math.abs(a[9]);c.charge=a[11];c.boostT=a[12];c.shieldT=a[13];c.slickT=a[14];c.offT=a[17];c.idx=wrapI(a[18]);
+    if(c.falling&&!fell)c.spin=spinOf();
+    if(Math.hypot(c.x-ox,c.z-oz)>8)c.skL=c.skR=null; // moved to a new spot: no tyre mark across the map
+    if(item!==c.item){c.item=item;if(item)showItem(c,item);dirty=true}
+    if(alive!==c.alive||a[16]!==c.points){c.alive=alive;c.points=clamp(a[16]|0,0,WIN);dirty=true}
+    c.mesh.root.visible=alive});
+  leader=cars[clamp(m.ld|0,0,cars.length-1)];
+  if(Array.isArray(m.b))m.b.forEach((a,i)=>{const b=crates[i];if(!b||!Array.isArray(a)||a.length<5||!a.every(Number.isFinite))return;
+    const fell=b.falling;b.x=a[0];b.y=a[1];b.z=a[2];b.h=a[3];b.alive=!!(a[4]&1);b.falling=!!(a[4]&2);b.mesh.root.visible=b.alive;
+    if(b.falling&&!fell)b.spin=spinOf()});
+  if(typeof m.p==='string')pickups.forEach((p,i)=>p.t=m.p[i]==='1'?0:1);
+  const hz=(Array.isArray(m.hz)?m.hz:[]).filter(a=>Array.isArray(a)&&a.length>=4&&a.every(Number.isFinite)).slice(0,30);
+  hazards=hazards.filter(h=>{if(hz.some(a=>a[0]===h.id))return true;scene.remove(h.mesh);return false});
+  for(const a of hz)if(!hazards.some(h=>h.id===a[0])){const mesh=blotMesh();mesh.position.set(a[1],.08,a[2]);mesh.rotation.y=a[3];hazards.push({id:a[0],x:a[1],z:a[2],mesh})}
+  const pl=(Array.isArray(m.pl)?m.pl:[]).filter(a=>Array.isArray(a)&&a.length>=5&&a.every(Number.isFinite)).slice(0,12);
+  planes=planes.filter(q=>{if(pl.some(a=>a[0]===q.id))return true;scene.remove(q.mesh);return false});
+  for(const a of pl){let q=planes.find(k=>k.id===a[0]);
+    if(!q){const mesh=new THREE.Mesh(planeG,lam(WHITE));mesh.castShadow=true;scene.add(mesh);q={id:a[0],mesh};planes.push(q)}
+    q.x=a[1];q.z=a[2];q.h=a[3];q.t=cars[a[4]]||null;q.mesh.position.set(q.x,1.8,q.z);q.mesh.rotation.y=q.h}
+  if(Array.isArray(m.ui)){
+    const big=String(m.ui[0]||'').slice(0,60),col=/^(rgb\(\d+, ?\d+, ?\d+\)|#[0-9a-f]{3,8})$/i.test(m.ui[2])?m.ui[2]:'';
+    // the countdown names this device's own players and keys; the rest is the host's wording
+    const small=state==='countdown'?cars.filter(c=>c.mine).map(c=>NAMES[c.slot]+': '+ctl(c)).join('   '):state==='matchover'?'The host can start a rematch · Esc leaves the game':String(m.ui[1]||'').slice(0,120);
+    if(big!==net.ui[0]||small!==net.ui[1]||col!==net.ui[2]){say(big,small);$('big').style.color=col;net.ui=[big,small,col]}}
+  if(dirty)renderChips();
+  if(net.fresh){net.fresh=false;frameCamera(1)}
+}
+// between two messages from the host, keep things moving the way they were going
+function netGuestUpdate(dt){
+  const coast=performance.now()-net.snapT<250;
+  for(const c of cars)if(c.alive&&coast){c.x+=c.vx*dt;c.z+=c.vz*dt}
+  for(const p of pickups){p.mesh.visible=p.t<=0;if(p.t<=0){p.mesh.rotation.y+=dt*2.2;p.mesh.position.y=1.6+Math.sin(roundTime*3+p.i)*.25}}
+  for(const p of planes)if(Math.random()<dt*45)puff(p.x,1.6,p.z,0xffffff,0,.5,0,.35,.3,0);
+  if(state==='race'||state==='roundover')roundTime+=dt;
+  frameCamera(dt);
+  for(const c of cars)if(c.alive){ndc.set(c.x,c.y+.6,c.z).project(camera);c.edgeX=ndc.x;c.edgeY=ndc.y}
+}
+// once per drawn frame: the host sends the state of the race, a guest sends its players' inputs
+function netTick(){
+  if(!net.role)return;
+  const now=performance.now();
+  if(net.role==='host'){
+    if(net.fxq.length){const e=net.fxq.splice(0);netAll(()=>({t:'fx',mid:net.mid,e}),true)}
+    if(state!=='lobby'&&now-net.sendT>=15){net.sendT=now;let s=null;netAll(()=>s||(s=netSnapshot()),false)}
+  }else if(state!=='lobby'&&now-net.sendT>=15){net.sendT=now;
+    const i=[];
+    for(const c of cars)if(c.mine&&c.alive){const inp=readInput(c);i.push([c.slot,r2(clamp(inp.thr,-1,1)),r2(clamp(inp.steer,-1,1)),inp.hb?1:0,inp.item?1:0])}
+    if(i.length)netSend(net.host,{t:'in',i},false);
+  }
+}
+
+// ---------- lobby controls ----------
+function netBar(){
+  const pick=!!net.pick&&!net.role;
+  $('nhost').hidden=$('njoin').hidden=!!net.role||pick;$('nhost').disabled=$('njoin').disabled=net.busy;
+  $('nleave').hidden=!net.role;$('nleave').textContent=net.role==='host'?'Stop hosting':'Leave network game';
+  $('npick').hidden=!pick;
+  let t=net.status;
+  if(net.role==='host'){const n=[...net.peers.values()].filter(p=>p.ready).length;
+    t=`Hosting. Room code <b>${net.code}</b>. On the other devices, open this site and press Join network game`+(net.kind==='server'?'':', then type the code')+`. ${n} other device${n===1?'':'s'} connected.`+(net.status?' '+net.status:'')}
+  else if(net.role==='guest')t=!net.lobbyOk?'Connecting to the host…':`Joined game <b>${net.code}</b>`+(chOpen(net.host&&net.host.u)?'':' through the game server, so expect a little delay')+'. Press your keys to take a seat. The host starts the race.';
+  $('nstat').innerHTML=t;
+  if(pick){$('nrooms').innerHTML=net.pick.rooms.map(r=>`<button class="mini" data-code="${r.code}">Join game ${r.code} · ${r.players} player${r.players===1?'':'s'}${r.racing?' · racing now':''}</button>`).join('');
+    $('nlook').hidden=net.pick.kind!=='server'}
+}
+$('nhost').onclick=netHost;$('njoin').onclick=netJoin;$('nleave').onclick=()=>netLeave('');
+$('ngo').onclick=netJoinCode;
+$('ncancel').onclick=()=>{if(net.pending)net.pending.close();net.pending=null;net.pick=null;net.status='';netBar()};
+$('nlook').onclick=()=>{if(net.pending)net.pending.close();net.pending=null;net.pick=null;netJoin()};
+$('nrooms').onclick=e=>{const b=e.target.closest('button[data-code]');if(b)netJoinRoom(b.dataset.code)};
 
 // ================= bots =================
 function botInput(c){
@@ -732,7 +1172,7 @@ function drive(c,inp,dt){
   else if(c.charge>0&&(c.chargeHold-=dt)<=0){
     if(c.charge>=FEEL.driftMin){
       c.boostT=Math.max(c.boostT,(FEEL.boostBase+FEEL.boostExtra*(c.charge-FEEL.driftMin)/(FEEL.driftMax-FEEL.driftMin))*S.boost);
-      burst(c.x-fx*2,c.z-fz*2,0xff8a1f,8,10);rumble(c,.35,160);
+      emit('burst',c.x-fx*2,c.z-fz*2,0xff8a1f,8,10);rumble(c,.35,160);
     }
     c.charge=0;
   }
@@ -766,7 +1206,7 @@ function collide(a,b){
   if(hard>5){
     a.knockT=Math.max(a.knockT,clamp(j*ia*.03,0,.4));b.knockT=Math.max(b.knockT,clamp(j*ib*.03,0,.4));
     shake=Math.min(1,shake+hard/40);rumble(a,hard/25,140);rumble(b,hard/25,140);
-    for(let k=0;k<6;k++)puff(px,1,pz,0xffd75e,(Math.random()-.5)*14,4+Math.random()*5,(Math.random()-.5)*14,.45,.25,25);
+    emit('sparks',px,pz);
   }
 }
 function track(b,dt){
@@ -805,16 +1245,16 @@ function useItem(c){
     const rivals=cars.filter(k=>k!==c&&k.alive&&!k.falling);if(!rivals.length)return;
     const t=leader&&leader!==c&&leader.alive&&!leader.falling?leader:rivals.sort((p,q)=>Math.abs(p.prog-c.prog)-Math.abs(q.prog-c.prog))[0];
     const m=new THREE.Mesh(planeG,lam(WHITE));m.castShadow=true;scene.add(m);
-    planes.push({x:c.x,z:c.z,pos:c.idx,lat:(c.x-PX[c.idx])*NX[c.idx]+(c.z-PZ[c.idx])*NZ[c.idx],t,owner:c,life:9,mesh:m,h:c.h});
-  }else if(it==='boost'){c.boostT=Math.max(c.boostT,1.3);burst(c.x-fx*2,c.z-fz*2,0xff8a1f,14,14);ring(c.x,c.z,4,0xff8a1f);rumble(c,.4,220)}
+    planes.push({id:++uid,x:c.x,z:c.z,pos:c.idx,lat:(c.x-PX[c.idx])*NX[c.idx]+(c.z-PZ[c.idx])*NZ[c.idx],t,owner:c,life:9,mesh:m,h:c.h});
+  }else if(it==='boost'){c.boostT=Math.max(c.boostT,1.3);emit('burst',c.x-fx*2,c.z-fz*2,0xff8a1f,14,14);emit('ring',c.x,c.z,4,0xff8a1f);rumble(c,.4,220)}
   else if(it==='shock'){
-    ring(c.x,c.z,14,0x9fe9f5);ring(c.x,c.z,8,0xffffff);shake=Math.min(1,shake+.5);rumble(c,.6,200);
+    emit('ring',c.x,c.z,14,0x9fe9f5);emit('ring',c.x,c.z,8,0xffffff);shake=Math.min(1,shake+.5);rumble(c,.6,200);
     for(const b of cars.concat(crates))if(b!==c&&b.alive&&!b.falling&&!(b.shieldT>0)){
       const dx=b.x-c.x,dz=b.z-c.z,d=Math.hypot(dx,dz);
       if(d<14&&d>.01){const p=(7+15*(1-d/14))/Math.sqrt(b.m);b.vx+=dx/d*p;b.vz+=dz/d*p;b.w+=(Math.random()-.5)*6;b.knockT=.45;rumble(b,.9,260)}}
   }else if(it==='ink'){const m=blotMesh();m.position.set(c.x-fx*3.4,.08,c.z-fz*3.4);m.rotation.y=Math.random()*6;
-    hazards.push({x:c.x-fx*3.4,z:c.z-fz*3.4,r:2.8,life:14,hits:0,arm:.6,owner:c,mesh:m})}
-  else if(it==='shield'){c.shieldT=5;ring(c.x,c.z,4,0x58c8ff)}
+    hazards.push({id:++uid,x:c.x-fx*3.4,z:c.z-fz*3.4,r:2.8,life:14,hits:0,arm:.6,owner:c,mesh:m})}
+  else if(it==='shield'){c.shieldT=5;emit('ring',c.x,c.z,4,0x58c8ff)}
   c.item=null;renderChips();
 }
 function updateItems(dt){
@@ -822,18 +1262,18 @@ function updateItems(dt){
     if(p.t>0){p.t-=dt;p.mesh.visible=p.t<=0;continue}
     p.mesh.visible=true;p.mesh.rotation.y+=dt*2.2;p.mesh.position.y=1.6+Math.sin(roundTime*3+p.i)*.25;
     for(const c of cars)if(c.alive&&!c.falling&&!c.item&&Math.hypot(c.x-p.x,c.z-p.z)<2.3){
-      giveItem(c,rollItem(c));p.t=7;p.mesh.visible=false;burst(p.x,p.z,0xb04be0,8,9);rumble(c,.25,90);break}
+      giveItem(c,rollItem(c));p.t=7;p.mesh.visible=false;emit('burst',p.x,p.z,0xb04be0,8,9);rumble(c,.25,90);break}
   }
   for(const h of hazards){h.life-=dt;h.arm-=dt;
     for(const c of cars)if(c.alive&&!c.falling&&c.slickT<=0&&!(c.shieldT>0)&&(c!==h.owner||h.arm<=0)&&Math.hypot(c.x-h.x,c.z-h.z)<h.r+.9){
       c.slickT=1.4;c.w+=(Math.random()<.5?-1:1)*(3+Math.random()*2);h.hits++;rumble(c,.6,300);
-      for(let k=0;k<8;k++)puff(c.x,.6,c.z,0x1b1830,(Math.random()-.5)*10,3+Math.random()*4,(Math.random()-.5)*10,.5,.3,25)}
+      emit('splat',c.x,c.z)}
     if(h.life<=0||h.hits>=3){scene.remove(h.mesh);h.dead=true}
   }
   hazards=hazards.filter(h=>!h.dead);
   for(const p of planes){
     p.life-=dt;const t=p.t;
-    if(p.life<=0||!t.alive||t.falling){p.dead=true;scene.remove(p.mesh);burst(p.x,p.z,WHITE,5,6);continue}
+    if(p.life<=0||!t.alive||t.falling){p.dead=true;scene.remove(p.mesh);emit('burst',p.x,p.z,WHITE,5,6);continue}
     let ds=((t.idx-p.pos)%N+N)%N;if(ds>N/2)ds-=N;
     const dx=t.x-p.x,dz=t.z-p.z,d=Math.hypot(dx,dz)||.001,sp=62;
     if(Math.abs(ds)<14||d<18){p.x+=dx/d*sp*dt;p.z+=dz/d*sp*dt;p.h=Math.atan2(dx,dz);p.pos=t.idx}
@@ -845,7 +1285,7 @@ function updateItems(dt){
     p.mesh.position.set(p.x,1.8,p.z);p.mesh.rotation.y=p.h;
     if(Math.random()<dt*45)puff(p.x,1.6,p.z,0xffffff,0,.5,0,.35,.3,0);
     if(d<2.4){
-      p.dead=true;scene.remove(p.mesh);burst(t.x,t.z,WHITE,10,12);
+      p.dead=true;scene.remove(p.mesh);emit('burst',t.x,t.z,WHITE,10,12);
       if(!(t.shieldT>0)){const sg=Math.random()<.5?-1:1,k=13/Math.sqrt(t.m);
         t.vx+=-Math.cos(t.h)*sg*k;t.vz+=Math.sin(t.h)*sg*k;t.w+=sg*5;t.knockT=.5;shake=Math.min(1,shake+.4);rumble(t,1,300)}
     }
@@ -883,10 +1323,10 @@ function frameCamera(dt){
 }
 const ndc=new THREE.Vector3(),ray=new THREE.Raycaster(),ground0=new THREE.Plane(new THREE.Vector3(0,1,0),0),hit=new THREE.Vector3();
 function eliminate(c,showBurst){
-  c.alive=false;c.item=null;renderChips();toast(NAMES[c.slot]+' is out!',CSS[c.slot]);rumble(c,1,500);
+  c.alive=false;c.item=null;renderChips();emit('out',c.slot);rumble(c,1,500);
   if(showBurst){
     ray.setFromCamera({x:clamp(ndc.x,-.92,.92),y:clamp(ndc.y,-.88,.88)},camera);
-    if(ray.ray.intersectPlane(ground0,hit))burst(hit.x,hit.z,COLORS[c.slot],26,22);
+    if(ray.ray.intersectPlane(ground0,hit))emit('burst',hit.x,hit.z,COLORS[c.slot],26,22);
   }
   c.mesh.root.visible=false;
 }
@@ -897,13 +1337,14 @@ function respawn(c){
   place(c,i,(Math.random()-.5)*.4,ref?Math.round((ref.prog-6-wrapI(i-lastBase))/N):c.lap);
   c.item=item;c.shieldT=1.2;c.offT=0;
   if(ref){const v=Math.hypot(ref.vx,ref.vz)*.8;c.vx=TX[c.idx]*v;c.vz=TZ[c.idx]*v}
-  burst(c.x,c.z,COLORS[c.slot],10,10);
+  emit('burst',c.x,c.z,COLORS[c.slot],10,10);
 }
 function update(dt){
   pollPads();
   if(state==='lobby')return;
+  if(net.role==='guest'){netGuestUpdate(dt);return} // another device runs the race; this one only draws it
   const live=state==='race'||state==='roundover';
-  if(state==='countdown'){timer-=dt;say(String(Math.ceil(timer)),cars.filter(c=>!c.bot).map(c=>NAMES[c.slot]+': '+ctl(c)).join('   '));if(timer<=0){state='race';say('GO!','');timer=.8}}
+  if(state==='countdown'){timer-=dt;say(String(Math.ceil(timer)),cars.filter(c=>c.mine).map(c=>NAMES[c.slot]+': '+ctl(c)).join('   '));if(timer<=0){state='race';say('GO!','');timer=.8}}
   else if(state==='race'){roundTime+=dt;if(timer>0){timer-=dt;if(timer<=0)say('','')}}
   else if(state==='roundover'){roundTime+=dt;timer-=dt;if(timer<=0)endRound()}
   for(const c of cars){if(!c.alive||c.falling)continue;
@@ -1039,13 +1480,14 @@ function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;acc+=dt;
   pollPadList();
   while(acc>=STEP){update(STEP);acc-=STEP}
+  netTick();
   sync(dt);
 }
 rollTrack();renderSlots();requestAnimationFrame(frame);
 if(!document.hasFocus())$('focus').style.display='grid';
 window.__camH=()=>camH;
 window.__game={get state(){return state},get cars(){return cars},get N(){return N},get pickups(){return pickups},get hazards(){return hazards},get planes(){return planes},get seed(){return trackSeed},
-  join,startMatch,quickStart,useItem,giveItem,CAM,randomTrack,validLoop,sampleLoop,setTrack,SPECS,FEEL,KB,sim(sec){for(let k=0;k<sec/STEP;k++){update(STEP);if(k%2)aimCamera(STEP*2)}},get crates(){return crates},get leader(){return leader},get T(){return{PX,PZ,TX,TZ,NX,NZ,HW,RAIL}},place};
+  join,startMatch,quickStart,useItem,giveItem,CAM,net,NETCFG,randomTrack,validLoop,sampleLoop,setTrack,SPECS,FEEL,KB,sim(sec){for(let k=0;k<sec/STEP;k++){update(STEP);if(k%2)aimCamera(STEP*2)}},get crates(){return crates},get leader(){return leader},get T(){return{PX,PZ,TX,TZ,NX,NZ,HW,RAIL}},place};
 }
 </script>
 </body></html>

@@ -1,0 +1,16 @@
+{
+  "name": "ledgerush",
+  "version": "0.3.0",
+  "description": "Ledge Rush: a top-down 3D couch party racer for the browser",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
