@@ -35,6 +35,7 @@ const FEEL={
   restitution:.8,bumpKick:3.8, // collision bounciness and the extra arcade shove (raised with the road width, so a shove still reaches the edge)
   spinDamp:5,        // how fast tyres kill a spin from a hit (1/s)
   knockGrip:.25,     // grip multiplier for a moment after a hard hit, so shoves carry
+  rough:.5,          // share of its top speed a car keeps on the rough ground beside the road (a land edge)
   hill:.45};         // how much hills pull on a car (1 = full gravity along the slope)
 
 

@@ -73,7 +73,7 @@ function clearItems(){
   hazards=[];missiles=[];shots=[];mortars=[];arsenalClear();
 }
 let curTrack=null;
-function setTrack(T){curTrack=T;seaY=SEA[trackId]??null;water.position.y=waterLevel();buildTrack(T);lastBase=0;setupProps();clearItems();clearSkids();netTrackChanged()}
+function setTrack(T){curTrack=T;seaY=(META[trackId]||{}).sea??null;water.position.y=waterLevel();buildTrack(T);lastBase=0;setupProps();clearItems();clearSkids();netTrackChanged()}
 function rollTrack(){
   trackId=trackMode;
   if(trackMode==='random'){trackSeed=1+Math.floor(Math.random()*99999);const T=randomTrack(trackSeed);if(T){setTrack(T);return}}

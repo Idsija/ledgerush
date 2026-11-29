@@ -1,7 +1,11 @@
 // Ledge Rush · Track recipes (CLASSIC, RIDGE), turning a recipe into a sampled loop, the random track generator
 // and analyzeLoop. Pure maths on plain arrays, no meshes, so the tests can load it in Node.
 // ================= track =================
-// A track is a closed loop of control points [x, z, half-width, rail, height, hump].
+// A track is a closed loop of control points [x, z, half-width, rail, height, hump, edges].
+// edges (optional) says what is beside the stretch after the point, as two letters: the side to the left of the way
+// the lap runs, then the right. o: open, a drop into whatever is below (the hazard). w: a wall. l: land, a strip of
+// rough ground VERGE wide with a barrier at its far side: it slows a car down but does not end its round.
+// Without edges, rail decides: 1 is a wall on both sides, 0 is open on both.
 // rail=1 puts cardboard walls on both edges of the stretch after the point; everywhere else is an open taped drop-off.
 // height (optional, default 0) lifts the road: the road eases smoothly from one point's height to the next.
 // hump (optional) puts a short, steep crest of that height on the point; taken fast, it throws the car into the air.
@@ -45,15 +49,20 @@ const SWITCHBACK=[
   [-66,-86,7,0,10.4],[-40,-91.5,7,0,9.8],[-18,-91.5,7,1,9.4],[28,-58.5,7,0,8.6],[50,-58.5,7,0,8.2],[76,-64,6.5,1,7.8],
   [85.9,-59.9,6.5,1,6.8],[90,-50,6.5,1,5.8],[85.9,-40.1,6.5,1,4.8],[76,-36,7,1,3.8],[50,-41.5,7,0,3.2],[28,-41.5,7,0,2.8],[-25,-20,7.5,0,2.4],
   [-80,5,8,0,1.6],[-108,40,8,0,.8],[-100,72,8,0,.3],[-78,94,8.5,0,0]];
-// Frost Pier: a flat, simple harbour loop just above the water (SEA below), on short posts instead of stilts. Along the quay, out to the end of one long, narrow pier with no fences,
-// round its head and back up its twin, then along the inner quay and round the west end. No hills, no bridges:
-// six car widths of road with water either side, so the racing is all about the shoves. Pick the Winter look for ice.
+// Frost Pier: two long, straight, narrow piers side by side, joined by a hairpin at each end. The piers have no
+// fences: open water on the outside and a narrow channel between them, so a shove on a pier is a swim. The hairpins
+// are on solid ground: the far one swings round a snowy bank with a tyre wall, the near one is walled on both sides.
+// Flat, no bridges, and it sits just above the water (META below).
 const PIER=[
-  [-60,96,7,0,0],[0,96,7,0,0],[70,96,7,0,0],[106,80,6.5,0,0],[118,45,6,0,0],[118,-30,6,0,0],[118,-105,6,0,0],[110,-130,6,0,0],
-  [92,-138,6,0,0],[78,-126,6,0,0],[76,-60,6,0,0],[74,10,6.5,0,0],[58,38,7,0,0],[20,44,7,0,0],[-50,44,7,0,0],[-95,44,7,0,0],
-  [-122,54,7,0,0],[-132,72,7,0,0],[-122,90,7,0,0],[-100,96,7,0,0]];
-// tracks that sit just above the sea instead of high over the valley: the water's height, a few metres under the road
-const SEA={pier:-3.2};
+  [20,120,7.5,0,0,0,'oo'],[20,40,7.5,0,0,0,'oo'],[20,-40,7.5,0,0,0,'oo'],[20,-120,7.5,0,0,0,'oo'],[20,-150,8,0,0,0,'ol'],[20,-165,8.2,0,0,0,'ol'],
+  [15,-181,8.2,0,0,0,'ol'],[0,-187,8.2,0,0,0,'ol'],[-15,-181,8.2,0,0,0,'ol'],[-20,-165,8.2,0,0,0,'ol'],[-20,-150,8,0,0,0,'oo'],
+  [-20,-120,7.5,0,0,0,'oo'],[-20,-40,7.5,0,0,0,'oo'],[-20,40,7.5,0,0,0,'oo'],[-20,120,7.5,0,0,0,'oo'],[-20,150,8,1,0,0,'ww'],[-20,165,8.2,1,0,0,'ww'],
+  [-15,181,8.2,1,0,0,'ww'],[0,187,8.2,1,0,0,'ww'],[15,181,8.2,1,0,0,'ww'],[20,165,8.2,1,0,0,'ww'],[20,150,8,0,0,0,'oo']];
+// what a hand-made track needs beyond its recipe. sea: it sits just above the sea, at that height, instead of high over
+// the valley. solid: the road is the top of a quay or bank that goes down to the ground, not a deck on stilts.
+const META={pier:{sea:-2.7,solid:true}};
+const VERGE=12; // metres of rough ground between a land edge and its barrier
+const EDGE={o:0,w:1,l:2},edgesOf=p=>typeof p[6]==='string'&&/^[owl]{2}$/.test(p[6])?[EDGE[p[6][0]],EDGE[p[6][1]]]:[p[3]?1:0,p[3]?1:0];
 // the Track button in the lobby steps through these in order, then Random
 // WIDE: every recipe above was drawn for a road about seven cars wide. The game now plays on roads about nine cars wide,
 // so each layout and its road widths are scaled up together (heights stay, which also makes the slopes a little gentler).
@@ -66,13 +75,13 @@ function sampleLoop(CP){
   const M=CP.length,curve=new THREE.CatmullRomCurve3(CP.map(p=>new THREE.Vector3(p[0],0,p[1])),true,'centripetal');
   curve.arcLengthDivisions=M*60;
   const len=curve.getLength(),n=Math.round(len/SPACING),F=()=>new Float32Array(n);
-  const T={n,len,px:F(),pz:F(),py:F(),tx:F(),tz:F(),nx:F(),nz:F(),hw:F(),rail:new Uint8Array(n),seg:new Uint16Array(n)};
+  const T={n,len,px:F(),pz:F(),py:F(),tx:F(),tz:F(),nx:F(),nz:F(),hw:F(),rail:new Uint8Array(n),el:new Uint8Array(n),er:new Uint8Array(n),seg:new Uint16Array(n)};
   const cy=k=>+CP[((k%M)+M)%M][4]||0,hump=[];
   for(let i=0;i<n;i++){
     const t=curve.getUtoTmapping(i/n),p=curve.getPoint(t),g=curve.getTangent(t),l=Math.hypot(g.x,g.z)||1;
     T.px[i]=p.x;T.pz[i]=p.z;T.tx[i]=g.x/l;T.tz[i]=g.z/l;T.nx[i]=-T.tz[i];T.nz[i]=T.tx[i];
     const s=t*M,a=Math.floor(s)%M,b=(a+1)%M,f=s-Math.floor(s),e=f*f*(3-2*f);
-    T.hw[i]=CP[a][2]*(1-e)+CP[b][2]*e;T.rail[i]=CP[a][3];T.seg[i]=a;
+    T.hw[i]=CP[a][2]*(1-e)+CP[b][2]*e;T.rail[i]=CP[a][3];T.seg[i]=a;[T.el[i],T.er[i]]=edgesOf(CP[a]);
     const y0=cy(a-1),y1=cy(a),y2=cy(b),y3=cy(a+2); // Catmull-Rom through the point heights
     T.py[i]=.5*(2*y1+(y2-y0)*f+(2*y0-5*y1+4*y2-y3)*f*f+(3*y1-y0-3*y2+y3)*f*f*f);
     if(+CP[a][5]&&(i===0||T.seg[i-1]!==a))hump.push([i,+CP[a][5]]);
@@ -148,7 +157,7 @@ function analyzeLoop(T,allowCross=true){
 const validLoop=(T,allowCross=true)=>analyzeLoop(T,allowCross).ok;
 function shiftLoop(T,s){
   const rot=a=>{const b=new a.constructor(a.length);for(let i=0;i<a.length;i++)b[i]=a[(i+s)%a.length];return b};
-  for(const k of['px','pz','py','tx','tz','nx','nz','hw','rail','seg'])T[k]=rot(T[k]);return T;
+  for(const k of['px','pz','py','tx','tz','nx','nz','hw','rail','el','er','seg'])T[k]=rot(T[k]);return T;
 }
 // Procedural track: generates crossy figure-8 loops (lemniscate + harmonic variation) with rolling hills,
 // usually a bridge where it crosses itself (sometimes a flat crossroads), often a hump to jump,
@@ -185,7 +194,7 @@ function randomTrack(seed){
     T=sampleLoop(cp);
     const info=analyzeLoop(T,true);if(!info.ok||!info.crossings.length)continue;
     const railSeg=Array.from(bend,b=>b>.95&&r()<.75?1:0);
-    for(let i=0;i<T.n;i++)T.rail[i]=railSeg[T.seg[i]];
+    for(let i=0;i<T.n;i++)T.rail[i]=T.el[i]=T.er[i]=railSeg[T.seg[i]];
     cp.forEach((p,k)=>p[3]=railSeg[k]);
     let best=0,bv=1e9;const w=i=>((i%T.n)+T.n)%T.n; // start on a level straight stretch clear of the crossings
     for(let i=0;i<T.n;i+=5){
