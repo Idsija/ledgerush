@@ -14,20 +14,20 @@
 //   cabin    the greenhouse: stations [z, roof y, roof half width, flag] from back to front. The first and last sit on
 //            the body (rear window, windscreen); flag 'p' paints a span's sides (a pillar), 'g' makes the roof glass
 //   parts    everything else, each with a material name: box (rounded box), tube, bar (tubes through points), ball,
-//            round (a lamp or exhaust tip facing along z), stripe and roundel (lying on 'body' or 'roof'), fender
+//            round (a lamp or exhaust tip facing along z), stripe and roundel (lying on 'body' or 'roof'; num:true prints the seat number), door (shut lines and a handle), fender
 //            (over a wheel), slats. mirror:true adds the same part on the other side. Material 'tail' parts light up
 //            when braking; 'lamp' parts glow.
 //   pipes    exhaust ends [x, y, z] for the smoke puffs; cw, cd the contact shadow size; size the dent reach
 const CAR_BLUEPRINTS={
   // Rally: a short hatchback rally car with box arches, a roof scoop, a light pod and a wing on the hatch
   rally:{
-    wheels:[[-1,1.22,.6,.5],[1,1.22,.6,.5],[-1,-1.22,.6,.5],[1,-1.22,.6,.5]],
+    wheels:[[-1,1.22,.6,.55],[1,1.22,.6,.55],[-1,-1.22,.6,.55],[1,-1.22,.6,.55]],
     rim:{style:'spoke',spokes:5,mat:'white'},
     ride:{hz:2.3,damp:.42,roll:.09,pitch:.055,travel:.16},
     chassis:{
       top:[[-2.1,.98],[-2.02,1.16],[-1.86,1.22],[-.4,1.24],[.95,1.25],[1.75,1.13],[2.08,1.0],[2.16,.84]],
       width:[[-2.1,.92],[-1.95,1.0],[1.9,1.0],[2.16,.86]],flare:.14,
-      sill:.42,archGap:.07,round:.3,tumble:.93,crown:.05,rb:.1},
+      sill:.42,archGap:.05,round:.3,tumble:.93,crown:.05,rb:.1},
     cabin:{stations:[[-1.78,null,null],[-1.42,1.9,.74],[-.5,1.93,.78,'p'],[-.34,1.93,.78],[.22,1.9,.78],[1.08,null,null]],inset:.9,crown:.05},
     parts:[
       {t:'box',mat:'trim',size:[2.04,.3,.26],at:[0,.6,2.06],r:.08},                      // front bumper
@@ -44,20 +44,20 @@ const CAR_BLUEPRINTS={
       {t:'box',mat:'paint',size:[.06,.2,.42],at:[.82,1.9,-1.6],r:.02,mirror:true},
       {t:'box',mat:'paint',size:[.22,.14,.3],at:[1.0,1.55,.98],r:.05,mirror:true},       // mirrors
       {t:'box',mat:'trim',size:[.05,.34,.44],at:[.86,.46,-1.98],r:.02,mirror:true},       // mud flaps
+      {t:'door',z0:-.42,z1:.86,mirror:true},
       {t:'stripe',mat:'white',on:'body',x:.24,w:.22,z0:-2.0,z1:2.06,mirror:true},
-      {t:'stripe',mat:'white',on:'roof',x:.2,w:.18,z0:-1.38,z1:.2,mirror:true},
-      {t:'roundel',mat:'white',ring:'trim',on:'body',x:0,z:1.38,r:.3},
+      {t:'roundel',num:true,on:'roof',x:0,z:-.9,r:.34},
       {t:'round',mat:'chrome',r:.08,d:.22,at:[.62,.48,-2.06],face:-1}],
     pipes:[[.62,.46,-2.26]],cw:3.2,cd:5.1,size:[1.05,1.9]},
   // Hauler: a big pickup with a tall cab, an open bed with a crate, a bull bar, a roof light bar and an exhaust stack
   hauler:{
-    wheels:[[-1.16,1.45,.64,.54],[1.16,1.45,.64,.54],[-1.16,-1.45,.64,.54],[1.16,-1.45,.64,.54]],
+    wheels:[[-1.16,1.45,.64,.59],[1.16,1.45,.64,.59],[-1.16,-1.45,.64,.59],[1.16,-1.45,.64,.59]],
     rim:{style:'dish',spokes:6,mat:'rim'},
     ride:{hz:1.6,damp:.32,roll:.14,pitch:.08,travel:.24},
     chassis:{
       top:[[-2.56,1.22],[-2.5,1.3],[-.68,1.3],[-.6,1.76],[1.2,1.8],[2.42,1.74],[2.56,1.56]],
       width:[[-2.56,1.18],[2.42,1.18],[2.56,1.1]],flare:.1,
-      sill:.66,archGap:.08,round:.14,tumble:.97,crown:.03,rb:.08},
+      sill:.66,archGap:.06,round:.14,tumble:.97,crown:.03,rb:.08},
     cabin:{stations:[[-.6,null,null],[-.52,2.66,1.04],[.0,2.68,1.04,'p'],[.12,2.68,1.04],[.52,2.66,1.04],[1.22,null,null]],inset:.94,crown:.04,round:.12},
     parts:[
       {t:'box',mat:'paint',size:[.16,.42,1.9],at:[1.1,1.5,-1.58],r:.05,mirror:true},     // bed sides
@@ -80,13 +80,14 @@ const CAR_BLUEPRINTS={
       {t:'box',mat:'trim',size:[.3,.08,1.5],at:[1.32,.64,.0],r:.03,mirror:true},         // side steps
       {t:'tube',mat:'engine',r:.11,a:[.92,1.4,-.72],b:[.92,3.2,-.72]},                   // exhaust stack
       {t:'round',mat:'trim',r:.13,d:.05,at:[.92,3.2,-.72],face:1},
+      {t:'door',z0:-.5,z1:1.16,mirror:true},
       {t:'stripe',mat:'white',on:'body',x:.0,w:.4,z0:1.3,z1:2.4},
-      {t:'roundel',mat:'white',ring:'trim',on:'roof',x:0,z:.1,r:.42}],
+      {t:'roundel',num:true,on:'roof',x:0,z:.1,r:.42}],
     crate:[.1,1.35,-1.55,.56],
     pipes:[[.92,3.3,-.72]],cw:3.8,cd:6.2,size:[1.25,2.35]},
   // Dart: an open dune buggy with a roll cage, a driver, cycle fenders, big rear tyres and the engine out back
   dart:{
-    wheels:[[-.98,.98,.54,.44],[.98,.98,.54,.44],[-1.02,-.95,.72,.62],[1.02,-.95,.72,.62]],
+    wheels:[[-.98,.98,.54,.48],[.98,.98,.54,.48],[-1.02,-.95,.72,.68],[1.02,-.95,.72,.68]],
     rim:{style:'beadlock',spokes:10,mat:'paint'},
     ride:{hz:2.0,damp:.36,roll:.11,pitch:.07,travel:.26},
     chassis:{
@@ -117,17 +118,17 @@ const CAR_BLUEPRINTS={
       {t:'box',mat:'tail',size:[.2,.12,.06],at:[.44,1.0,-1.66],r:.03,mirror:true},
       {t:'tube',mat:'trim',r:.09,a:[-.64,.58,2.0],b:[.64,.58,2.0]},
       {t:'stripe',mat:'white',on:'body',x:0,w:.3,z0:.6,z1:1.9},
-      {t:'roundel',mat:'white',ring:'trim',on:'body',x:0,z:1.15,r:.26}],
+      {t:'roundel',num:true,on:'body',x:0,z:1.15,r:.26}],
     pipes:[[-.3,1.55,-2.1],[.3,1.55,-2.1]],cw:2.8,cd:4.2,size:[.85,1.6]},
   // Slider: a low mid-engine wedge with a bubble canopy, side intakes, a splitter and a tall rear wing
   slider:{
-    wheels:[[-1.04,1.32,.52,.44],[1.04,1.32,.52,.44],[-1.06,-1.3,.58,.6],[1.06,-1.3,.58,.6]],
+    wheels:[[-1.04,1.32,.52,.48],[1.04,1.32,.52,.48],[-1.06,-1.3,.58,.66],[1.06,-1.3,.58,.66]],
     rim:{style:'y',spokes:5,mat:'rim'},
     ride:{hz:2.9,damp:.5,roll:.06,pitch:.04,travel:.12},
     chassis:{
       top:[[-2.26,.82],[-2.16,.98],[-1.7,1.06],[-.9,1.08],[.6,1.0],[1.6,.86],[2.22,.66],[2.32,.5]],
       width:[[-2.26,1.06],[-1.3,1.14],[.4,1.04],[2.0,.98],[2.32,.82]],flare:.08,
-      sill:.3,archGap:.07,round:.42,tumble:.9,crown:.07,rb:.08},
+      sill:.3,archGap:.05,round:.42,tumble:.9,crown:.07,rb:.08},
     cabin:{stations:[[-1.55,null,null],[-.95,1.5,.66],[-.2,1.6,.7],[.25,1.58,.7],[1.15,null,null]],inset:.82,crown:.06,round:.2},
     parts:[
       {t:'box',mat:'trim',size:[2.1,.06,.42],at:[0,.34,2.2],r:.03},                      // splitter
@@ -141,8 +142,9 @@ const CAR_BLUEPRINTS={
       {t:'box',mat:'trim',size:[.05,.26,.62],at:[1.15,1.6,-1.95],r:.02,mirror:true},
       {t:'tube',mat:'trim',r:.05,a:[.55,1.0,-1.9],b:[.55,1.6,-1.95],mirror:true},
       {t:'box',mat:'paint',size:[.18,.12,.26],at:[.92,1.22,.85],r:.04,mirror:true},       // mirrors
+      {t:'door',z0:-.82,z1:.72,mirror:true},
       {t:'stripe',mat:'white',on:'body',x:.42,w:.16,z0:-2.2,z1:2.26},
       {t:'stripe',mat:'white',on:'roof',x:.36,w:.14,z0:-.9,z1:.3},
-      {t:'roundel',mat:'white',ring:'trim',on:'body',x:-.05,z:1.5,r:.28},
+      {t:'roundel',num:true,on:'body',x:-.05,z:1.5,r:.28},
       {t:'round',mat:'chrome',r:.08,d:.18,at:[.2,.46,-2.24],face:-1,mirror:true}],
     pipes:[[-.2,.46,-2.36],[.2,.46,-2.36]],cw:3.4,cd:5.4,size:[1.15,2.05]}};
