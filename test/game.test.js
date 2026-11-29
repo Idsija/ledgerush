@@ -735,44 +735,79 @@ test.describe('browser', { skip }, () => {
         legend: document.getElementById('legend').textContent.includes(ITEMS[k].name) }));
     });
     assert.deepEqual(Object.fromEntries(r.map(x => [x.k, x.ok && x.legend])), Object.fromEntries(r.map(x => [x.k, true])));
-    assert.deepEqual(r.map(x => x.k).sort(), ['gun', 'hook', 'mine', 'missile', 'mortar', 'oil', 'scatter', 'shield', 'spring']);
+    assert.deepEqual(r.map(x => x.k).sort(), ['drum', 'flame', 'flash', 'gun', 'hook', 'mine', 'missile', 'mortar', 'oil', 'scatter', 'shield', 'spring', 'strike']);
     await page.close();
   });
 
-  test('a Rattler burst knocks the car ahead sideways, credits the shooter, and a shield stops it', async () => {
+  test('a Rattler stream of about 50 rounds knocks the car ahead sideways and twists it, credits the shooter, and a shield stops it', async () => {
     const page = await armory();
     const r = await page.evaluate(() => {
       const [a, b] = cars, i = straight(), k = i + Math.round(18 / SPACING), side = () => (b.vx * NX[k] + b.vz * NZ[k]);
-      park(a, i); park(b, k); fire(a, 'gun'); const rounds = a.gunN; stepItems(1);
-      const hit = { side: Math.abs(side()), along: b.vx * TX[k] + b.vz * TZ[k], by: b.hitBy === a, left: shots.length };
-      park(a, i); park(b, k); b.shieldT = 5; fire(a, 'gun'); stepItems(1);
+      park(a, i); park(b, k); fire(a, 'gun'); const rounds = a.gunN; let spin = 0;
+      for (let t = 0; t < 3; t += STEP) { updateItems(STEP); spin = Math.max(spin, Math.abs(b.w)); }
+      const hit = { side: Math.abs(side()), along: b.vx * TX[k] + b.vz * TZ[k], by: b.hitBy === a, left: shots.length, spin };
+      park(a, i); park(b, k); b.shieldT = 5; fire(a, 'gun'); stepItems(3);
       return { rounds, hit, shielded: Math.hypot(b.vx, b.vz) };
     });
-    assert.equal(r.rounds, 10);
+    assert.equal(r.rounds, 50);
     assert.ok(r.hit.side > 12, `pushed ${r.hit.side.toFixed(1)} sideways`);
     assert.ok(r.hit.side > Math.abs(r.hit.along), 'more sideways than forward');
+    assert.ok(r.hit.spin > 1.5, `twisted (${r.hit.spin.toFixed(2)} rad/s), so it is hard to steer`);
     assert.ok(r.hit.by, 'the shooter gets the knock-off');
-    assert.equal(r.hit.left, 0, 'every round is gone after a second');
+    assert.equal(r.hit.left, 0, 'every round is gone after the stream');
     assert.equal(r.shielded, 0);
     assert.deepEqual(page.errors, []);
     await page.close();
   });
 
-  test('a Scattergun blast throws a close car along the shot and out to its side, misses one far away or behind, and a shield stops it', async () => {
+  test('laser sights: green while searching, red on a lock; the Seeker hunts the car it locked on, and the Rattler stream bends toward it', async () => {
+    const page = await armory('classic', 'race');
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = straight(); park(a, i); park(b, i + Math.round(40 / SPACING), .35);
+      giveItem(a, 'gun'); sync(1 / 60); const S = sights[a.slot];
+      const gunLock = { lock: lockOn(a, 'gun') === b, red: S.m.color.equals(LASER_RED), shown: S.beam.visible && S.ring.visible };
+      park(b, i + Math.round(40 / SPACING), .35); b.x += NX[b.idx] * 9; b.z += NZ[b.idx] * 9; // well off the beam
+      sync(1 / 60); const free = { lock: !!lockOn(a, 'gun'), green: S.m.color.equals(LASER_GREEN), ring: S.ring.visible };
+      // the stream bends toward a locked car that sits a little off the nose
+      park(b, i + Math.round(30 / SPACING)); b.x = a.x + Math.sin(a.h) * 30 - Math.cos(a.h) * 3; b.z = a.z + Math.cos(a.h) * 30 + Math.sin(a.h) * 3; fire(a, 'gun'); stepItems(.1);
+      const lt = s => (s.vx * NX[i] + s.vz * NZ[i]) * Math.sign((b.x - a.x) * NX[i] + (b.z - a.z) * NZ[i]);
+      const bend = shots.length ? shots.reduce((m, s) => m + lt(s), 0) / shots.length : -99;
+      clearItems(); a.gunN = 0;
+      // a Seeker with a lock goes for the locked car, not the leader
+      park(b, i + Math.round(50 / SPACING)); leader = a; giveItem(a, 'missile'); const locked = lockOn(a, 'missile') === b; useItem(a);
+      return { gunLock, free, bend, locked, target: missiles[0] && missiles[0].t === b, none: !S.beam.visible || !!a.item || a.gunN > 0 };
+    });
+    assert.deepEqual(r.gunLock, { lock: true, red: true, shown: true });
+    assert.deepEqual(r.free, { lock: false, green: true, ring: false });
+    assert.ok(r.bend > 1, `the stream bends toward the locked car (${r.bend})`);
+    assert.ok(r.locked && r.target, 'the Seeker hunts the car its laser locked on');
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('a Scattergun blasts out of both sides at once: it throws a car on each side outward, lifts a light car more than a heavy one, and misses cars ahead', async () => {
     const page = await armory();
     const r = await page.evaluate(() => {
-      const [a, b] = cars, i = straight(), k = i + Math.round(9 / SPACING);
-      const shot = (lat, gap, shield) => { park(a, i); park(b, i + Math.round(gap / SPACING)); const j = b.idx; b.x += NX[j] * lat; b.z += NZ[j] * lat; b.shieldT = shield ? 5 : 0; b.hitBy = null;
-        const v0 = [a.vx, a.vz]; fire(a, 'scatter'); return { along: b.vx * TX[j] + b.vz * TZ[j], side: (b.vx * NX[j] + b.vz * NZ[j]) * Math.sign(lat || 1), by: b.hitBy === a, kick: (a.vx - v0[0]) * TX[i] + (a.vz - v0[1]) * TZ[i] }; };
-      return { left: shot(2.2, 9), right: shot(-2.2, 9), far: shot(0, 30), behind: shot(0, -8), shielded: shot(0, 8, true) };
+      const [a, b] = cars, i = straight();
+      // a second rival, so one shot can hit a car on each side
+      const c = newBody({ spec: SPECS[2], m: SPECS[2].mass, I: SPECS[2].mass * 1.6, circles: [-SPECS[2].len, SPECS[2].len], cr: SPECS[2].rad, reach: SPECS[2].len + SPECS[2].rad, rr: SPECS[2].rad + .2, src: 'cpu9', bot: true, slot: 2, mesh: carMesh('hauler', COLORS[2]) });
+      cars.push(c); scene.add(c.mesh.root);
+      const side = (o, s) => (o.vx * NX[i] + o.vz * NZ[i]) * s;
+      const both = () => { park(a, i); park(b, i, 0); park(c, i, 0); b.x += NX[i] * 4.5; b.z += NZ[i] * 4.5; c.x -= NX[i] * 4.5; c.z -= NZ[i] * 4.5; b.hitBy = c.hitBy = null; b.spec = SPECS[1]; b.m = SPECS[1].mass; };
+      both(); fire(a, 'scatter');
+      const two = { b: side(b, 1), c: side(c, -1), bUp: b.vy, cUp: c.vy, by: b.hitBy === a && c.hitBy === a, kick: Math.hypot(a.vx, a.vz) };
+      park(a, i); park(b, i + Math.round(9 / SPACING)); park(c, i + 60); b.hitBy = null; fire(a, 'scatter');
+      const ahead = { v: Math.hypot(b.vx, b.vz), by: b.hitBy };
+      both(); b.shieldT = 5; fire(a, 'scatter'); const shielded = Math.hypot(b.vx, b.vz);
+      return { two, ahead, shielded, light: b.m, heavy: c.m };
     });
-    for (const s of ['left', 'right']) {
-      assert.ok(r[s].along > 8, `${s}: thrown ${r[s].along.toFixed(1)} along the shot`);
-      assert.ok(r[s].side > 5, `${s}: thrown ${r[s].side.toFixed(1)} out to its side`);
-      assert.ok(r[s].by, 'the shooter gets the knock-off');
-      assert.ok(r[s].kick < -1, 'the shooter is kicked back');
-    }
-    for (const s of ['far', 'behind', 'shielded']) assert.ok(Math.abs(r[s].along) < .01 && !r[s].by, `${s}: untouched`);
+    assert.ok(r.two.b > 8 && r.two.c > 4, `both thrown outward (${r.two.b.toFixed(1)}, ${r.two.c.toFixed(1)})`);
+    assert.ok(r.two.by, 'the shooter gets both knock-offs');
+    assert.ok(r.two.bUp > 10, `the light car flies (${r.two.bUp.toFixed(1)} up)`);
+    assert.ok(r.two.bUp > r.two.cUp * 2, 'the heavy car barely leaves the road');
+    assert.ok(r.two.kick < .01, 'two equal blasts: the shooter is not pushed');
+    assert.ok(r.ahead.v < .01 && !r.ahead.by, 'a car straight ahead is untouched');
+    assert.equal(r.shielded, 0);
     assert.deepEqual(page.errors, []);
     await page.close();
   });
@@ -806,8 +841,9 @@ test.describe('browser', { skip }, () => {
     const r = await page.evaluate(() => {
       const [a, b] = cars, i = straight(); park(a, i); park(b, i + 60);
       const fx = Math.sin(a.h), fz = Math.cos(a.h);
-      fire(b, 'mine'); const mine = hazards[0]; mine.x = a.x + fx * 14; mine.z = a.z + fz * 14; mine.y = a.gy; mine.arm = 0;
+      dropMine(b); const mine = hazards[0]; mine.x = a.x + fx * 14; mine.z = a.z + fz * 14; mine.y = a.gy; mine.arm = 0;
       fire(a, 'gun'); stepItems(1); const mineGone = !hazards.length;
+      clearItems();
       // b turns round and shoots at a missile coming for it
       park(a, i); park(b, i + Math.round(36 / SPACING)); b.h += Math.PI; leader = b; fire(a, 'missile'); const m = missiles[0]; m.pos = a.idx + 8 / SPACING; m.lat = 0;
       fire(b, 'gun'); stepItems(.5);
@@ -837,34 +873,197 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('a Mortar marks where it lands a second ahead, hits the car it aimed at, and a car that drives out of the ring is safe', async () => {
+  test('a Mortar lobs three shells one after another, each ring shows a second ahead, a direct hit throws the car high, and a car far from the rings is safe', async () => {
     const page = await armory();
     const r = await page.evaluate(() => {
       const [a, b] = cars, i = straight(), k = i + Math.round(40 / SPACING); park(a, i); park(b, k);
-      fire(a, 'mortar'); const m = mortars[0], aim = Math.hypot(m.tx - b.x, m.tz - b.z), mark = m.mark.visible && m.mark.parent === scene;
-      stepItems(.5); const stillUp = mortars.length === 1; stepItems(.8);
-      const hit = { dv: Math.hypot(b.vx, b.vz), gone: !mortars.length && !m.mark.parent };
-      park(a, i); park(b, k); fire(a, 'mortar'); park(b, k + Math.round((MORTAR_R + 4) / SPACING)); stepItems(1.4);
-      return { aim, mark, stillUp, hit, dodged: Math.hypot(b.vx, b.vz) };
+      fire(a, 'mortar'); stepItems(STEP); const first = mortars.length; stepItems(MOR.every * 2 + .01);
+      const three = mortars.length, near = Math.min(...mortars.map(m => Math.hypot(m.tx - b.x, m.tz - b.z))), marks = mortars.every(m => m.mark.parent === scene);
+      let up = 0; for (let t = 0; t < 1.6; t += STEP) { updateItems(STEP); up = Math.max(up, b.vy); }
+      const hit = { dv: Math.hypot(b.vx, b.vz), up, gone: !mortars.length };
+      // a direct hit beats a near miss
+      park(b, k); blast(b.x, b.gy, b.z + MORTAR_R * .8, MORTAR_R, MOR.pow, a); const miss = b.vy;
+      park(a, i); park(b, k); fire(a, 'mortar'); park(b, k + Math.round(50 / SPACING)); stepItems(2.2);
+      return { first, three, near, marks, hit, miss, dodged: Math.hypot(b.vx, b.vz) };
     });
-    assert.ok(r.aim < 1, 'aimed at the parked car');
-    assert.ok(r.mark && r.stillUp, 'the ring shows while the shell is in the air');
-    assert.ok(r.hit.dv > 15 && r.hit.gone);
+    assert.equal(r.first, 1, 'one shell at once');
+    assert.equal(r.three, 3, 'then three in the air');
+    assert.ok(r.near < 6, `aimed near the parked car (${r.near.toFixed(1)} off)`);
+    assert.ok(r.marks, 'each shell has its ring');
+    assert.ok(r.hit.dv > 15 && r.hit.gone, 'the car is hit');
+    assert.ok(r.hit.up > r.miss, `thrown higher (${r.hit.up.toFixed(1)}) than by a near miss (${r.miss.toFixed(1)})`);
     assert.equal(r.dodged, 0);
     await page.close();
   });
 
-  test('an Oil slick spins the next car through it and wears out', async () => {
+  test('Mines drop one after another and arm after a second, when their red light comes on', async () => {
+    const page = await armory();
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = straight(); park(a, i + 40); park(b, i);
+      fire(a, 'mine'); stepItems(STEP); const one = hazards.length; stepItems(MINE.every * 2 + .01); const three = hazards.length;
+      const m = hazards[0]; sync(1 / 60); const dark = m.mesh.userData.cap.material === mineLightOff;
+      // driving over one that is not armed yet does nothing
+      b.x = m.x; b.z = m.z; b.y = b.gy = m.y; stepItems(STEP); const early = !m.dead;
+      park(b, i); stepItems(MINE.arm); sync(1 / 60);
+      const lit = [mineLightOn, mineLightDim].includes(m.mesh.userData.cap.material);
+      b.x = m.x; b.z = m.z; b.y = b.gy = m.y; stepItems(STEP);
+      return { one, three, dark, early, lit, boom: m.dead, dv: Math.hypot(b.vx, b.vz) };
+    });
+    assert.deepEqual([r.one, r.three], [1, 3]);
+    assert.ok(r.dark && r.early, 'dark and harmless while arming');
+    assert.ok(r.lit, 'the red light is on once armed');
+    assert.ok(r.boom && r.dv > 10, 'and it goes off under a car');
+    await page.close();
+  });
+
+  test('an Oil slick leaves a trail; a car that drives over it spins, and each pool wears out', async () => {
     const page = await armory();
     const r = await page.evaluate(() => {
       const [a, b] = cars, i = straight(); park(a, i + 30); park(b, i);
-      fire(a, 'oil'); const h = hazards[0]; stepItems(.6);
-      const hits = []; for (let n = 0; n < 5; n++) { b.x = h.x; b.z = h.z; b.y = b.gy = h.y; b.slickT = 0; b.w = 0; stepItems(STEP); hits.push(b.slickT > 0 && Math.abs(b.w) > 3); }
-      return { hits, left: hazards.length };
+      a.vx = TX[a.idx] * 30; a.vz = TZ[a.idx] * 30;
+      fire(a, 'oil'); for (let t = 0; t < 1.2; t += STEP) { a.x += a.vx * STEP; a.z += a.vz * STEP; updateItems(STEP); }
+      const pools = hazards.filter(h => h.k === 0), spread = Math.hypot(pools[0].x - pools[pools.length - 1].x, pools[0].z - pools[pools.length - 1].z);
+      stepItems(.6); const h = pools[0];
+      const hits = []; for (let n = 0; n < OIL.hits + 1; n++) { b.x = h.x; b.z = h.z; b.y = b.gy = h.y; b.slickT = 0; b.w = 0; stepItems(STEP); hits.push(b.slickT > 0 && Math.abs(b.w) > 3 ? h.hits : 0); }
+      return { n: pools.length, spread, hits, left: h.dead };
     });
-    assert.deepEqual(r.hits, [true, true, true, true, false], 'four cars spin, then it is gone');
-    assert.equal(r.left, 0);
+    assert.equal(r.n, 8, 'eight pools');
+    assert.ok(r.spread > 20, `a trail ${r.spread.toFixed(0)} long`);
+    assert.deepEqual(r.hits.slice(0, 3), [1, 2, 3], 'three cars spin on one pool, then it is gone');
+    assert.ok(r.left);
     await page.close();
+  });
+
+  test('a Flamethrower burns the car behind (slower, twisted, scorched) and gives its owner a little more speed', async () => {
+    const page = await armory();
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = straight(); park(a, i + Math.round(8 / SPACING)); park(b, i);
+      b.vx = TX[i] * 30; b.vz = TZ[i] * 30; fire(a, 'flame'); const T = a.flameT;
+      let w = 0; for (let t = 0; t < .5; t += STEP) { updateItems(STEP); w = Math.max(w, Math.abs(b.w)); }
+      const burnt = { v: b.vx * TX[i] + b.vz * TZ[i], w, by: b.hitBy === a, dents: b.hits | 0 };
+      // top speed with and without the fire
+      const top = fire => { park(a, i); a.flameT = fire ? 99 : 0; let v = 0; for (let t = 0; t < 6; t += STEP) { drive(a, { thr: 1, steer: 0, hb: false, item: false }, STEP); v = Math.max(v, a.vf); } return v; };
+      return { T, burnt, plain: top(false), fire: top(true) };
+    });
+    assert.ok(r.T > 2, 'burns for a couple of seconds');
+    assert.ok(r.burnt.v < 24, `the car behind slows (${r.burnt.v.toFixed(1)})`);
+    assert.ok(r.burnt.w > 1 && r.burnt.by && r.burnt.dents > 0, 'twisted, credited and scorched');
+    assert.ok(r.fire > r.plain * 1.05, `faster with the fire (${r.fire.toFixed(1)} vs ${r.plain.toFixed(1)})`);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('a Barrel bomb lobs two barrels back that blow up where they land, and steering swings them to that side', async () => {
+    const page = await armory();
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = straight(), k = i + Math.round(30 / SPACING); park(b, i + 80);
+      const land = steer => { park(a, k); a.steer = steer; fire(a, 'drum'); stepItems(STEP); const p = barrels[0]; let x = p.x, z = p.z;
+        for (let t = 0; t < 2 && !p.dead; t += STEP) { x = p.x; z = p.z; updateItems(STEP); }
+        stepItems(1); return { back: -((x - a.x) * TX[k] + (z - a.z) * TZ[k]), side: (x - a.x) * NX[k] + (z - a.z) * NZ[k], two: barrels.length === 0 }; };
+      const straightOn = land(0), right = land(1), left = land(-1);
+      // a car behind is thrown by a barrel landing on it
+      park(a, k); park(b, k - Math.round(16 / SPACING)); a.steer = 0; fire(a, 'drum'); stepItems(1.5);
+      return { straightOn, right, left, hit: Math.hypot(b.vx, b.vz), by: b.hitBy === a, rightIs: { x: -Math.cos(a.h), z: Math.sin(a.h) }, nx: NX[k] };
+    });
+    assert.ok(r.straightOn.back > 10 && Math.abs(r.straightOn.side) < 3, `straight back ${r.straightOn.back.toFixed(1)}`);
+    assert.ok(Math.abs(r.right.side) > 6 && Math.abs(r.left.side) > 6 && Math.sign(r.right.side) !== Math.sign(r.left.side), `swung ${r.right.side.toFixed(1)} and ${r.left.side.toFixed(1)}`);
+    assert.ok(r.hit > 10 && r.by, 'the car behind is thrown');
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('a Flash dazzles everyone else with one soft rise and fade (no flicker), and dazzled CPU drivers lose their line', async () => {
+    const page = await armory('classic', 'race');
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = straight(); park(a, i); park(b, i + 20);
+      fire(a, 'flash'); const blind = [a.blindT, b.blindT];
+      const levels = []; for (let t = 0; t < FLASH.T + .2; t += 1 / 30) { levels.push(flashLevel(b.blindT)); for (let s = 0; s < 8; s++) updateItems(STEP); }
+      let ups = 0; for (let k = 1; k < levels.length; k++) if (levels[k] > levels[k - 1] + 1e-6 && levels[k - 1] >= .999) ups++;
+      const peakAt = levels.indexOf(Math.max(...levels)) / 30, rises = levels.slice(0, levels.indexOf(Math.max(...levels)) + 1).every((v, k, l) => !k || v >= l[k - 1] - 1e-9);
+      const falls = levels.slice(levels.indexOf(Math.max(...levels))).every((v, k, l) => !k || v <= l[k - 1] + 1e-9);
+      // the overlay: shown while dazzled, gone after
+      b.blindT = FLASH.T - .5; sync(1 / 60); const shown = +$('flash').style.opacity;
+      b.blindT = 0; sync(1 / 60); const after = $('flash').style.display;
+      // a dazzled CPU driver steers off its line
+      b.blindT = FLASH.T - .5; const k = botBlind(b, { thr: 1, steer: 0, hb: false, item: true });
+      return { blind, peakAt, rises, falls, max: Math.max(...levels), end: levels[levels.length - 1], shown, after, k };
+    });
+    assert.equal(r.blind[0], 0, 'not the one who set it off');
+    assert.ok(r.blind[1] > 3);
+    assert.ok(r.rises && r.falls, 'it only rises, then only falls');
+    assert.ok(r.peakAt >= .15 && r.peakAt < 1, `peaks after ${r.peakAt.toFixed(2)} s, not at once`);
+    assert.ok(r.max <= 1 && r.end === 0);
+    assert.ok(r.shown > .5 && r.shown < .9, `overlay at ${r.shown}`);
+    assert.equal(r.after, 'none');
+    assert.ok(r.k.thr < 1 && Math.abs(r.k.steer) > .05 && !r.k.item, 'the CPU driver eases off and wanders');
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('a car knocked out of a classic round gets an Airstrike: its keys move a crosshair, the item key drops a bomb that throws a racing car, then it reloads', async () => {
+    const page = await armory('classic', 'race');
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = straight(); park(a, i); park(b, i + 30);
+      // a third car, so the round goes on after one is out
+      const c = newBody({ spec: SPECS[0], m: 1, I: 1.6, circles: [-.85, .85], cr: 1.05, reach: 1.9, rr: 1.25, src: 'kb0', bot: false, mine: true, slot: 2, mode: 'turn', mesh: carMesh('rally', COLORS[2]) });
+      cars.push(c); scene.add(c.mesh.root); makeTags(); park(c, i - 30);
+      eliminate(c, false, false); leader = b; camT.set(b.x, b.gy, b.z);
+      stepItems(.5); const early = !!c.strike && c.strike.cd > 0;
+      stepItems(1); const s = c.strike, start = [s.x, s.z];
+      keys.add(KB[0].keys.right); stepItems(.5); keys.clear(); const moved = s.x - start[0]; // screen right is +x on the shared screen
+      s.x = b.x; s.z = b.z; keys.add(KB[0].keys.item); stepItems(STEP); keys.clear(); const bomb = !!s.bomb, cd = s.cd;
+      stepItems(STRIKE.T + .05);
+      const hit = { dv: Math.hypot(b.vx, b.vz), by: b.hitBy === c };
+      keys.add(KB[0].keys.item); stepItems(.1); keys.clear(); const again = !!s.bomb;
+      sync(1 / 60); const drawn = crosses[2].g.visible, chip = document.querySelectorAll('#chips .chip')[2].querySelector('.itm') !== null, tag = c.tag.style.display;
+      const snap = JSON.parse(JSON.stringify(netSnapshot())).as;
+      return { early, moved, bomb, cd, hit, again, drawn, chip, tag, snap };
+    });
+    assert.ok(r.early, 'the crosshair comes a moment after going out');
+    assert.ok(r.moved > 15, `the right key moves it right (${r.moved.toFixed(1)})`);
+    assert.ok(r.bomb && r.cd > 5, 'the item key drops a bomb and starts the reload');
+    assert.ok(r.hit.dv > 10 && r.hit.by, 'the racing car under it is thrown, credited to the bomber');
+    assert.equal(r.again, false, 'no second bomb until it has reloaded');
+    assert.ok(r.drawn && r.chip && r.tag === 'flex', 'crosshair, chip badge and tag show');
+    assert.equal(r.snap.length, 1, 'the host sends the crosshair');
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('over the network, a guest that is out steers its crosshair: it sends the screen direction it holds, and the host moves the crosshair that way', async () => {
+    const page = await armory('classic', 'race');
+    const r = await page.evaluate(() => {
+      const [a, b] = cars;
+      // the guest side: an own car that is out, with a crosshair from the host
+      b.mine = true; b.src = 'kb0'; b.alive = false; b.strike = { x: 0, z: 0, y: 0, cd: 0, bomb: null };
+      net.role = 'guest'; keys.add(KB[0].keys.left); keys.add(KB[0].keys.up); netGuestUpdate(STEP); keys.clear();
+      const e = net.hist.get(b.slot).slice(-1)[0]; net.role = null;
+      // the host side: the same numbers arriving from that device
+      b.mine = false; b.src = 'n1:kb0'; b.net = 1; b.bot = false; b.strike = null; b.netIn = { thr: e[1], steer: e[2], hb: false, item: false, latch: false, at: performance.now(), q: -1, used: 0 };
+      const c = cars[0]; place(c, 10, 0); const third = newBody({ spec: SPECS[0], m: 1, I: 1.6, circles: [-.85, .85], cr: 1.05, reach: 1.9, rr: 1.25, src: 'cpu7', bot: true, slot: 2, mesh: carMesh('rally', COLORS[2]) });
+      cars.push(third); place(third, 40, 0); leader = c; camT.set(c.x, c.gy, c.z);
+      for (let t = 0; t < 1.5; t += STEP) updateItems(STEP);
+      const s = b.strike; s.x = camT.x; s.z = camT.z; const x0 = s.x, z0 = s.z; for (let t = 0; t < .2; t += STEP) updateItems(STEP);
+      return { e: e.slice(1, 5), dx: s.x - x0, dz: s.z - z0 };
+    });
+    assert.deepEqual(r.e, [.71, -.71, 0, 0], 'up and left go out as throttle and steering');
+    assert.ok(r.dx < -5 && r.dz < -5, `the crosshair goes up and left on the shared screen (${r.dx.toFixed(1)}, ${r.dz.toFixed(1)})`);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('CPU drivers that are out use the Airstrike, and nobody gets one in practice or a timed battle', async () => {
+    const run = async (mode, store) => {
+      const page = await race('switchback', [0, 1, 2, 3], mode, { 'lr2-cpu': 'hard', ...store });
+      const r = await page.evaluate(() => { let bombs = 0, seen = 0, t = 0;
+        for (; t < 60 && state !== 'matchover'; t += 1 / 60) { __game.sim(1 / 60); for (const c of cars) if (c.strike) { seen++; if (c.strike.bomb && c.strike.bomb.t <= 1 / 60 + 1e-6) bombs++; } }
+        return { bombs, seen }; });
+      assert.deepEqual(page.errors, []); await page.close(); return r;
+    };
+    const classic = await run('race', {});
+    assert.ok(classic.seen > 0 && classic.bombs > 0, `classic: ${JSON.stringify(classic)}`);
+    assert.equal((await run('practice', {})).seen, 0);
+    assert.equal((await run('battle', { 'lr2-battle': 120 })).seen, 0);
   });
 
   for (const track of ['classic', 'pretzel']) {
@@ -903,22 +1102,22 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('a network guest draws the host\'s missiles, rounds, mortar shells and rings, oil and mines', async () => {
+  test('a network guest draws the host\'s missiles, rounds, mortar shells and rings, oil, mines, barrels, fire and flashes', async () => {
     const host = await armory('classic', 'race');
     const snap = await host.evaluate(() => {
       const [a, b] = cars, i = straight(); park(a, i); park(b, i + 40); leader = b;
-      fire(a, 'missile'); fire(a, 'gun'); stepItems(.2); fire(a, 'mortar'); fire(a, 'oil'); fire(b, 'mine'); stepItems(STEP);
+      fire(a, 'missile'); fire(a, 'gun'); stepItems(.2); fire(a, 'mortar'); fire(a, 'oil'); fire(b, 'mine'); fire(b, 'drum'); stepItems(.1); a.flameT = 1; b.blindT = 2;
       return JSON.parse(JSON.stringify(netSnapshot()));
     });
     const guest = await armory('classic', 'race');
     const r = await guest.evaluate(m => {
       net.role = 'guest'; net.mid = m.mid; net.lastSeq = 0; netSnap(m);
-      const n = { ms: missiles.length, sh: shots.length, mo: mortars.length, hz: hazards.map(h => h.k).sort().join(), gun: cars[0].gunN };
-      netGuestUpdate(1 / 30); m.n++; m.ms = []; m.sh = []; m.mo = []; netSnap(m);
-      return { n, want: { ms: m.ms.length, sh: m.sh.length, mo: m.mo.length }, after: [missiles.length, shots.length, mortars.length], ok: missiles.length + shots.length + mortars.length === 0 };
+      const n = { ms: missiles.length, sh: shots.length, mo: mortars.length, hz: [...new Set(hazards.map(h => h.k))].sort().join(), gun: cars[0].gunN, br: barrels.length, fire: cars[0].flameT, blind: cars[1].blindT };
+      netGuestUpdate(1 / 30); sync(1 / 60); m.n++; m.ms = []; m.sh = []; m.mo = []; m.br = []; netSnap(m);
+      return { n, want: { ms: m.ms.length, sh: m.sh.length, mo: m.mo.length }, after: [missiles.length, shots.length, mortars.length], ok: missiles.length + shots.length + mortars.length + barrels.length === 0 };
     }, snap);
-    assert.deepEqual(r.n, { ms: snap.ms.length, sh: snap.sh.length, mo: snap.mo.length, hz: '0,1', gun: snap.c[0][21] });
-    assert.ok(snap.ms.length === 1 && snap.sh.length > 0 && snap.mo.length === 1);
+    assert.deepEqual(r.n, { ms: snap.ms.length, sh: snap.sh.length, mo: snap.mo.length, hz: '0,1', gun: snap.c[0][21], br: snap.br.length, fire: 1, blind: 2 });
+    assert.ok(snap.ms.length === 1 && snap.sh.length > 0 && snap.mo.length === 1 && snap.br.length === 1);
     assert.ok(r.ok, 'they go when the host drops them');
     assert.deepEqual(host.errors, []); assert.deepEqual(guest.errors, []);
     await host.close(); await guest.close();
@@ -928,7 +1127,7 @@ test.describe('browser', { skip }, () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-stats': { v: 1, tot: {}, used: { ink: 1, plane: 1, eraser: 1, swap: 1, ramp: 1, boost: 1, shock: 1 } } } });
     const r = await page.evaluate(() => ({ used: Object.keys(SD.used).filter(k => ITEMS[k]).sort(), have: ACHBY.toolbox.of(SD), goal: ACHBY.toolbox.goal }));
     assert.deepEqual(r.used, ['gun', 'hook', 'missile', 'oil', 'scatter']);
-    assert.equal(r.have, 5); assert.equal(r.goal, 9);
+    assert.equal(r.have, 5); assert.equal(r.goal, 13);
     assert.deepEqual(page.errors, []);
     await page.close();
   });
@@ -937,7 +1136,7 @@ test.describe('browser', { skip }, () => {
     const page = await race('switchback', [0, 1, 2, 3], 'battle', { 'lr2-battle': 120, 'lr2-cpu': 'hard' });
     const r = await page.evaluate(() => {
       const used = {}, orig = useItem; useItem = c => { if (c.item) used[c.item] = (used[c.item] || 0) + 1; orig(c); };
-      const keys = Object.keys(ITEMS); let n = 0;
+      const keys = Object.keys(ITEMS).filter(k => k !== 'strike'); let n = 0;
       __game.sim(4);
       for (let t = 0; t < 90 && state !== 'matchover'; t += .5) { __game.sim(.5);
         for (const c of cars) if (c.alive && !c.falling && !c.item) giveItem(c, keys[n++ % keys.length]); }
@@ -945,7 +1144,7 @@ test.describe('browser', { skip }, () => {
     });
     assert.deepEqual(page.errors, []);
     assert.ok(r.finite);
-    for (const k of ['hook', 'gun', 'missile', 'mortar', 'scatter', 'mine', 'oil', 'shield']) assert.ok(r.used[k] > 0, `${k} used (${JSON.stringify(r.used)})`);
+    for (const k of ['hook', 'gun', 'missile', 'mortar', 'scatter', 'mine', 'oil', 'shield', 'flame', 'drum', 'flash']) assert.ok(r.used[k] > 0, `${k} used (${JSON.stringify(r.used)})`);
     await page.close();
   });
 
