@@ -12,8 +12,10 @@ const FLAME={T:2.4,range:13,cone:.42,boost:1.1,accel:1.3,slow:1.6,spin:9},
   // (calm: with the system's reduce-motion setting). One soft rise and one slow fade: it never flickers.
   FLASH={T:3.2,rise:.22,hold:.7,peak:.84,calm:.6},
   // Airstrike: seconds after going out before the crosshair shows, seconds between strikes, crosshair speed,
-  // bomb fall time, blast radius and power, and how high the bomb falls from
-  STRIKE={wait:1.2,reload:6,speed:70,T:.95,R:7.5,pow:1.15,height:44};
+  // bomb fall time, blast radius and power, and how high the bomb falls from. lock: seconds the crosshair must sit on a
+  // car (within lockR) to lock on, its ring then turns red and follows the car; home: how fast (m/s) a locked bomb
+  // drifts toward where its car will be when it lands, so a hard brake or a late swerve can still beat it
+  STRIKE={wait:1,reload:6.5,speed:60,T:1.2,R:8,pow:1.3,height:44,lock:.75,lockR:4.5,home:16};
 const STRIKE_AIM={easy:{tol:7,speed:.6,react:1.2},normal:{tol:4.5,speed:.85,react:.5},hard:{tol:3,speed:1,react:.15}};
 let barrels=[];
 
@@ -34,7 +36,7 @@ function useArsenal(c,it){
   if(it==='flame'){c.flameT=FLAME.T;rumble(c,.4,300);emit('burst',c.x-fx*3,c.z-fz*3,0xff8a1f,8,10,.8)}
   else if(it==='drum'){c.drumN=DRUM.n;c.drumT=0}
   else if(it==='flash'){ // everyone else is dazzled for a moment; CPU drivers drive half blind
-    for(const o of cars)if(o!==c&&o.alive)o.blindT=FLASH.T;
+    for(const o of cars)if(o!==c&&o.alive){o.blindT=FLASH.T;o.blindAt=roundTime;o.blindBy=c}
     emit('flash',c.x,c.z);rumble(c,.3,120);
   }
 }
@@ -71,7 +73,7 @@ function throwBarrel(c){
   barrels.push({id:++uid,x:c.x-fx*back,y:c.gy+1.6,z:c.z-fz*back,vx:ux*DRUM.speed+c.vx*.2,vz:uz*DRUM.speed+c.vz*.2,vy:DRUM.up,owner:c,arm:.15,rot:0,mesh:barrelMesh()});
   emit('burst',c.x-fx*back,c.z-fz*back,0x2f8f46,6,8,1.2);rumble(c,.35,110);shake=Math.min(1,shake+.06);
 }
-function barrelBoom(b){b.dead=true;scene.remove(b.mesh);emit('mine',b.x,b.z);blast(b.x,b.y,b.z,DRUM.R,DRUM.pow,b.owner)}
+function barrelBoom(b){b.dead=true;scene.remove(b.mesh);emit('mine',b.x,b.z);blast(b.x,b.y,b.z,DRUM.R,DRUM.pow,b.owner,'drum')}
 
 // ---------- the host, every step ----------
 function updateArsenal(dt){
@@ -105,7 +107,7 @@ function burn(c,dt){
   for(const o of cars){if(o===c||!o.alive||o.falling)continue;const k=inFire(o.x,o.z,o.y);if(!k)continue;
     if(o.shieldT>0){if(Math.random()<dt*8)emit('sparks',o.x,o.z);continue}
     const s=Math.max(0,1-FLAME.slow*(.4+.6*k)*dt),sd=Math.sign((o.x-c.x)*fz-(o.z-c.z)*fx)||1;o.vx*=s;o.vz*=s;o.w+=sd*FLAME.spin*(.4+.6*k)*dt;o.knockT=Math.max(o.knockT,.12);
-    o.hitBy=c;o.hitAt=roundTime;
+    o.hitBy=c;o.hitAt=roundTime;wpnHit(o,'flame',c);
     o.burnE=(o.burnE||0)+dt;if(o.burnE>.16){o.burnE=0;emit('burn',o.x,o.z);bodyHit(o,c.x,c.z,10);rumble(o,.35,90)}}
   for(const h of hazards)if(h.k===1&&!h.dead&&h.arm<=0&&inFire(h.x,h.z,h.y))h.chain=.05;
 }
@@ -140,9 +142,10 @@ function botAim(c,s){
   let t=!battle&&leader&&leader.alive&&!leader.falling?leader:null;
   if(!t)for(const o of live)if(!t||Math.hypot(o.x-s.x,o.z-s.z)<Math.hypot(t.x-s.x,t.z-s.z))t=o;
   if(!t)return{wx:0,wz:0,fire:false};
-  const px=t.x+t.vx*(STRIKE.T+.1)-s.x,pz=t.z+t.vz*(STRIKE.T+.1)-s.z,d=Math.hypot(px,pz),k=Math.min(1,d/4)*L.speed/(d||1);
+  // the crosshair rides onto the car itself (a locked bomb finds its own way), then drops once it has been on it a moment
+  const px=t.x+t.vx*.12-s.x,pz=t.z+t.vz*.12-s.z,d=Math.hypot(px,pz),k=Math.min(1,d/4)*L.speed/(d||1);
   s.aimT=d<L.tol&&s.cd<=0?(s.aimT||0)+STEP:0;
-  return{wx:px*k,wz:pz*k,fire:s.aimT>L.react};
+  return{wx:px*k,wz:pz*k,fire:s.aimT>L.react&&(s.lock===t||cpuLevel==='easy')};
 }
 function roadY(x,z){const k=deckAt(x,z,-1e9,1e9);return k>=0?surfY(k,x,z):groundAt(x,z).y}
 function updateStrikes(dt){
@@ -152,7 +155,7 @@ function updateStrikes(dt){
     let s=c.strike;
     if(!s){if(!on)continue;
       const f=battle?leader:null,x=f?f.x:camT.x,z=f?f.z:camT.z;
-      s=c.strike={x,z,y:roadY(x,z),cd:STRIKE.wait,bomb:null,prev:true,aimT:0,yk:0};renderChips();continue}
+      s=c.strike={x,z,y:roadY(x,z),cd:STRIKE.wait,bomb:null,prev:true,aimT:0,yk:0,cand:null,lockT:0,lock:null};renderChips();continue}
     if(!on&&!s.bomb){c.strike=null;renderChips();continue}
     s.cd=Math.max(0,s.cd-dt);
     if(on){
@@ -160,16 +163,26 @@ function updateStrikes(dt){
       if(c.bot)({wx,wz,fire}=botAim(c,s));
       else{const a=aimRaw(c),Y=strikeYaw(c);fire=a.fire;wx=-Math.cos(Y)*a.x-Math.sin(Y)*a.y;wz=Math.sin(Y)*a.x-Math.cos(Y)*a.y}
       s.x+=wx*STRIKE.speed*dt;s.z+=wz*STRIKE.speed*dt;
+      // lock on: the car under the crosshair, held there for STRIKE.lock seconds. A locked crosshair rides along with
+      // its car until the player steers it away
+      let cand=null,cd=STRIKE.lockR;
+      for(const o of cars)if(o.alive&&!o.falling&&!(o.shieldT>0)){const d=Math.hypot(o.x-s.x,o.z-s.z);if(d<cd){cd=d;cand=o}}
+      if(cand&&cand===s.cand)s.lockT+=dt;else{s.cand=cand;s.lockT=0}
+      s.lock=cand&&s.lockT>=STRIKE.lock?cand:null;
+      if(s.lock&&Math.hypot(wx,wz)<.15){s.x+=(s.lock.x-s.x)*Math.min(1,dt*10);s.z+=(s.lock.z-s.z)*Math.min(1,dt*10)}
       // keep it on screen: near the shared camera, or near the car a battle view follows
       const f=battle?leader:null,cx=f?f.x:camT.x,cz=f?f.z:camT.z,R=battle?42:camD*.6,dx=s.x-cx,dz=s.z-cz,d=Math.hypot(dx,dz);
       if(d>R){s.x=cx+dx/d*R;s.z=cz+dz/d*R}
       if((s.yk=(s.yk+1)%4)===0)s.y=roadY(s.x,s.z);
       if(fire&&!s.prev&&s.cd<=0&&!s.bomb){
-        s.y=roadY(s.x,s.z);s.bomb={x:s.x,y:s.y,z:s.z,t:0};s.cd=STRIKE.reload;emit('strike',s.x,s.z);sev(c,'item',ITEMKEYS.indexOf('strike'));
+        s.y=roadY(s.x,s.z);s.bomb={x:s.x,y:s.y,z:s.z,t:0,tgt:s.lock};s.cd=STRIKE.reload;emit('strike',s.x,s.z);sev(c,'item',ITEMKEYS.indexOf('strike'));
       }
       s.prev=fire;
     }
-    if(s.bomb&&(s.bomb.t+=dt)>=STRIKE.T){const b=s.bomb;s.bomb=null;emit('mine',b.x,b.z);blast(b.x,b.y,b.z,STRIKE.R,STRIKE.pow,c)}
+    if(s.bomb){const b=s.bomb,t=b.tgt; // a locked bomb drifts after its car as it falls
+      if(t&&t.alive&&!t.falling){const r=Math.max(0,STRIKE.T-b.t),dx=t.x+t.vx*r-b.x,dz=t.z+t.vz*r-b.z,d=Math.hypot(dx,dz),k=Math.min(d,STRIKE.home*dt)/(d||1);
+        b.x+=dx*k;b.z+=dz*k;if(d>.5)b.y=roadY(b.x,b.z)}}
+    if(s.bomb&&(s.bomb.t+=dt)>=STRIKE.T){const b=s.bomb;s.bomb=null;emit('mine',b.x,b.z);blast(b.x,b.y,b.z,STRIKE.R,STRIKE.pow,c,'strike')}
   }
 }
 
@@ -201,7 +214,7 @@ const crosses=[0,1,2,3].map(k=>{const g=new THREE.Group(),col=srgb(COLORS[k]),
   const bomb=new THREE.Group(),body=new THREE.Mesh(bombG,lam(0x2b2f36));body.scale.set(1,1.5,1);bomb.add(body);
   for(const r of[0,Math.PI/2]){const f=new THREE.Mesh(bombFinG,lam(COLORS[k]));f.position.y=1.1;f.rotation.y=r;f.rotation.x=Math.PI/2;bomb.add(f)}
   bomb.visible=false;scene.add(bomb);
-  return{g,m,fm,fill,bomb}});
+  return{g,m,fm,fill,bomb,col:col.clone()}});
 // Mines: a dark cap while arming, a red light once armed
 const mineLightOff=lam(0x4a4440),mineLightOn=new THREE.MeshBasicMaterial({color:srgb(0xff2a1a)}),mineLightDim=new THREE.MeshBasicMaterial({color:srgb(0xc21d12)});
 // Flash: one soft overlay over the whole screen, or one per split-screen view
@@ -252,6 +265,7 @@ function arsenalSync(dt){
     if(c){const was=!!c.strikeTag;c.strikeTag=!!s;if(s&&!was)showItem(c,'strike')}
     if(!s)continue;
     const ready=s.cd<=0;X.g.position.set(s.x,s.y+.18,s.z);X.g.rotation.y+=dt*(ready?1.2:.4);
+    X.m.color.copy(s.lock?LASER_RED:X.col);X.fm.color.copy(s.lock?LASER_RED:X.col);
     X.m.opacity=ready?.92:.4;X.fill.scale.setScalar(ready?1:clamp(1-s.cd/STRIKE.reload,0,1));X.fm.opacity=ready?.14+.08*Math.sin(roundTime*5):.12;
     if(s.bomb){const f=clamp(s.bomb.t/STRIKE.T,0,1);X.bomb.position.set(s.bomb.x,s.bomb.y+1+STRIKE.height*(1-f*f),s.bomb.z);X.bomb.rotation.y+=dt*4}
   }

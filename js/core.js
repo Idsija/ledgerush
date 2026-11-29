@@ -5,7 +5,14 @@ const COLORS=[0xe23b2e,0x2f6fe0,0xf7d21c,0x2fae4a],CSS=['#e23b2e','#2f6fe0','#f7
 // each seat also has a shape, so players who cannot tell the colours apart can still find their car and their score
 const SHAPES=['<path d="M12 3 22 20H2z"/>','<circle cx="12" cy="12" r="9"/>','<rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/>','<path d="M12 1.5 22.5 12 12 22.5 1.5 12z"/>'];
 const shapeIcon=(k,size)=>`<svg class="shape" viewBox="0 0 24 24" width="${size}" height="${size}" fill="${CSS[k]}" stroke="#2b2622" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true">${SHAPES[k]}</svg>`;
-const WIN=5,STEP=1/240,FLOOR=-22,WATER_Y=-23.6,DESK_Y=-25.8,SPACING=1.3;
+// Classic points, a tug of war on a bar of WIN pips, as in the footage of the Mashed games this mode borrows from:
+// everyone starts on TUG.start, the last car left takes a point and the first car out loses one, so a leader who goes
+// out early drops back. TUG[n] is the points for each place with n cars, first out first (cars out in the same moment
+// share the better place, so a draw between the last two pays them nothing). Points never go below 0; the first car
+// to WIN wins the match. After TUG.end seconds of racing in a match the end game starts: nobody loses points any more,
+// so the match comes to an end.
+const TUG={2:[-1,1],3:[-1,0,1],4:[-1,0,0,1],start:4,end:300};
+const WIN=8,STEP=1/240,FLOOR=-22,WATER_Y=-23.6,DESK_Y=-25.8,SPACING=1.3;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),wrapA=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
@@ -59,8 +66,8 @@ const CAM={
   fov:54,      // the lens, degrees top to bottom: wide enough that the road narrows toward a horizon just above the screen
   grid:27,     // camera distance on the starting grid: close and low, then it pulls up on GO
   base:48,     // camera distance when the pack is tight
-  wide:84,     // furthest it pulls back to keep spread-out cars in view
-  tilt:[40,47,58], // degrees below the horizon at grid, base and wide distance: it rises and looks down more as the pack spreads,
+  wide:96,     // furthest it pulls back to keep spread-out cars in view (about twice the tight view, as Mashed's footage zooms)
+  tilt:[40,47,64], // degrees below the horizon at grid, base and wide distance: it rises and looks down more as the pack spreads,
                // but never straight down, so the road ahead always runs off toward the top of the screen
   margin:.78,  // share of the screen the pack may fill before the view widens
   leadKeep:.75,// how far toward the screen edge the leader may drift when the view pans back to the pack
@@ -69,7 +76,7 @@ const CAM={
                // `pack` of the way back from the leader to the middle of the pack, so the view turns with the group, after the
                // leader; a car alone gets a view that turns with it. off: north always at the top
   close:{after:18,rate:2.5,min:30,tilt:74,over:8}, // late in a round the widest view closes in by `rate` a second down to `min`, and once it is tight it tips over `over` seconds to look down at `tilt` degrees, which shows less road, so somebody has to drop out
-  grace:2,     // seconds a car may stay off screen before it is out
+  grace:1.5,   // seconds a car may stay off screen before it is out (Mashed: under a second, with no warning)
   win:{dist:18,tilt:16},          // low chase shot on the round winner
   chase:{on:true,dist:26,tilt:30,ahead:7}}; // battle: each player's own view sits behind their car
 // The start of a classic or grand prix round, so it is not decided in the scrum off the line (tools/startcheck.js measures it)

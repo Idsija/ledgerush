@@ -323,7 +323,7 @@ function netSnapshot(){
     sh:shots.map(s=>[s.id,r2(s.x),r2(s.z),r1(s.vx),r1(s.vz),r2(s.y)]),
     mo:mortars.map(m=>[m.id,r2(m.x),r2(m.y),r2(m.z),r1(m.tx),r2(m.ty),r1(m.tz),r2(m.t/m.T)]),
     br:barrels.map(b=>[b.id,r2(b.x),r2(b.y),r2(b.z),r2(b.rot),r2(Math.atan2(b.vx,b.vz))]),
-    as:cars.filter(c=>c.strike).map(c=>{const s=c.strike,b=s.bomb;return[c.slot,r1(s.x),r1(s.z),r2(s.y),r2(s.cd),b?r1(b.x):0,b?r1(b.z):0,b?r2(b.y):0,b?r2(b.t):-1]}),
+    as:cars.filter(c=>c.strike).map(c=>{const s=c.strike,b=s.bomb;return[c.slot,r1(s.x),r1(s.z),r2(s.y),r2(s.cd),b?r1(b.x):0,b?r1(b.z):0,b?r2(b.y):0,b?r2(b.t):-1,s.lock?1:0]}),
     gp:cupOn&&cupInfo?cupInfo:0};
 }
 
@@ -615,7 +615,7 @@ function netSnap(m){
   for(const c of cars){const a=as.find(a=>a[0]===c.slot);
     if(!a){if(c.strike){c.strike=null;dirty=true}continue}
     if(!c.strike){c.strike={};dirty=true}
-    Object.assign(c.strike,{x:a[1],z:a[2],y:a[3],cd:a[4],bomb:a[8]>=0?{x:a[5],z:a[6],y:a[7],t:a[8]}:null})}
+    Object.assign(c.strike,{x:a[1],z:a[2],y:a[3],cd:a[4],bomb:a[8]>=0?{x:a[5],z:a[6],y:a[7],t:a[8]}:null,lock:a[9]?{}:null})}
   if(Array.isArray(m.ui)){
     const big=String(m.ui[0]||'').slice(0,60),col=/^(rgb\(\d+, ?\d+, ?\d+\)|#[0-9a-f]{3,8})$/i.test(m.ui[2])?m.ui[2]:'';
     // the countdown names this device's own players and keys; the rest is the host's wording
