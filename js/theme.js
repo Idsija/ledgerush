@@ -25,7 +25,13 @@ const THEMES={
     sky:[0xf1e4cc,0xf1e4cc,0xf6ecda],fog:0xead9bd,fogK:1.6,
     hemi:[0xfff1dc,0x7a4a26,.42],sun:[0xffd9a6,1.45],sunAt:[-70,105,-45],exposure:.82,
     ground:[0x4b5d47,0x3a5b40,0x4a6d4b,0x5d7e52],water:[0xffffff,0x5c6866,8],cloud:[0xfaf0df,0],
-    pine:[0x2d533a,0x244530,0x274a33,0x1f3d2a],trunk:0x5b412e,rock:0x6d7579,roof:0x2a2f36,window:0xf6e6be}};
+    pine:[0x2d533a,0x244530,0x274a33,0x1f3d2a],trunk:0x5b412e,rock:0x6d7579,roof:0x2a2f36,window:0xf6e6be,
+    // a closer, lower camera, so the toy cars read bigger and the blocks show under the road (it also means less road ahead)
+    cam:{grid:34,base:52,wide:74,tilt:[34,41,54],chase:{dist:28,tilt:26}}}};
+// the camera settings each theme starts from (CAM in js/core.js); a theme's `cam` is laid over them
+const CAM_BASE=JSON.parse(JSON.stringify(CAM));
+function themeCam(){for(const k in CAM_BASE){const v=CAM_BASE[k],o=TH.cam&&TH.cam[k];
+  CAM[k]=v&&typeof v==='object'&&!Array.isArray(v)?Object.assign({},v,o||{}):o!==undefined?o:Array.isArray(v)?v.slice():v}}
 const THEMEORDER=Object.keys(THEMES);
 let themeId=store.get('lr2-theme','day');if(!THEMES[themeId])themeId='day';
 let TH=THEMES[themeId];
@@ -114,7 +120,7 @@ function themeDecor(T){
 function applyTheme(id){
   const wasToy=!!TH.toy;
   themeId=THEMES[id]?id:'day';TH=THEMES[themeId];
-  toyApply(!!TH.toy);renderer.toneMappingExposure=TH.exposure||1.02;document.body.classList.toggle('toy',!!TH.toy);
+  toyApply(!!TH.toy);themeCam();renderer.toneMappingExposure=TH.exposure||1.02;document.body.classList.toggle('toy',!!TH.toy);
   scene.background=srgb(TH.sky[0]);scene.fog.color=srgb(TH.fog);
   hemi.color=srgb(TH.hemi[0]);hemi.groundColor=srgb(TH.hemi[1]);hemi.intensity=TH.hemi[2];
   sun.color=srgb(TH.sun[0]);sun.intensity=TH.sun[1];

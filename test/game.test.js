@@ -348,7 +348,7 @@ test.describe('browser', { skip }, () => {
     });
   }
 
-  test('the playroom: toy cars from Blender, block and book stacks under the road, a flat floor, and back again', async () => {
+  test('the playroom: toy cars from Blender, block and book stacks under the road, a flat floor, a closer camera, and back again', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-look': 'ps1' } });
     const r = await page.evaluate(() => {
       const before = trackGroup.children.length;
@@ -357,12 +357,13 @@ test.describe('browser', { skip }, () => {
       slots = [0, 1, 2, 3].map(car => ({ src: 'cpu' + car, car, mode: 'turn' })); startMatch(); __game.sim(2); sync(1 / 60);
       const toyCars = cars.every(c => c.mesh.panels.some(p => p.material.isMeshStandardMaterial));
       const floor = groundAt(300, 300).y, wet = groundAt(riverX(40), 40).water;
-      const out = { theme: __game.theme, look: __game.look, toy: document.body.classList.contains('toy'), inst: inst > 2, toyCars, floor, wet, chips: document.querySelectorAll('#chips .chip').length };
+      const camClose = CAM.base < 71 && CAM.grid < 44;
+      const out = { camClose, theme: __game.theme, look: __game.look, toy: document.body.classList.contains('toy'), inst: inst > 2, toyCars, floor, wet, chips: document.querySelectorAll('#chips .chip').length };
       toLobby(); setTheme('day');
-      out.back = !document.body.classList.contains('toy') && ground.visible && trackGroup.children.length === before;
+      out.back = !document.body.classList.contains('toy') && ground.visible && trackGroup.children.length === before && CAM.base === 71 && CAM.chase.dist === 34;
       return out;
     });
-    assert.deepEqual(r, { theme: 'playroom', look: 'clean', toy: true, inst: true, toyCars: true, floor: -22 + 1.1, wet: true, chips: 4, back: true });
+    assert.deepEqual(r, { camClose: true, theme: 'playroom', look: 'clean', toy: true, inst: true, toyCars: true, floor: -22 + 1.1, wet: true, chips: 4, back: true });
     assert.deepEqual(page.errors, []);
     await page.close();
   });
