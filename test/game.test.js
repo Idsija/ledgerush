@@ -96,6 +96,39 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('surfaces: wet and ice give less grip, pull, braking and top speed than dry, in that order, and Frost Pier is ice', async () => {
+    const page = await race('classic', [0]);
+    const r = await page.evaluate(() => {
+      const hill = FEEL.hill; FEEL.hill = 0; const c = cars[0], first = surfId, out = {};
+      for (const id of ['dry', 'wet', 'ice']) {
+        setSurface(id); place(c, 100, 0);
+        let top = 0, t60 = 0;
+        for (let t = 0; t < 9; t += STEP) { drive(c, { thr: 1, steer: 0, hb: false }, STEP); top = Math.max(top, Math.hypot(c.vx, c.vz)); if (!t60 && top > c.spec.maxV * .6) t60 = t; }
+        let stop = 0; while (Math.hypot(c.vx, c.vz) > 1 && stop < 9) { drive(c, { thr: -1, steer: 0, hb: false }, STEP); stop += STEP; }
+        // shoved sideways at 9 a second while rolling along: how far it slides before the tyres bite
+        place(c, 100, 0); const h = c.h, x0 = c.x, z0 = c.z; c.vx = Math.sin(h) * 20 - Math.cos(h) * 9; c.vz = Math.cos(h) * 20 + Math.sin(h) * 9;
+        for (let t = 0; t < 2; t += STEP) { drive(c, { thr: 0, steer: 0, hb: false }, STEP); c.x += c.vx * STEP; c.z += c.vz * STEP; }
+        out[id] = { top: top / c.spec.maxV, t60, stop, slide: Math.abs(-(c.x - x0) * Math.cos(h) + (c.z - z0) * Math.sin(h)) };
+      }
+      setSurface('dry'); const P = planNow(), L = BOTLEVEL[cpuLevel], dryV = Array.from(speedsFor(P, c.spec, L));
+      setSurface('ice'); const iceV = Array.from(speedsFor(P, c.spec, L));
+      setSurface(first); FEEL.hill = hill;
+      const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+      return { first, out, plan: mean(iceV) / mean(dryV), never: iceV.every((v, i) => v <= dryV[i] + 1e-6) };
+    });
+    const { dry, wet, ice } = r.out;
+    assert.equal(r.first, 'dry', 'classic is a dry road');
+    assert.ok(dry.top > .9 && Math.abs(wet.top - .97 * dry.top) < .03 && Math.abs(ice.top - .8 * dry.top) < .03, `top speeds ${dry.top.toFixed(2)} ${wet.top.toFixed(2)} ${ice.top.toFixed(2)}`);
+    assert.ok(dry.t60 < wet.t60 && wet.t60 < ice.t60, 'slower off the line');
+    assert.ok(dry.stop < wet.stop && wet.stop < ice.stop && ice.stop > dry.stop * 1.5, `stopping takes ${dry.stop.toFixed(2)} ${wet.stop.toFixed(2)} ${ice.stop.toFixed(2)} s`);
+    assert.ok(wet.slide > dry.slide * 1.25 && ice.slide > dry.slide * 2.5, `a shove slides ${dry.slide.toFixed(1)} ${wet.slide.toFixed(1)} ${ice.slide.toFixed(1)} m`);
+    assert.ok(r.never && r.plan < .9, `CPU drivers plan ${(r.plan * 100).toFixed(0)}% of their dry speeds on ice`);
+    await page.close();
+    const pier = await race('pier', [0]);
+    assert.equal(await pier.evaluate(() => surfId), 'ice');
+    await pier.close();
+  });
+
   test('a car coasts faster downhill than uphill', async () => {
     const page = await race('classic', [0]);
     const [up, down] = await page.evaluate(() => {

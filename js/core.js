@@ -38,6 +38,15 @@ const FEEL={
   rough:.5,          // share of its top speed a car keeps on the rough ground beside the road (a land edge)
   hill:.45};         // how much hills pull on a car (1 = full gravity along the slope)
 
+// What the road is made of. Every number is a share of the car's own value on a dry road: grip (how fast a sideways
+// slide dies, which is also how far a shove carries), drive (pull under throttle), brake, and top speed.
+// A track names its surface in META (js/track.js); the CPU drivers plan their corner and braking speeds from it.
+const SURFACES={
+  dry:{name:'Dry',grip:1,  drive:1,  brake:1,  top:1},
+  wet:{name:'Wet',grip:.7, drive:.92,brake:.78,top:.97},
+  ice:{name:'Ice',grip:.3, drive:.62,brake:.45,top:.8}};
+let surfId='dry',SURF=SURFACES.dry;
+function setSurface(id){surfId=SURFACES[id]?id:'dry';SURF=SURFACES[surfId]}
 
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
@@ -54,6 +63,7 @@ const CAM={
                // `behind` to `ahead` metres around a point on the road, followed at `rate` (1/s). With several cars that point sits
                // `pack` of the way back from the leader to the middle of the pack, so the view turns with the group, after the
                // leader; a car alone gets a view that turns with it. off: north always at the top
+  close:{after:18,rate:2.5,min:30}, // late in a round the widest view closes in by `rate` a second down to `min`, so somebody has to drop out
   grace:2,     // seconds a car may stay off screen before it is out
   win:{dist:18,tilt:16},          // low chase shot on the round winner
   chase:{on:true,dist:26,tilt:30,ahead:7}}; // battle: each player's own view sits behind their car

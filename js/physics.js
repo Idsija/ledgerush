@@ -14,19 +14,20 @@ function drive(c,inp,dt){
   }
   let vf=c.vx*fx+c.vz*fz,vr=c.vx*rx+c.vz*rz;
   const boosting=c.boostT>0,slick=c.slickT>0;
-  const fire=c.flameT>0,rough=!!c.rough,maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1)*(fire?FLAME.boost:1)*(rough?FEEL.rough:1); // a flamethrower pushes you along a little
+  const fire=c.flameT>0,rough=!!c.rough,maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1)*(fire?FLAME.boost:1)*(rough?FEEL.rough:1)*SURF.top; // a flamethrower pushes you along a little
   const thr=boosting&&inp.thr>=0?Math.max(inp.thr,.7):inp.thr;
-  if(thr>0){const k=Math.max(0,vf)/maxV;vf+=S.accel*(boosting?FEEL.boostAccel:fire?FLAME.accel:1)*thr*dt*Math.max(0,1-k*k)} // strong pull that tapers late
-  else if(thr<0){if(vf>1)vf+=thr*S.brake*dt;else vf=Math.max(-15,vf+thr*30*dt)}
-  else vf-=vf*1.1*dt;
+  if(thr>0){const k=Math.max(0,vf)/maxV;vf+=S.accel*SURF.drive*(boosting?FEEL.boostAccel:fire?FLAME.accel:1)*thr*dt*Math.max(0,1-k*k)} // strong pull that tapers late
+  else if(thr<0){if(vf>1)vf+=thr*S.brake*SURF.brake*dt;else vf=Math.max(-15,vf+thr*30*dt)}
+  else vf-=vf*1.1*SURF.brake*dt; // coasting: the road slows a car less the slicker it is
   vf-=vf*.12*dt;
   if(vf>maxV)vf-=(vf-maxV)*Math.min(1,(rough?4:2.5)*dt); // rough ground beside the road drags a car down quickly
   const drift=inp.hb&&Math.abs(vf)>6,auth=Math.max(.35,Math.min(1,Math.abs(vf)/6))*(vf<-.5?-1:1);
   c.h-=c.steer*(drift?S.driftTurn:S.turn)*auth*dt*(1-Math.abs(vf)/maxV*FEEL.speedSteer)*(slick?.3:1);
   c.h+=c.w*dt;c.w*=Math.exp(-(slick?1.2:FEEL.spinDamp)*dt);
-  let grip=drift?S.driftGrip:(Math.abs(c.steer)>.7&&vf>S.maxV*.7?S.grip*FEEL.cornerGrip:S.grip);
+  let grip=drift?S.driftGrip:(Math.abs(c.steer)>.7&&vf>S.maxV*SURF.top*.7?S.grip*FEEL.cornerGrip:S.grip);
   if(c.knockT>0)grip*=FEEL.knockGrip;
-  if(slick)grip=.5;
+  grip*=SURF.grip;
+  if(slick)grip=Math.min(grip,.5);
   vr-=vr*Math.min(1,grip*dt);
   if(drift)vf-=vf*.3*dt;
   // drift boost: slide for a while, straighten up, get a kick

@@ -132,16 +132,19 @@ function makePlan(){
 }
 // target speed at every sample for one car type at one difficulty: as fast as it can turn through each bend,
 // braking early enough for the next one (a backward pass at the braking it plans with, helped or hurt by the hill)
+const BOT_SLIP=.45;
 function speedsFor(P,S,L){
-  const key=S.id+'/'+cpuLevel;if(P.speed[key])return P.speed[key];
-  const n=P.n,v=new Float32Array(n),top=S.maxV*L.top;
+  const key=S.id+'/'+cpuLevel+'/'+surfId;if(P.speed[key])return P.speed[key];
+  const n=P.n,v=new Float32Array(n),top=S.maxV*L.top*SURF.top;
   for(let i=0;i<n;i++){
     const turn=S.turn*1.02; // yaw rate it can hold, less a little at speed (FEEL.speedSteer)
-    const vc=turn/(P.kap[i]+turn*FEEL.speedSteer/S.maxV+1e-6);
+    let vc=turn/(P.kap[i]+turn*FEEL.speedSteer/S.maxV+1e-6);
+    // on a slick road the tyres give out before the steering does: hold the slide to about BOT_SLIP of the speed
+    if(SURF.grip<1)vc=Math.min(vc,BOT_SLIP*S.grip*FEEL.cornerGrip*SURF.grip/(P.kap[i]+1e-6));
     v[i]=Math.min(top,Math.max(13,vc*L.corner),P.lift[i]);
   }
   for(let pass=0;pass<2;pass++)for(let i=n-1;i>=0;i--){
-    const j=(i+1)%n,a=Math.max(20,S.brake*L.brake+slopeAt(i)*FEEL.hill*G);
+    const j=(i+1)%n,a=Math.max(20*SURF.brake,S.brake*L.brake*SURF.brake+slopeAt(i)*FEEL.hill*G);
     v[i]=Math.min(v[i],Math.sqrt(v[j]*v[j]+2*a*P.ds[i]));
   }
   return P.speed[key]=v;

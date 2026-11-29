@@ -66,7 +66,7 @@ function buildTrack(T){
   const UP=[0,1,0],DOWN=[0,-1,0];
   if(TH.wood){woodRoad({pt,insideOther});buildEdges();buildScenery(T);return}
   if(TH.toy){toyRoad({tri,quad,pt,insideOther,UP,DOWN,swap(){const o=[pos,col,uv];pos=[];col=[];uv=[];return o}});buildEdges();buildScenery(T);return}
-  const DECK_A=0x343a41,DECK_B=0x2e343b,TRIM_TOP=0xdcb47e,TRIM_SIDE=0xc79960,TRIM_BOT=0x966d3d,RAIL_SIDE=0xc89b62,RAIL_TOP=0xe4c28f,CURB_R=0xd93c2e,CURB_W=0xf6efe0;
+  const ICE=surfId==='ice',DECK_A=ICE?0xb4d2e4:0x343a41,DECK_B=ICE?0xa3c5da:0x2e343b,DASH=ICE?0x4f86ad:0xf0e9d8,TRIM_TOP=0xdcb47e,TRIM_SIDE=0xc79960,TRIM_BOT=0x966d3d,RAIL_SIDE=0xc89b62,RAIL_TOP=0xe4c28f,CURB_R=0xd93c2e,CURB_W=0xf6efe0;
   for(let i=0;i<N;i++){
     const j=(i+1)%N,hi=HW[i],hj=HW[j];
     if(i<3){ // crisp checkered start line
@@ -76,7 +76,7 @@ function buildTrack(T){
     // Solid underside at y=-2.05 closes the deck so it casts a solid shadow
     quad(pt(i,-hi,-2.05),pt(i,hi,-2.05),pt(j,hj,-2.05),pt(j,-hj,-2.05),TRIM_BOT,DOWN);
     // Crisp warm off-white center dashes (pause cleanly inside the crossroads)
-    if(i%10<5&&i>3&&!insideOther(PX[i],PZ[i],i))quad(pt(i,-.17,.03),pt(i,.17,.03),pt(j,.17,.03),pt(j,-.17,.03),0xf0e9d8,UP);
+    if(i%10<5&&i>3&&!insideOther(PX[i],PZ[i],i))quad(pt(i,-.17,.03),pt(i,.17,.03),pt(j,.17,.03),pt(j,-.17,.03),DASH,UP);
     const cc=Math.floor(i/3)%2?CURB_R:CURB_W;
     for(const s of[-1,1]){
       const out=[NX[i]*s,0,NZ[i]*s];

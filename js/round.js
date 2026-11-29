@@ -49,7 +49,7 @@ function frameCamera(dt){
   // the screen's axes on the ground: right (rx,rz) and down (dx,dz); the top of the screen faces camYaw
   const rx=-Math.cos(camYaw),rz=Math.sin(camYaw),dx=-Math.sin(camYaw),dz=-Math.cos(camYaw);
   // late in a round the widest view closes in, so somebody has to drop out
-  const wide=Math.max(41,CAM.wide-(!practice&&!trial&&roundTime>25?(roundTime-25)*1.4:0)),base=Math.min(CAM.base,wide);
+  const wide=Math.max(CAM.close.min,CAM.wide-(!practice&&!trial&&roundTime>CAM.close.after?(roundTime-CAM.close.after)*CAM.close.rate:0)),base=Math.min(CAM.base,wide);
   const R=reach(tiltFor(camD)),k=CAM.leadKeep,ax=R.x*CAM.margin*Math.max(1,camera.aspect),aT=R.top*CAM.margin,aB=R.bot*CAM.margin;
   let minx=0,maxx=0,minz=0,maxz=0; // spread of the other cars across (x) and down (z) the screen, from the leader's look point
   for(const c of cars)if(c.alive&&!c.falling&&c!==leader){const ox=c.x-lx,oz=c.z-lz,u=ox*rx+oz*rz,w=ox*dx+oz*dz;

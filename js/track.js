@@ -60,7 +60,8 @@ const PIER=[
   [-15,181,8.2,1,0,0,'ww'],[0,187,8.2,1,0,0,'ww'],[15,181,8.2,1,0,0,'ww'],[20,165,8.2,1,0,0,'ww'],[20,150,8,0,0,0,'oo']];
 // what a hand-made track needs beyond its recipe. sea: it sits just above the sea, at that height, instead of high over
 // the valley. solid: the road is the top of a quay or bank that goes down to the ground, not a deck on stilts.
-const META={pier:{sea:-2.7,solid:true}};
+// surface: what the road is made of (SURFACES in js/core.js); dry when not given.
+const META={pier:{sea:-2.7,solid:true,surface:'ice'}};
 const VERGE=12; // metres of rough ground between a land edge and its barrier
 const EDGE={o:0,w:1,l:2},edgesOf=p=>typeof p[6]==='string'&&/^[owl]{2}$/.test(p[6])?[EDGE[p[6][0]],EDGE[p[6][1]]]:[p[3]?1:0,p[3]?1:0];
 // the Track button in the lobby steps through these in order, then Random
