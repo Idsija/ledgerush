@@ -4,7 +4,8 @@
 //   npm start            (then open http://localhost:3000, or http://<this computer's address>:3000 from other devices)
 //
 // The race itself runs in the host's browser. This server only introduces devices to each other:
-// it hands out room codes, lists the open rooms on your own network, and passes messages between
+// it lists the games that are open (to everyone, behind a password, or only to devices on the host's own
+// network), and passes messages between
 // the host and the other devices until they have a direct connection (or for the whole game, if
 // their network does not allow one). It keeps nothing on disk.
 const http = require('http');
@@ -17,7 +18,7 @@ const PORT = +process.env.PORT || 3000;
 const MAX_ROOMS = 500;       // open rooms on this server
 const MAX_GUESTS = 3;        // devices per room besides the host (the game has 4 cars)
 const MAX_MESSAGE = 64 * 1024;
-const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O, they read like 1 and 0
+const MAX_LISTED = 30;       // games in one list
 const HOST_GRACE = +process.env.HOST_GRACE_MS || 20000; // a host that drops out keeps its room this long to come back
 
 // ---------- the page, its stylesheet and its scripts ----------
@@ -66,18 +67,33 @@ function networkOf(req) {
 }
 
 // ---------- rooms ----------
-const rooms = new Map(); // code -> {code, net, host, guests: Map(id -> ws), open, players}
+// A room has one of three kinds:
+//   open      listed for everyone who uses this server, anyone can join
+//   password  listed for everyone, joining needs the host's password
+//   local     listed (and joinable) only from the host's own network
+// Its id is an internal handle that devices pick from the list; nobody types it.
+const KINDS = ['open', 'password', 'local'];
+const rooms = new Map(); // id -> {code, kind, name, pw, net, host, guests: Map(id -> ws), open, players, mode}
 let nextId = 1;
 function newCode() {
   for (let tries = 0; tries < 50; tries++) {
-    let c = '';
-    for (let k = 0; k < 4; k++) c += LETTERS[Math.floor(Math.random() * LETTERS.length)];
+    const c = crypto.randomBytes(6).toString('hex');
     if (!rooms.has(c)) return c;
   }
   return null;
 }
 const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
-const cleanCode = c => String(c || '').toUpperCase().slice(0, 8);
+const cleanCode = c => String(c || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
+const cleanName = n => String(n || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 24); // the game shows it as text
+// passwords are kept only as a salted hash, and compared in constant time
+const hashPw = (pw, salt) => crypto.scryptSync(String(pw).slice(0, 64), salt, 32);
+function pwOk(room, pw) {
+  if (room.kind !== 'password') return true;
+  if (typeof pw !== 'string' || !pw) return false;
+  return crypto.timingSafeEqual(hashPw(pw, room.salt), room.pw);
+}
+// who may see (and join) a room from where
+const visible = (room, ws) => room.kind !== 'local' || room.net === ws.net;
 function closeRoom(room) {
   clearTimeout(room.away);
   if (rooms.get(room.code) === room) rooms.delete(room.code);
@@ -122,10 +138,14 @@ wss.on('connection', (ws, req) => {
     switch (m.t) {
       case 'host': {
         if (ws.room) leave(ws, true);
+        const kind = KINDS.includes(m.kind) ? m.kind : 'local';
+        if (kind === 'password' && (typeof m.pw !== 'string' || !m.pw)) { send(ws, { t: 'err', why: 'nopw' }); return; }
         const code = rooms.size < MAX_ROOMS ? newCode() : null;
         if (!code) { send(ws, { t: 'err', why: 'busy' }); return; }
         const key = crypto.randomBytes(12).toString('hex'); // only the host knows it, so only the host can take the room back
-        ws.room = { code, key, net: ws.net, host: ws, guests: new Map(), open: true, players: 0, away: null };
+        const salt = crypto.randomBytes(8);
+        ws.room = { code, key, kind, name: cleanName(m.name) || 'Ledge Rush game', salt, pw: kind === 'password' ? hashPw(m.pw, salt) : null,
+          net: ws.net, host: ws, guests: new Map(), open: true, players: 0, mode: '', away: null };
         rooms.set(code, ws.room);
         send(ws, { t: 'hosted', code, key });
         break;
@@ -141,18 +161,28 @@ wss.on('connection', (ws, req) => {
         break;
       }
       case 'info': // the host says whether it is in the lobby or racing, and how many players it has
-        if (ws.room && ws.room.host === ws) { ws.room.open = !!m.open; ws.room.players = Math.max(0, Math.min(4, m.players | 0)); }
+        if (ws.room && ws.room.host === ws) {
+          ws.room.open = !!m.open; ws.room.players = Math.max(0, Math.min(4, m.players | 0));
+          ws.room.mode = typeof m.mode === 'string' && /^[a-z]{1,12}$/.test(m.mode) ? m.mode : '';
+        }
         break;
-      case 'list': {
+      case 'list': { // games on this device's own network first, then games with room for another device
         const list = [];
-        for (const r of rooms.values()) if (r.net === ws.net) list.push({ code: r.code, players: r.players, devices: r.guests.size + 1, racing: !r.open });
-        send(ws, { t: 'rooms', rooms: list.slice(0, 20) });
+        for (const r of rooms.values()) if (r.host && visible(r, ws)) list.push({ code: r.code, name: r.name, kind: r.kind, here: r.net === ws.net,
+          players: r.players, devices: r.guests.size + 1, full: r.guests.size >= MAX_GUESTS, racing: !r.open, mode: r.mode });
+        list.sort((a, b) => (b.here - a.here) || (a.full - b.full));
+        send(ws, { t: 'rooms', rooms: list.slice(0, MAX_LISTED) });
         break;
       }
       case 'join': {
         if (ws.room) leave(ws, true);
         const room = rooms.get(cleanCode(m.code));
-        if (!room) { send(ws, { t: 'err', why: 'nogame' }); return; }
+        if (!room || !visible(room, ws)) { send(ws, { t: 'err', why: 'nogame' }); return; }
+        if (!pwOk(room, m.pw)) { // a little wait on a wrong password, so guessing is slow
+          const why = m.pw ? 'badpw' : 'needpw';
+          setTimeout(() => send(ws, { t: 'err', why }), why === 'badpw' ? 600 : 0);
+          return;
+        }
         if (!room.host) { send(ws, { t: 'err', why: 'away' }); return; }
         // the same device coming back on a new connection: its old connection goes
         const tok = typeof m.tok === 'string' && /^[a-z0-9]{6,40}$/.test(m.tok) ? m.tok : '';

@@ -42,11 +42,28 @@
     <button id="nleave" hidden>Leave network game</button>
     <span id="nstat" role="status"></span>
   </div>
+  <div class="row net" id="nform" hidden>
+    <label for="nname">Game name</label>
+    <input id="nname" class="ntext" maxlength="24" size="14" autocomplete="off" spellcheck="false">
+    <span id="nkind" role="radiogroup" aria-label="Who can join">
+      <button class="mini" role="radio" data-kind="open">Open</button>
+      <button class="mini" role="radio" data-kind="password">Password</button>
+      <button class="mini" role="radio" data-kind="local">Local</button>
+    </span>
+    <span id="npwbox" hidden><label for="npw">Password</label>
+    <input id="npw" class="ntext" maxlength="32" size="10" autocomplete="off" spellcheck="false"></span>
+    <button id="nstart">Start hosting</button>
+    <button id="nback">Cancel</button>
+    <span id="nkindnote"></span>
+  </div>
   <div class="row net" id="npick" hidden>
     <span id="nrooms"></span>
-    <label for="ncode">Room code</label>
+    <span id="ncodebox" hidden><label for="ncode">Game code</label>
     <input id="ncode" maxlength="4" size="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
-    <button id="ngo">Join</button>
+    <button id="ngo">Join</button></span>
+    <span id="npassbox" hidden><label for="npass">Password for <b id="npassname"></b></label>
+    <input id="npass" class="ntext" maxlength="32" size="10" autocomplete="off" spellcheck="false">
+    <button id="npgo">Join</button></span>
     <button id="nlook">Look again</button>
     <button id="ncancel">Cancel</button>
   </div>

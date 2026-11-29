@@ -1,8 +1,10 @@
 // Ledge Rush · Network play: pairing (own server or PeerJS broker), connections, hosting, joining and messages.
 // ================= network play =================
 // One device hosts and runs the race. The others send their inputs and draw what the host sends back.
-// Devices find each other through the game's own server (server.js) when the page comes from it.
-// Without one (static hosting) they use a public PeerJS pairing server and a room code. Once paired,
+// Devices find each other through the game's own server (server.js) when the page comes from it: the host
+// picks who can join (open: anyone on the server, password: anyone who has the password, local: only devices
+// on the host's own network) and the others pick the game from a list. Without a game server (static hosting)
+// they use a public PeerJS pairing server and a 4-letter game code instead, since nothing can list games. Once paired,
 // game data goes straight between the devices over WebRTC; with the game's own server it can also
 // pass through that server when a direct connection is not possible.
 const NETCFG={
@@ -15,7 +17,8 @@ const NETCFG={
   drop:10000,                                    // the host hands the cars of a device it has not heard from this long to CPU drivers
   retry:30000};                                  // how long a guest keeps trying to get back into the game
 const NETV=6,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
-const net={role:null,kind:'',sig:null,pending:null,pick:null,code:'',status:'',warn:false,busy:false,peers:new Map(),host:null,
+const LOBBYKINDS=['open','password','local'];
+const net={role:null,kind:'',sig:null,pending:null,pick:null,form:false,code:'',name:'',lk:'open',pw:'',status:'',warn:false,busy:false,peers:new Map(),host:null,
   me:0,mid:0,seq:0,lastSeq:0,sendT:0,snapT:0,fxq:[],fresh:false,lobbyOk:false,joinT:0,ui:['','',''],
   gv:'',gvP:null,tok:'',key:'',btok:'',recon:null,away:new Map(),hostAway:false,hostRecon:false,trackKey:'',quiet:false,
   step:0,hist:new Map(),buf:[],clk:null,jit:0,gap:17,delay:40,lastHt:0};
@@ -70,7 +73,7 @@ function wsOpen(url,ms){return new Promise((ok,no)=>{let ws;try{ws=new WebSocket
   const t=setTimeout(()=>{ws.onopen=ws.onerror=ws.onclose=null;try{ws.close()}catch(e){}no(new Error('timeout'))},ms);
   ws.onopen=()=>{clearTimeout(t);ws.onerror=ws.onclose=null;ok(ws)};
   ws.onerror=ws.onclose=()=>{clearTimeout(t);no(new Error('unreachable'))}})}
-// the game's own server: room list, room codes and a relay
+// the game's own server: the list of games, passwords and a relay
 let noServer=-1e9; // when this page's site last turned out to have no game server (static hosting): skip asking for a while
 async function sigServer(){
   const url=NETCFG.server||(/^https?:$/.test(location.protocol)?(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws':'');
@@ -96,7 +99,7 @@ async function sigServer(){
   return sig;
 }
 // a public PeerJS server: it only passes the connection offers along, under a room name.
-// The same id and token register again after a drop, so a host keeps its room code.
+// The same id and token register again after a drop, so a host keeps its game code.
 async function sigBroker(id,token){
   const ws=await wsOpen(NETCFG.broker+'&id='+encodeURIComponent(id)+'&token='+encodeURIComponent(token||rid())+'&version=1.5.4',6000);
   const sig={kind:'broker',ws,
@@ -115,8 +118,11 @@ async function sigBroker(id,token){
   try{await opened}catch(e){sig.close();throw e}
   return sig;
 }
+// Only static hosting shows a code (4 letters, typed on the other devices). The game server's ids are internal.
 const netCode=()=>{let c='';const a=new Uint8Array(4);try{crypto.getRandomValues(a)}catch(e){for(let k=0;k<4;k++)a[k]=Math.random()*256}for(let k=0;k<4;k++)c+='ABCDEFGHJKLMNPQRSTUVWXYZ'[a[k]%24];return c};
-const cleanCode=c=>String(c||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);
+const cleanCode=c=>String(c||'').replace(/[^A-Za-z0-9]/g,'').slice(0,16);
+const typedCode=c=>String(c||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);
+const escHtml=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 
 // ---------- one connection to another device ----------
 function mkPeer(id,initiator){
@@ -161,19 +167,46 @@ function netSend(p,m,reliable){
   if(chOpen(p.r)){try{p.r.send(JSON.stringify(m))}catch(e){}return}
   if(net.kind==='server')net.sig.send(p.id,{k:'d',d:m});
 }
-function netHello(p){netSend(p,{t:'hello',v:NETV,gv:net.gv,tok:net.tok},true)}
+function netHello(p){netSend(p,{t:'hello',v:NETV,gv:net.gv,tok:net.tok,pw:net.pw},true)}
 
 // ---------- hosting ----------
-async function netHost(){
+// the Host button opens a small form: the game's name and who can join it
+const netName=n=>String(n||'').replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,24); // shown through escHtml
+function netHostForm(){
   if(net.role||net.busy)return;
+  const saved=store.get('lr2-host',{})||{};
+  if(net.pending)net.pending.close();net.pending=null;net.pick=null;
+  net.form=true;net.status='';net.warn=false;
+  $('nname').value=netName(saved.name)||'Ledge Rush game';
+  netKind(LOBBYKINDS.includes(saved.kind)?saved.kind:'open');
+  netBar();
+  try{$('nname').focus()}catch(e){}
+}
+function netKind(k){
+  net.lk=k;
+  for(const b of $('nkind').querySelectorAll('button'))b.setAttribute('aria-checked',String(b.dataset.kind===k));
+  $('npwbox').hidden=k!=='password';
+  $('nkindnote').textContent=k==='open'?'Open: listed for everyone who plays on this site, and anyone can join.':
+    k==='password'?'Password: listed for everyone, but joining needs the password. Tell it to your friends.':
+    'Local: only devices on your own network (the same wifi) see the game and can join.';
+  if(k==='password')try{$('npw').focus()}catch(e){}
+}
+// opts: {name, kind, pw}; without them, what the form says
+async function netHost(opts){
+  if(net.role||net.busy)return;
+  opts=opts&&typeof opts==='object'?opts:{name:$('nname').value,kind:net.lk,pw:$('npw').value};
+  const kind=LOBBYKINDS.includes(opts.kind)?opts.kind:'open',name=netName(opts.name)||'Ledge Rush game',pw=kind==='password'?String(opts.pw||'').slice(0,32):'';
+  if(kind==='password'&&!pw){net.status='Type a password for the game, or pick Open or Local.';net.warn=true;netBar();try{$('npw').focus()}catch(e){}return}
+  store.set('lr2-host',{name,kind});
   net.busy=true;net.status='Connecting…';net.warn=false;net.pick=null;netBar();
   await gameVersion();
   try{
     let sig=null;
     try{sig=await sigServer()}catch(e){}
-    if(sig){const m=await sig.ask({t:'host'},['hosted','err']);if(m.t!=='hosted'||cleanCode(m.code).length<4){sig.close();throw new Error('busy')}net.code=cleanCode(m.code);net.key=String(m.key||'')}
+    if(sig){const m=await sig.ask({t:'host',kind,name,pw},['hosted','err']);if(m.t!=='hosted'||!cleanCode(m.code)){sig.close();throw new Error(m.why==='nopw'?'nopw':'busy')}net.code=cleanCode(m.code);net.key=String(m.key||'')}
     else for(let tries=0;tries<4&&!sig;tries++){const code=netCode(),token=rid();
       try{sig=await sigBroker(NETCFG.prefix+code,token);net.code=code;net.btok=token}catch(e){if(e.message!=='taken'||tries===3)throw e}}
+    Object.assign(net,{name,lk:kind,pw,form:false});
     net.sig=sig;net.kind=sig.kind;net.role='host';net.status='';net.peers.clear();net.away.clear();net.fxq.length=0;net.hostRecon=false;
     netHostWire(sig);
   }catch(e){net.status=netWhy(e);net.warn=true}
@@ -267,7 +300,7 @@ function netAll(make,reliable){for(const p of net.peers.values())if(p.ready)netS
 function netLobbyChanged(){
   if(net.role!=='host')return;
   netAll(netLobbyMsg,true);
-  if(net.kind==='server'&&net.sig)net.sig.raw({t:'info',open:state==='lobby',players:slots.length});
+  if(net.kind==='server'&&net.sig)net.sig.raw({t:'info',open:state==='lobby',players:slots.length,mode:gameMode});
 }
 function netTrackChanged(){if(net.role==='host'&&curTrack)netAll(netTrackMsg,true)}
 function netStarted(){if(net.role!=='host')return;net.mid++;net.seq=0;netAll(netStartMsg,true);netLobbyChanged()}
@@ -299,31 +332,41 @@ async function netJoin(){ // the Join button: look for games on this network fir
     let sig=null;
     try{sig=await sigServer()}catch(e){}
     if(sig){net.pending=sig;
-      const m=await sig.ask({t:'list'},['rooms']),rooms=(Array.isArray(m.rooms)?m.rooms:[]).map(r=>({code:cleanCode(r&&r.code),players:r&&r.players|0,racing:!!(r&&r.racing)})).filter(r=>r.code.length===4);
-      if(rooms.length===1){net.busy=false;await netJoinRoom(rooms[0].code);return}
-      net.pick={kind:'server',rooms};net.status=rooms.length?'Pick a game, or type a room code.':'No game found on this network yet. Type the room code from the host\'s screen, or look again.'}
-    else{ // no game server behind this page: pair through the public service, which needs the room code
+      const m=await sig.ask({t:'list'},['rooms']),rooms=(Array.isArray(m.rooms)?m.rooms:[]).map(r=>(r=r||{},{code:cleanCode(r.code),name:netName(r.name)||'Ledge Rush game',
+        kind:LOBBYKINDS.includes(r.kind)?r.kind:'open',here:!!r.here,full:!!r.full,players:r.players|0,racing:!!r.racing,mode:MODES.includes(r.mode)?r.mode:''})).filter(r=>r.code);
+      // one game on this network that anyone may join: that is the one
+      if(rooms.length===1&&rooms[0].here&&rooms[0].kind!=='password'&&!rooms[0].full){net.busy=false;await netJoinRoom(rooms[0].code,'',rooms[0].name);return}
+      net.pick={kind:'server',rooms,pw:null};net.status=rooms.length?'Pick a game to join.':'No games are open right now. Ask the host to press Host network game, then look again.'}
+    else{ // no game server behind this page: pair through the public service, which needs the game code
       net.pending=await sigBroker(NETCFG.prefix+'g-'+rid());
-      net.pick={kind:'broker',rooms:[]};net.status='Type the room code shown on the host\'s screen.'}
+      net.pick={kind:'broker',rooms:[],pw:null};net.status='This site has no game server, so games cannot be listed. Type the game code shown on the host\'s screen.'}
   }catch(e){net.status=netWhy(e);net.warn=true}
   net.busy=false;renderSlots();
-  if(net.pick)try{$('ncode').focus()}catch(e){}
+  if(net.pick&&net.pick.kind==='broker')try{$('ncode').focus()}catch(e){}
 }
-function netJoinCode(){netJoinRoom($('ncode').value)}
-async function netJoinRoom(code){
+function netJoinCode(){netJoinRoom(typedCode($('ncode').value))}
+function netPickRoom(code){ // a game from the list: a password game asks for its password first
+  const r=net.pick&&net.pick.rooms.find(q=>q.code===code);if(!r)return;
+  if(r.kind==='password'){net.pick.pw={code,name:r.name};$('npass').value='';net.status='';net.warn=false;netBar();try{$('npass').focus()}catch(e){}return}
+  netJoinRoom(code,'',r.name);
+}
+function netJoinPw(){const w=net.pick&&net.pick.pw;if(w)netJoinRoom(w.code||typedCode($('ncode').value),$('npass').value,w.name)}
+async function netJoinRoom(code,pw,name){
   if(net.role||net.busy)return;
-  code=cleanCode(code);
-  if(code.length<4){net.status='A room code has 4 letters.';net.warn=true;netBar();return}
-  net.busy=true;net.status='Joining game '+code+'…';net.warn=false;netBar();
+  code=cleanCode(code);pw=String(pw||'').slice(0,32);name=netName(name);
+  if(!code){net.status='Type the 4-letter game code from the host\'s screen.';net.warn=true;netBar();return}
+  net.busy=true;net.status='Joining '+(name?escHtml(name):'the game')+'…';net.warn=false;netBar();
   await gameVersion();
-  const sig=net.pending;net.pending=null;
+  const sig=net.pending,pick=net.pick;net.pending=null;
   try{
-    Object.assign(net,{code,pick:null,status:'',lobbyOk:false,mid:0,me:0,recon:null,hostAway:false,trackKey:''});
+    Object.assign(net,{code,name,pw,pick:null,status:'',lobbyOk:false,mid:0,me:0,recon:null,hostAway:false,trackKey:''});
     await netLink(code,sig);
     slots=[];
     clearTimeout(net.joinT);
     net.joinT=setTimeout(()=>{if(net.role==='guest'&&!net.lobbyOk&&!net.recon)netLeave(net.kind==='broker'?'No game answered to the code '+code+'. Check the code and that both devices are on the same network.':'The host did not answer.')},15000);
-  }catch(e){if(e.sig)net.pending=e.sig;net.status=netWhy(e);net.warn=true}
+  }catch(e){if(e.sig)net.pending=e.sig;net.status=netWhy(e);net.warn=true;
+    if(e.message==='needpw'||e.message==='badpw'){ // ask for the password (again), with the list still there
+      net.pick=pick||{kind:'server',rooms:[]};net.pick.pw={code,name};net.busy=false;renderSlots();try{$('npass').select();$('npass').focus()}catch(err){}return}}
   net.busy=false;renderSlots();
 }
 // Pairs this device with the host of room `code` and says hello; the host answers with the lobby.
@@ -333,8 +376,8 @@ async function netLink(code,sig){
   if(!sig)sig=await sigBroker(NETCFG.prefix+'g-'+rid());
   let hostId=NETCFG.prefix+code;
   if(sig.kind==='server'){let m;
-    try{m=await sig.ask({t:'join',code,tok:net.tok},['joined','err'])}catch(e){sig.close();throw e}
-    if(m.t!=='joined'){const e=new Error(m.why==='full'?'full':m.why==='away'?'away':'nogame');e.sig=sig;throw e}
+    try{m=await sig.ask({t:'join',code,tok:net.tok,pw:net.pw},['joined','err'])}catch(e){sig.close();throw e}
+    if(m.t!=='joined'){const e=new Error(['full','away','needpw','badpw'].includes(m.why)?m.why:'nogame');e.sig=sig;throw e}
     hostId=String(m.host)}
   net.sig=sig;net.kind=sig.kind;net.role='guest';
   const host=net.host=mkPeer(hostId,true);
@@ -347,15 +390,16 @@ async function netLink(code,sig){
     net.status=away?'The host lost its connection to the game server. Waiting for it to come back…':'';net.warn=away;
     toast(away?'The host lost its connection':'The host is back','#f7f0df');netBar()};
   sig.onexpire=src=>{if(net.sig!==sig||src!==hostId)return; // the pairing service has nobody under that name
-    if(net.recon){if(net.recon.ok)net.recon.ok(false)}else if(!net.lobbyOk)netLeave('No game with the code '+code+'.')};
+    if(net.recon){if(net.recon.ok)net.recon.ok(false)}else if(!net.lobbyOk){netLeave('No game with the code '+code+'. Check the code on the host\'s screen.');net.pick={kind:'broker',rooms:[],pw:null};netBar()}}; // the code box stays, to try again
   if(sig.kind==='server')netHello(host);
   return sig;
 }
 function netWhy(e){
   const w=e&&e.message;
-  return w==='nogame'?'No game with that code.':w==='full'?'That game is full.':w==='busy'?'The game server is full right now. Try again in a minute.':
+  return w==='nogame'?'That game is not open any more. Look again for open games.':w==='full'?'That game is full.':
+    w==='needpw'?'That game needs a password.':w==='badpw'?'Wrong password. Try again.':w==='nopw'?'Type a password for the game, or pick Open or Local.':w==='busy'?'The game server is full right now. Try again in a minute.':
     w==='away'?'The host of that game is reconnecting. Try again in a moment.':
-    w==='taken'?'Could not get a free room code. Try again.':'Network play is not available from this page. It needs the deployed site, see the readme.';
+    w==='taken'?'Could not get a free game code. Try again.':'Network play is not available from this page. It needs the deployed site, see the readme.';
 }
 // drop the link to the host without a goodbye, so the host keeps this device's seats for it
 function netUnlink(){
@@ -399,7 +443,7 @@ function netLeave(why){
   if(role==='host')netAll(()=>({t:'bye'}),true);else if(role==='guest'&&net.host)netSend(net.host,{t:'bye'},true);
   const pcs=[...net.peers.values(),net.host].filter(p=>p&&p.pc).map(p=>p.pc),sigs=[net.sig,net.pending];
   for(const s of sigs)if(s)s.dead=true;
-  Object.assign(net,{role:null,kind:'',sig:null,pending:null,pick:null,code:'',host:null,busy:false,lobbyOk:false,mid:0,recon:null,hostAway:false,hostRecon:false,key:'',btok:'',trackKey:'',
+  Object.assign(net,{role:null,kind:'',sig:null,pending:null,pick:null,form:false,code:'',name:'',pw:'',host:null,busy:false,lobbyOk:false,mid:0,recon:null,hostAway:false,hostRecon:false,key:'',btok:'',trackKey:'',
     status:typeof why==='string'?why:'',warn:typeof why==='string'&&!!why&&!/^You left/.test(why)});
   net.peers.clear();net.away.clear();net.fxq.length=0;net.hist.clear();net.buf.length=0;
   setTimeout(()=>{for(const s of sigs)if(s)s.close();for(const pc of pcs)try{pc.close()}catch(e){}},300);
@@ -435,6 +479,8 @@ function netMsg(p,m){
           netSend(p,{t:'old',v:NETV,gv:net.gv},true);
           toast('A device with a different version of the game tried to join. Reload the page on every device.','#ff9a8a');
           setTimeout(()=>netDropPeer(p.id,false),1500);break}
+        if(net.pw&&m.pw!==net.pw){ // a password game: the game server checks it too, the public pairing service cannot
+          setTimeout(()=>{if(net.peers.get(p.id)===p){netSend(p,{t:'pw',bad:!!m.pw},true);setTimeout(()=>netDropPeer(p.id,false),1500)}},m.pw?600:0);break}
         p.tok=typeof m.tok==='string'&&/^[a-z0-9]{6,40}$/.test(m.tok)?m.tok:'';
         if(p.tok)for(const q of [...net.peers.values()])if(q!==p&&q.tok===p.tok)netDropPeer(q.id,true); // the same device on a new connection
         const rec=p.tok&&net.away.get(p.tok);
@@ -464,6 +510,8 @@ function netMsg(p,m){
         const T=sampleLoop(cp.map(q=>[q[0],q[1],clamp(q[2],3,14),q[3]?1:0,clamp(q[4]||0,-12,30),clamp(q[5]||0,0,6)]));
         if(T.n<50||T.n>4000)return;
         shiftLoop(T,((m.shift|0)%T.n+T.n)%T.n);T.seed=trackSeed=m.seed|0;trackId=TRACKMODES.includes(m.id)?m.id:trackMode;setTrack(T);net.trackKey=key;break}
+      case'pw':{const code=net.code;netLeave(m.bad?'Wrong password.':'That game needs a password.');
+        net.pick={kind:'broker',rooms:[],pw:{code,name:''}};netBar();try{$('npass').focus()}catch(e){}return}
       case'old':netLeave('This device runs a different version of Ledge Rush than the host'+(m.gv&&net.gv?' ('+net.gv.slice(0,6)+' here, '+String(m.gv).slice(0,6)+' on the host)':'')+'. Reload the page on every device so they all run the same version, then join again.');return;
       case'lobby':case'start':
         if(m.v!==NETV||(typeof m.gv==='string'&&m.gv&&net.gv&&m.gv!==net.gv)){netLeave('This device runs a different version of Ledge Rush than the host. Reload the page on every device so they all run the same version, then join again.');return}
@@ -689,24 +737,40 @@ function netBeat(){
 setInterval(netBeat,500);
 
 // ---------- lobby controls ----------
+const KINDNAME={open:'Open',password:'Password',local:'Local'};
+const LISTMODE={race:'Classic',battle:'Battle',cup:'Grand Prix',practice:'Practice'};
 function netBar(){
-  const pick=!!net.pick&&!net.role;
-  $('nhost').hidden=$('njoin').hidden=!!net.role||pick;$('nhost').disabled=$('njoin').disabled=net.busy;
+  const pick=!!net.pick&&!net.role,form=net.form&&!net.role&&!pick;
+  $('nhost').hidden=$('njoin').hidden=!!net.role||pick||form;$('nhost').disabled=$('njoin').disabled=$('nstart').disabled=net.busy;
   $('nleave').hidden=!net.role;$('nleave').textContent=net.role==='host'?'Stop hosting':'Leave network game';
-  $('npick').hidden=!pick;
-  if(net.role||pick){$('netbox').hidden=false;$('nopen').setAttribute('aria-expanded','true')}
+  $('npick').hidden=!pick;$('nform').hidden=!form;
+  if(net.role||pick||form){$('netbox').hidden=false;$('nopen').setAttribute('aria-expanded','true')}
   let t=net.status;
   if(net.role==='host'){const ps=[...net.peers.values()].filter(p=>p.ready),n=ps.length,ms=ps.filter(p=>p.rtt).map(p=>Math.round(p.rtt));
-    t=`Hosting. Room code <b>${net.code}</b>. On the other devices, open this site and press Join network game`+(net.kind==='server'?'':', then type the code')+`. ${n} other device${n===1?'':'s'} connected`+(ms.length?` (ping ${ms.join(', ')} ms)`:'')+'.'+(net.status?' '+net.status:'')}
+    const who=net.kind==='server'?(net.lk==='open'?'Open to everyone on this site':net.lk==='password'?'Password protected':'Only devices on this network can see it')+
+        '. On the other devices, open this site, press Join network game and pick it from the list.':
+      `. This site has no game server, so the game is not listed: on the other devices, press Join network game and type the code <b>${net.code}</b>`+(net.pw?' and the password':'')+'.';
+    t=`Hosting <b>${escHtml(net.name||'Ledge Rush game')}</b>. ${who} ${n} other device${n===1?'':'s'} connected`+(ms.length?` (ping ${ms.join(', ')} ms)`:'')+'.'+(net.status?' '+net.status:'')}
   else if(net.role==='guest')t=net.recon?`Lost the connection to the host. Getting back in… (try ${net.recon.n||1})`:!net.lobbyOk?'Connecting to the host…':
-    `Joined game <b>${net.code}</b>`+(chOpen(net.host&&net.host.u)?'':' through the game server, so expect a little delay')+(net.host&&net.host.rtt?` · ping ${Math.round(net.host.rtt)} ms`:'')+'. Press your keys to take a seat. The host starts the race.'+(net.status?' '+net.status:'');
+    `Joined <b>${escHtml(net.name||(net.kind==='broker'?'game '+net.code:'the game'))}</b>`+(chOpen(net.host&&net.host.u)?'':' through the game server, so expect a little delay')+(net.host&&net.host.rtt?` · ping ${Math.round(net.host.rtt)} ms`:'')+'. Press your keys to take a seat. The host starts the race.'+(net.status?' '+net.status:'');
   if(net.role&&net.gv)t+=` <small>Game version ${net.gv.slice(0,6)}</small>`;
   $('nstat').innerHTML=t;$('nstat').classList.toggle('warn',!!net.warn&&!!net.status||!!net.recon);
-  if(pick){$('nrooms').innerHTML=net.pick.rooms.map(r=>`<button class="mini" data-code="${r.code}">Join game ${r.code} · ${r.players} player${r.players===1?'':'s'}${r.racing?' · racing now':''}</button>`).join('');
-    $('nlook').hidden=net.pick.kind!=='server'}
+  if(pick){const w=net.pick.pw;
+    $('nrooms').innerHTML=w?'':net.pick.rooms.map(r=>`<button class="mini" data-code="${r.code}"${r.full?' disabled':''}>${r.kind==='password'?'🔒 ':''}${escHtml(r.name)}`+
+      `<span class="rtag">${[KINDNAME[r.kind],LISTMODE[r.mode],r.players+' player'+(r.players===1?'':'s'),r.racing?'racing now':'',r.full?'full':''].filter(Boolean).join(' · ')}</span></button>`).join('');
+    $('ncodebox').hidden=net.pick.kind!=='broker'||!!w;
+    $('npassbox').hidden=!w;if(w)$('npassname').textContent=w.name||'game '+(w.code||typedCode($('ncode').value));
+    $('nlook').hidden=net.pick.kind!=='server'||!!w;$('ncancel').textContent=w?'Back':'Cancel'}
 }
-$('nhost').onclick=netHost;$('njoin').onclick=netJoin;$('nleave').onclick=()=>netLeave('');
-$('ngo').onclick=netJoinCode;
-$('ncancel').onclick=()=>{if(net.pending)net.pending.close();net.pending=null;net.pick=null;net.status='';netBar()};
+$('nhost').onclick=netHostForm;$('njoin').onclick=netJoin;$('nleave').onclick=()=>netLeave('');
+$('nstart').onclick=()=>netHost();
+$('nback').onclick=()=>{net.form=false;net.status='';net.warn=false;netBar()};
+$('nkind').onclick=e=>{const b=e.target.closest('button[data-kind]');if(b){netKind(b.dataset.kind);netBar()}};
+for(const id of ['nname','npw'])$(id).onkeydown=e=>{if(e.key==='Enter')netHost()};
+$('ngo').onclick=netJoinCode;$('ncode').onkeydown=e=>{if(e.key==='Enter')netJoinCode()};
+$('npgo').onclick=netJoinPw;$('npass').onkeydown=e=>{if(e.key==='Enter')netJoinPw()};
+$('ncancel').onclick=()=>{
+  if(net.pick&&net.pick.pw&&(net.pick.rooms.length||net.pick.kind==='broker')){net.pick.pw=null;net.status='';net.warn=false;netBar();return} // back to the list
+  if(net.pending)net.pending.close();net.pending=null;net.pick=null;net.status='';netBar()};
 $('nlook').onclick=()=>{if(net.pending)net.pending.close();net.pending=null;net.pick=null;netJoin()};
-$('nrooms').onclick=e=>{const b=e.target.closest('button[data-code]');if(b)netJoinRoom(b.dataset.code)};
+$('nrooms').onclick=e=>{const b=e.target.closest('button[data-code]');if(b)netPickRoom(b.dataset.code)};

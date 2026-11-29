@@ -66,16 +66,20 @@ async function open(url, opts = {}) {
   return page;
 }
 const wait = (page, fn, arg, timeout = 20000) => page.waitForFunction(fn, arg, { timeout, polling: 50 });
-async function hostGame(page, { direct = true, broker: b } = {}) {
+async function hostGame(page, { direct = true, broker: b, kind = 'open', pw = '', name = 'Test game' } = {}) {
   await page.evaluate(([d, b]) => { NETCFG.direct = d; if (b) NETCFG.broker = b; }, [direct, b]);
   await page.$eval('#nopen', b => b.click()); // (in a small window other buttons overlap these; a person would scroll)
-  await page.$eval('#nhost', b => b.click());
-  await wait(page, () => net.role === 'host' && net.code.length === 4);
+  await page.$eval('#nhost', b => b.click()); // opens the form: name, who can join, password
+  await page.fill('#nname', name);
+  await page.$eval(`#nkind button[data-kind="${kind}"]`, b => b.click());
+  if (pw) await page.fill('#npw', pw);
+  await page.$eval('#nstart', b => b.click());
+  await wait(page, () => net.role === 'host' && net.code.length > 0);
   return page.evaluate(() => net.code);
 }
-async function joinGame(page, code, { direct = true, broker: b } = {}) {
+async function joinGame(page, code, { direct = true, broker: b, pw = '' } = {}) {
   await page.evaluate(([d, b]) => { NETCFG.direct = d; if (b) NETCFG.broker = b; }, [direct, b]);
-  await page.evaluate(code => netJoinRoom(code), code);
+  await page.evaluate(([code, pw]) => netJoinRoom(code, pw), [code, pw]);
   await wait(page, () => net.lobbyOk);
 }
 // a guest takes a seat with its W A S D keys and waits until the host has it
@@ -122,7 +126,7 @@ test.describe('network play', { skip }, () => {
     await G.$eval('#nopen', b => b.click());
     await G.$eval('#njoin', b => b.click());
     await wait(G, () => net.lobbyOk);
-    assert.match(await G.textContent('#nstat'), new RegExp('Joined game ' + code));
+    assert.match(await G.textContent('#nstat'), /Joined Test game/);
     await takeSeat(G, H, 1);
     await H.evaluate(() => join('kb1'));
     await startOn(H, [G], 'race');
@@ -262,6 +266,35 @@ test.describe('network play', { skip }, () => {
     await closeAll(G, H);
   });
 
+  test('the game list: open, password and local games, and joining a password game from the list', async () => {
+    const A = await open(server.url + '/'), B = await open(server.url + '/'), G = await open(server.url + '/');
+    await hostGame(A, { name: 'Open one' });
+    await hostGame(B, { name: 'Secret <b>one</b>', kind: 'password', pw: 'hunter2' });
+    await G.$eval('#nopen', b => b.click());
+    await G.$eval('#njoin', b => b.click());
+    // two games: no joining by itself, the list shows both (names as text, not markup)
+    await wait(G, () => !document.getElementById('npick').hidden && document.querySelectorAll('#nrooms button').length === 2);
+    const list = await G.$$eval('#nrooms button', bs => bs.map(b => b.textContent));
+    assert.ok(list.some(t => /^Open one.*Open/.test(t)), list.join(' | '));
+    assert.ok(list.some(t => /^🔒 Secret <b>one<\/b>.*Password/.test(t)), list.join(' | '));
+    assert.equal(await G.evaluate(() => document.getElementById('ncodebox').hidden), true, 'no code to type with a game server');
+    // the password game asks for its password; a wrong one is turned down, the right one gets in
+    await G.evaluate(() => { const b = [...document.querySelectorAll('#nrooms button')].find(b => /Secret/.test(b.textContent)); if (b) b.click(); });
+    await wait(G, () => !document.getElementById('npassbox').hidden);
+    await G.fill('#npass', 'nope');
+    await G.$eval('#npgo', b => b.click());
+    await wait(G, () => /Wrong password/.test(net.status) && !net.busy, null, 10000);
+    assert.equal(await G.evaluate(() => net.role), null);
+    assert.equal(await B.evaluate(() => net.peers.size), 0);
+    await G.fill('#npass', 'hunter2');
+    await G.$eval('#npgo', b => b.click());
+    await wait(G, () => net.lobbyOk);
+    assert.match(await G.textContent('#nstat'), /Joined Secret <b>one<\/b>/);
+    assert.match(await B.textContent('#nstat'), /Password protected.*1 other device connected/);
+    assert.deepEqual(A.errors, []); assert.deepEqual(B.errors, []); assert.deepEqual(G.errors, []);
+    await closeAll(A, B, G);
+  });
+
   test('a device with a different version of the game is turned away with a clear message', async () => {
     const H = await open(server.url + '/'), G = await open(server.url + '/');
     const code = await hostGame(H);
@@ -277,9 +310,10 @@ test.describe('network play', { skip }, () => {
   test('static hosting: pairing by room code through the public pairing service, getting back in, and losing the host', async () => {
     const H = await open(statics.url + '/', { store: { 'lr2-track': 'classic' } }), G = await open(statics.url + '/');
     const opts = { broker: broker.url };
-    const code = await hostGame(H, opts);
+    const code = await hostGame(H, { ...opts, kind: 'password', pw: 'pass1' });
     assert.equal(await H.evaluate(() => net.kind), 'broker');
-    assert.match(await H.textContent('#nstat'), /then type the code/);
+    assert.match(await H.textContent('#nstat'), new RegExp('type the code ' + code + ' and the password'));
+    assert.match(code, /^[A-Z]{4}$/);
     assert.ok(broker.has('ledgerush-' + code));
     // a wrong code
     await G.evaluate(b => { NETCFG.broker = b; }, broker.url);
@@ -289,8 +323,15 @@ test.describe('network play', { skip }, () => {
     await G.fill('#ncode', code === 'ZZZZ' ? 'YYYY' : 'ZZZZ');
     await G.$eval('#ngo', b => b.click());
     await wait(G, () => net.role === null && /No game with the code/.test(net.status), null, 10000);
+    // the right code without the password: the host asks for it, then a wrong one, then the right one
+    await G.fill('#ncode', code.toLowerCase());
+    await G.$eval('#ngo', b => b.click());
+    await wait(G, () => net.role === null && /needs a password/.test(net.status) && !document.getElementById('npassbox').hidden, null, 10000);
+    await G.fill('#npass', 'wrong');
+    await G.$eval('#npgo', b => b.click());
+    await wait(G, () => net.role === null && /Wrong password/.test(net.status), null, 10000);
     // the right one
-    await joinGame(G, code, opts);
+    await joinGame(G, code, { ...opts, pw: 'pass1' });
     assert.equal(await G.evaluate(() => net.kind), 'broker');
     await takeSeat(G, H, 1);
     await H.evaluate(() => join('kb1'));
@@ -323,5 +364,49 @@ test.describe('network play', { skip }, () => {
     assert.deepEqual(errorsOf(G), []);
     assert.deepEqual(errorsOf(H), []);
     await closeAll(G, H);
+  });
+});
+
+// The game server on its own, with devices on different networks (as the hosting provider's proxy reports them):
+// who sees which game, and who may join it.
+test.describe('the game server: open, password and local games', () => {
+  let srv;
+  test.before(async () => { srv = await startServer(); });
+  test.after(() => { if (srv) srv.stop(); });
+  const WebSocket = require('ws');
+  function device(ip) {
+    return new Promise((ok, no) => {
+      const ws = new WebSocket(srv.url.replace('http', 'ws') + '/ws', { headers: { 'x-forwarded-for': ip } });
+      const inbox = [], waits = [];
+      ws.on('message', d => { const m = JSON.parse(String(d)); const i = waits.findIndex(w => w.types.includes(m.t)); if (i >= 0) waits.splice(i, 1)[0].ok(m); else inbox.push(m); });
+      const ask = (m, types) => new Promise(ok => { const j = inbox.findIndex(x => types.includes(x.t)); if (j >= 0) { ok(inbox.splice(j, 1)[0]); return; } waits.push({ types, ok }); if (m) ws.send(JSON.stringify(m)); });
+      ws.on('open', () => ask(null, ['hi']).then(() => ok({ ws, ask, close: () => ws.close() })));
+      ws.on('error', no);
+    });
+  }
+  test('local games stay on their network, password games need the password, open games are for everyone', async () => {
+    const home = await device('203.0.113.5'), away = await device('198.51.100.7'), homeGuest = await device('203.0.113.5');
+    const hosts = {};
+    for (const [kind, pw] of [['open', ''], ['password', 'pw1'], ['local', '']]) {
+      const h = await device('203.0.113.5');
+      const m = await h.ask({ t: 'host', kind, pw, name: kind + ' game' }, ['hosted', 'err']);
+      assert.equal(m.t, 'hosted'); assert.match(m.code, /^[0-9a-f]{12}$/);
+      h.ask({ t: 'info', open: true, players: 1, mode: 'battle' }, []);
+      hosts[kind] = { h, code: m.code };
+    }
+    assert.equal((await home.ask({ t: 'host', kind: 'password', name: 'x' }, ['hosted', 'err'])).why, 'nopw');
+    const names = async d => (await d.ask({ t: 'list' }, ['rooms'])).rooms.map(r => r.name + ':' + r.kind + ':' + r.here).sort();
+    assert.deepEqual(await names(homeGuest), ['local game:local:true', 'open game:open:true', 'password game:password:true']);
+    assert.deepEqual(await names(away), ['open game:open:false', 'password game:password:false']);
+    assert.equal((await away.ask({ t: 'list' }, ['rooms'])).rooms[0].mode, 'battle');
+    // joining
+    assert.equal((await away.ask({ t: 'join', code: hosts.local.code }, ['joined', 'err'])).why, 'nogame', 'a local game cannot be joined from elsewhere');
+    assert.equal((await away.ask({ t: 'join', code: hosts.password.code }, ['joined', 'err'])).why, 'needpw');
+    assert.equal((await away.ask({ t: 'join', code: hosts.password.code, pw: 'nope' }, ['joined', 'err'])).why, 'badpw');
+    assert.equal((await away.ask({ t: 'join', code: hosts.password.code, pw: 'pw1' }, ['joined', 'err'])).t, 'joined');
+    assert.equal((await homeGuest.ask({ t: 'join', code: hosts.local.code }, ['joined', 'err'])).t, 'joined');
+    const other = await device('198.51.100.9');
+    assert.equal((await other.ask({ t: 'join', code: hosts.open.code }, ['joined', 'err'])).t, 'joined');
+    for (const d of [home, away, homeGuest, other, ...Object.values(hosts).map(x => x.h)]) d.close();
   });
 });
