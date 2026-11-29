@@ -43,7 +43,11 @@ const FEEL={
   spinDamp:5,        // how fast tyres kill a spin from a hit (1/s)
   knockGrip:.25,     // grip multiplier for a moment after a hard hit, so shoves carry
   rough:.5,          // share of its top speed a car keeps on the rough ground beside the road (a land edge)
-  hill:.45};         // how much hills pull on a car (1 = full gravity along the slope)
+  hill:.45,          // how much hills pull on a car (1 = full gravity along the slope)
+  loadRate:6,        // how fast weight shifts between the axles (1/s)
+  loadTurn:.08,      // extra turn-in with the weight on the nose (braking); half of it is lost under throttle
+  loadGrip:.1,       // grip lost at the tail with the weight on the nose, so a braking car can be flicked into a slide
+  tyreMu:2};         // the most sideways grip a tyre has, in g: slides bigger than that scrub off at a steady rate
 
 // What the road is made of. Every number is a share of the car's own value on a dry road: grip (how fast a sideways
 // slide dies, which is also how far a shove carries), drive (pull under throttle), brake, and top speed.

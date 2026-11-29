@@ -7,7 +7,7 @@ function drive(c,inp,dt){
   c.boostT=Math.max(0,c.boostT-dt);c.slickT=Math.max(0,c.slickT-dt);c.knockT=Math.max(0,c.knockT-dt);
   c.shieldT=Math.max(0,c.shieldT-dt);c.springT=Math.max(0,c.springT-dt);
   if(c.y-c.gy>.15){
-    c.h-=c.steer*S.turn*.3*dt;c.h+=c.w*dt;c.w*=Math.exp(-1.5*dt);
+    c.yr=-c.steer*S.turn*.3;c.h+=c.yr*dt;c.h+=c.w*dt;c.w*=Math.exp(-1.5*dt);
     c.vx*=1-.12*dt;c.vz*=1-.12*dt;c.charge=0;
     c.vf=c.vx*fx+c.vz*fz;c.vr=c.vx*rx+c.vz*rz;c.slip=0;
     return;
@@ -16,19 +16,22 @@ function drive(c,inp,dt){
   const boosting=c.boostT>0,slick=c.slickT>0;
   const fire=c.flameT>0,rough=!!c.rough,maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1)*(fire?FLAME.boost:1)*(rough?FEEL.rough:1)*SURF.top; // a flamethrower pushes you along a little
   const thr=boosting&&inp.thr>=0?Math.max(inp.thr,.7):inp.thr;
+  // weight transfer: braking loads the nose (sharper turn-in, a lighter tail that steps out), throttle loads the tail
+  const loadT=thr<0&&vf>1?1:thr>0?-.5:0;c.load=(c.load||0)+(loadT-(c.load||0))*Math.min(1,dt*FEEL.loadRate);
   if(thr>0){const k=Math.max(0,vf)/maxV;vf+=S.accel*SURF.drive*(boosting?FEEL.boostAccel:fire?FLAME.accel:1)*thr*dt*Math.max(0,1-k*k)} // strong pull that tapers late
   else if(thr<0){if(vf>1)vf+=thr*S.brake*SURF.brake*dt;else vf=Math.max(-15,vf+thr*30*dt)}
   else vf-=vf*1.1*SURF.brake*dt; // coasting: the road slows a car less the slicker it is
   vf-=vf*.12*dt;
   if(vf>maxV)vf-=(vf-maxV)*Math.min(1,(rough?4:2.5)*dt); // rough ground beside the road drags a car down quickly
   const drift=inp.hb&&Math.abs(vf)>6,auth=Math.max(.35,Math.min(1,Math.abs(vf)/6))*(vf<-.5?-1:1);
-  c.h-=c.steer*(drift?S.driftTurn:S.turn)*auth*dt*(1-Math.abs(vf)/maxV*FEEL.speedSteer)*(slick?.3:1);
-  c.h+=c.w*dt;c.w*=Math.exp(-(slick?1.2:FEEL.spinDamp)*dt);
+  c.yr=-c.steer*(drift?S.driftTurn:S.turn)*auth*(1-Math.abs(vf)/maxV*FEEL.speedSteer)*(slick?.3:1)*(1+FEEL.loadTurn*c.load);
+  c.h+=c.yr*dt;c.h+=c.w*dt;c.w*=Math.exp(-(slick?1.2:FEEL.spinDamp)*dt);
   let grip=drift?S.driftGrip:(Math.abs(c.steer)>.7&&vf>S.maxV*SURF.top*.7?S.grip*FEEL.cornerGrip:S.grip);
   if(c.knockT>0)grip*=FEEL.knockGrip;
-  grip*=SURF.grip;
+  grip*=SURF.grip*(1-FEEL.loadGrip*Math.max(0,c.load));
   if(slick)grip=Math.min(grip,.5);
-  vr-=vr*Math.min(1,grip*dt);
+  // the tyres can only pull so hard: a big sideways slide (a shove, a landing, a flick) scrubs off at a steady rate
+  vr-=Math.sign(vr)*Math.min(Math.abs(vr)*Math.min(1,grip*dt),FEEL.tyreMu*G*SURF.grip*dt);
   if(drift)vf-=vf*.3*dt;
   // drift boost: slide for a while, straighten up, get a kick
   if(Math.abs(vr)>5&&vf>12&&!slick&&c.knockT<=0){c.charge=Math.min(FEEL.driftMax,c.charge+dt);c.chargeHold=.22}
