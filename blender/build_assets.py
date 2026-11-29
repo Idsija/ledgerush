@@ -304,7 +304,7 @@ def arches(wheels, grow=0.12, width=None):
 # wheels: (x, y, radius, width) in Blender coordinates. They must match `wp` for that car in js/cars.js.
 WHEELS = {
     'rally': [(-1.0, 1.22, .6, .5), (1.0, 1.22, .6, .5), (-1.0, -1.22, .6, .5), (1.0, -1.22, .6, .5)],
-    'hauler': [(-1.18, 1.45, .78, .62), (1.18, 1.45, .78, .62), (-1.18, -1.45, .78, .62), (1.18, -1.45, .78, .62)],
+    'hauler': [(-1.16, 1.45, .64, .54), (1.16, 1.45, .64, .54), (-1.16, -1.45, .64, .54), (1.16, -1.45, .64, .54)],
     'dart': [(-.98, .98, .54, .44), (.98, .98, .54, .44), (-1.02, -.95, .72, .62), (1.02, -.95, .72, .62)],
     'slider': [(-1.04, 1.32, .52, .44), (1.04, 1.32, .52, .44), (-1.06, -1.3, .58, .6), (1.06, -1.3, .58, .6)],
 }
@@ -403,76 +403,66 @@ def lamp_pair(parts, y, z, x, r, mat='lamp', facing=1):
 
 
 def rally():
-    """A boxy little rally saloon: long bonnet, upright glasshouse, short boot, twin stripes and a roof light pod."""
+    """A boxy 80s rally saloon: three clean boxes (bonnet, upright cabin, boot), crisp edges and a little boot-lid lip."""
     W = WHEELS['rally']
     body = loft('rally_body', [
-        (2.0, .42, .86, .66, .95, .92, .88),
-        (1.86, .3, 1.0, .68, 1.06, 1.0, .98),
-        (1.0, .3, 1.02, .7, 1.07, 1.08, 1.0),
-        (.5, .3, 1.02, .72, 1.07, 1.12, .98),
-        (.02, .3, 1.02, .72, 1.06, 1.9, .8),
-        (-.98, .3, 1.02, .72, 1.06, 1.92, .8),
-        (-1.38, .3, 1.02, .72, 1.06, 1.2, .98),
-        (-1.86, .3, 1.0, .7, 1.05, 1.16, .96),
-        (-2.0, .42, .86, .66, .94, 1.04, .86)])
+        (2.06, .36, .92, .62, 1.0, .96, .9),
+        (2.0, .3, 1.0, .66, 1.06, 1.04, .98),
+        (1.0, .3, 1.02, .68, 1.07, 1.1, 1.0),
+        (.58, .3, 1.02, .7, 1.07, 1.12, .98),
+        (.5, .3, 1.02, .7, 1.07, 1.17, .96),
+        (.06, .3, 1.02, .7, 1.06, 1.7, .86),
+        (-.02, .3, 1.02, .7, 1.06, 1.74, .84),
+        (-.8, .3, 1.02, .7, 1.06, 1.74, .84),
+        (-.88, .3, 1.02, .7, 1.06, 1.7, .86),
+        (-1.2, .3, 1.02, .7, 1.06, 1.18, .96),
+        (-1.28, .3, 1.02, .7, 1.06, 1.14, .98),
+        (-2.0, .3, 1.0, .68, 1.05, 1.12, .96),
+        (-2.06, .38, .92, .64, .98, 1.06, .9)], crease=(.95, .9, .8, .75))
     wheel_wells(body, W, .08)
-    pl, rule = stripes([(.1, .3)])
-    paint_faces(body, pl, lambda c, n: rule(c, n) if c.z > .9 else None)
-    windows(body, .28, -1.02, 1.2, 1.78, .64, ws=(.0, .62), rw=(-1.5, -.9))  # after the stripes, so the glass stays clear
+    windows(body, .5, -1.2, 1.22, 1.66, .62, ws=(.0, .52), rw=(-1.22, -.84))
     parts = [body]
-    parts.append(box('bumper_f', (2.12, .3, .26), (0, 1.95, .46), 'trim', .12, 3))
-    parts.append(box('bumper_r', (2.12, .3, .26), (0, -1.95, .46), 'trim', .12, 3))
-    parts.append(box('grille', (.9, .08, .18), (0, 2.0, .76), 'trim', .04))
-    lamp_pair(parts, 2.0, .78, .66, .17)
+    parts.append(box('bumper_f', (2.12, .26, .24), (0, 2.02, .44), 'trim', .1, 3))
+    parts.append(box('bumper_r', (2.12, .26, .24), (0, -2.02, .44), 'trim', .1, 3))
+    parts.append(box('grille', (1.0, .08, .2), (0, 2.06, .78), 'trim', .04))
     for s in (-1, 1):
-        parts.append(box('tail', (.42, .08, .18), (s * .64, -2.0, .86), 'tail', .04))
-        parts.append(box('mirror', (.2, .16, .14), (s * 1.02, .42, 1.2), 'paint', .06))
-        parts.append(box('flap', (.34, .05, .3), (s * .98, -1.86, .38), 'trim', .02))
-    parts.append(box('roofpod', (1.16, .28, .14), (0, -.05, 1.98), 'trim', .06))
-    for k in range(4):
-        parts.append(cyl('roofl', .11, .1, (-.42 + k * .28, .1, 2.0), 'lamp', 'Y', .03, verts=16))
-    parts.append(cyl('pipe', .09, .4, (-.62, -2.0, .36), 'chrome', 'Y', .02, verts=12))
-    parts.append(box('spoiler', (1.7, .36, .07), (0, -1.0, 1.8), 'paint', .03, rot=(.22, 0, 0)))
+        parts.append(box('head', (.36, .08, .2), (s * .72, 2.06, .78), 'lamp', .04))
+        parts.append(box('tail', (.5, .08, .2), (s * .6, -2.06, .9), 'tail', .04))
+        parts.append(box('mirror', (.18, .14, .12), (s * 1.04, .5, 1.18), 'paint', .05))
+        parts.append(box('flap', (.34, .05, .3), (s * .98, -1.9, .36), 'trim', .02))
+    parts.append(box('lip', (1.8, .18, .07), (0, -1.94, 1.14), 'paint', .03, rot=(.15, 0, 0)))
+    parts.append(cyl('pipe', .08, .4, (-.62, -2.06, .34), 'chrome', 'Y', .02, verts=12))
     return join('rally', parts)
 
 
 def hauler():
-    """A chunky pickup: rounded cab, tall bonnet, open bed with a crate, bull bar and roof lights."""
+    """A classic little pickup: long bonnet, upright cab, and an open load bed with a crate in it."""
     W = WHEELS['hauler']
     body = loft('hauler_body', [
-        (2.4, .58, 1.04, .95, 1.12, 1.4, 1.02),
-        (2.26, .5, 1.14, .98, 1.2, 1.6, 1.12),
-        (1.15, .5, 1.15, 1.0, 1.2, 1.68, 1.12),
-        (.72, .5, 1.15, 1.02, 1.2, 2.66, 1.0),
-        (-.08, .5, 1.15, 1.02, 1.2, 2.7, 1.0),
-        (-.22, .5, 1.15, 1.02, 1.2, 2.62, 1.04),
-        (-.36, .5, 1.15, 1.02, 1.2, 1.86, 1.16),
-        (-2.25, .5, 1.15, 1.02, 1.2, 1.84, 1.16),
-        (-2.4, .58, 1.04, .98, 1.12, 1.74, 1.06)])
-    subtract(body, [box('bedcut', (2.04, 1.86, 2), (0, -1.33, 2.28), 'trim', 0)])
-    wheel_wells(body, W, .1)
-    windows(body, .55, -.05, 1.86, 2.5, .86, ws=(.55, 1.2), rw=(-.4, -.05))
+        (2.4, .5, 1.0, .85, 1.08, 1.2, 1.0),
+        (2.28, .42, 1.12, .88, 1.18, 1.36, 1.1),
+        (1.0, .42, 1.13, .9, 1.18, 1.42, 1.1),
+        (.62, .42, 1.13, .9, 1.18, 2.3, .98),
+        (-.2, .42, 1.13, .9, 1.18, 2.32, .98),
+        (-.34, .42, 1.13, .9, 1.18, 2.24, 1.02),
+        (-.46, .42, 1.13, .9, 1.18, 1.56, 1.12),
+        (-2.26, .42, 1.13, .9, 1.18, 1.54, 1.12),
+        (-2.4, .5, 1.02, .88, 1.1, 1.48, 1.04)], crease=(.95, .9, .8, .75))
+    subtract(body, [box('bedcut', (2.0, 1.78, 2), (0, -1.37, 2.04), 'trim', 0)])
+    wheel_wells(body, W, .08)
+    windows(body, .62, -.32, 1.6, 2.18, .86, ws=(.6, 1.05), rw=(-.48, -.2))
     parts = [body]
-    parts.append(box('bedfloor', (2.0, 1.84, .06), (0, -1.33, 1.3), 'woodDark', .02))
-    lamp_pair(parts, 2.42, 1.22, .78, .2)
-    for s in (-1, 1):
-        parts.append(box('tail', (.3, .08, .3), (s * .9, -2.42, 1.4), 'tail', .04))
-        parts.append(box('step', (.22, 1.5, .1), (s * 1.24, .3, .62), 'trim', .04))
-        parts.append(box('mirror', (.14, .24, .24), (s * 1.24, .62, 2.0), 'trim', .06))
-    parts.append(box('grille', (1.3, .08, .44), (0, 2.43, 1.1), 'chrome', .05))
+    parts.append(box('bedfloor', (1.98, 1.76, .06), (0, -1.37, 1.06), 'woodDark', .02))
+    parts.append(box('grille', (1.1, .08, .3), (0, 2.42, 1.0), 'chrome', .04))
     for k in (-1, 0, 1):
-        parts.append(box('slat', (1.2, .06, .05), (0, 2.47, 1.1 + k * .13), 'trim', 0))
-    parts.append(tube('bull1', [(-1.0, 2.62, .72), (1.0, 2.62, .72)], .08, 'trim'))
-    parts.append(tube('bull2', [(-.9, 2.62, 1.3), (.9, 2.62, 1.3)], .07, 'trim'))
-    for s in (-.62, .62):
-        parts.append(tube('bullv', [(s, 2.42, .6), (s, 2.62, .7), (s, 2.62, 1.34), (s, 2.42, 1.44)], .07, 'trim'))
-    parts.append(box('bumper_r', (2.4, .24, .24), (0, -2.42, .62), 'trim', .1, 3))
-    parts.append(box('roofbar', (1.6, .24, .14), (0, .3, 2.76), 'trim', .06))
-    for k in range(4):
-        parts.append(cyl('roofl', .12, .1, (-.54 + k * .36, .45, 2.78), 'lamp', 'Y', .03, verts=16))
-    parts.append(cyl('stack', .1, 1.75, (-.92, -.5, 2.2), 'chrome', 'Z', .02, verts=12))
-    parts.append(cyl('stacktop', .13, .1, (-.92, -.5, 3.1), 'trim', 'Z', .02, verts=12))
-    parts.append(crate_parts(.9, (-.08, -1.25, 1.33), .12))
+        parts.append(box('slat', (1.0, .06, .04), (0, 2.46, 1.0 + k * .09), 'trim', 0))
+    lamp_pair(parts, 2.4, 1.0, .82, .17)
+    for s in (-1, 1):
+        parts.append(box('tail', (.24, .08, .32), (s * .92, -2.42, 1.2), 'tail', .04))
+        parts.append(box('mirror', (.12, .2, .2), (s * 1.24, .7, 1.72), 'trim', .05))
+    parts.append(box('bumper_f', (2.36, .24, .22), (0, 2.44, .56), 'chrome', .09, 3))
+    parts.append(box('bumper_r', (2.36, .24, .22), (0, -2.44, .56), 'chrome', .09, 3))
+    parts.append(crate_parts(.8, (.1, -1.4, 1.09), .1))
     return join('hauler', parts)
 
 
