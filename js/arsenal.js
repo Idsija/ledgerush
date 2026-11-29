@@ -116,12 +116,12 @@ function burn(c,dt){
 // In classic, grand prix and a battle to 3 crashes, a car that is out (and is not the last one standing) gets a crosshair
 // on the road a moment later. Its steering moves the crosshair across the screen and its item key drops a bomb there.
 const strikeOn=()=>state==='race'&&!practice&&!trial&&(!battle||battleWin==='lives')&&cars.filter(c=>c.alive).length>=2;
-// which way is "up the screen" for this player: the shared camera faces the same way all the time, a battle chase
-// view turns with the car it watches (the leader, once you are out)
+// which way is "up the screen" for this player: the shared camera turns with the road, a battle chase view turns
+// with the car it watches (the leader, once you are out), and a "point the way" view holds the way its car faced on the grid
 function strikeYaw(c){
-  if(!battle)return Math.PI;
-  const v=views.find(v=>v.car===c);if(v)return chaseView(v)?v.yaw:Math.PI;
-  if(!CAM.chase.on||c.mode==='point'||!leader)return Math.PI;
+  if(!battle)return camYaw;
+  const v=views.find(v=>v.car===c);if(v)return v.yaw;
+  if(!CAM.chase.on||c.mode==='point'||!leader)return c.gridH===undefined?Math.PI:c.gridH;
   return Math.hypot(leader.vx,leader.vz)>4?Math.atan2(leader.vx,leader.vz):leader.h;
 }
 // the screen direction a player holds and whether the item key is down: x right, y down, as on the screen

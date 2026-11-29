@@ -70,7 +70,7 @@ function readInput(c){
 // (camYaw), so the stick is turned the same way; a battle view for these players always faces north (yaw PI).
 function pointInput(c,x,y,mag,hb,item){
   if(!x&&!y)return{thr:0,steer:0,hb,item};
-  const yaw=battle?Math.PI:camYaw,cy=Math.cos(yaw),sy=Math.sin(yaw);
+  const yaw=battle?strikeYaw(c):camYaw,cy=Math.cos(yaw),sy=Math.sin(yaw);
   const diff=wrapA(Math.atan2(-x*cy-y*sy,x*sy-y*cy)-c.h);
   return{thr:mag*(Math.abs(diff)>2.2?.4:1),steer:clamp(-diff*2.8,-1,1),hb,item};
 }

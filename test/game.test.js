@@ -1275,10 +1275,10 @@ test.describe('browser', { skip }, () => {
       // a third car, so the round goes on after one is out
       const c = newBody({ spec: SPECS[0], m: 1, I: 1.6, circles: [-.85, .85], cr: 1.05, reach: 1.9, rr: 1.25, src: 'kb0', bot: false, mine: true, slot: 2, mode: 'turn', mesh: carMesh('rally', COLORS[2]) });
       cars.push(c); scene.add(c.mesh.root); makeTags(); park(c, i - 30);
-      eliminate(c, false, false); leader = b; camT.set(b.x, b.gy, b.z);
+      eliminate(c, false, false); leader = b; camT.set(b.x, b.gy, b.z); camYaw = Math.PI; // north at the top, so screen right is +x
       stepItems(.5); const early = !!c.strike && c.strike.cd > 0;
       stepItems(1); const s = c.strike, start = [s.x, s.z];
-      keys.add(KB[0].keys.right); stepItems(.5); keys.clear(); const moved = s.x - start[0]; // screen right is +x on the shared screen
+      keys.add(KB[0].keys.right); stepItems(.5); keys.clear(); const moved = s.x - start[0];
       s.x = b.x; s.z = b.z; keys.add(KB[0].keys.item); stepItems(STEP); keys.clear(); const bomb = !!s.bomb, cd = s.cd;
       stepItems(STRIKE.T + .05);
       const hit = { dv: Math.hypot(b.vx, b.vz), by: b.hitBy === c };
@@ -1309,7 +1309,7 @@ test.describe('browser', { skip }, () => {
       // the host side: the same numbers arriving from that device
       b.mine = false; b.src = 'n1:kb0'; b.net = 1; b.bot = false; b.strike = null; b.netIn = { thr: e[1], steer: e[2], hb: false, item: false, latch: false, at: performance.now(), q: -1, used: 0 };
       const c = cars[0]; place(c, 10, 0); const third = newBody({ spec: SPECS[0], m: 1, I: 1.6, circles: [-.85, .85], cr: 1.05, reach: 1.9, rr: 1.25, src: 'cpu7', bot: true, slot: 2, mesh: carMesh('rally', COLORS[2]) });
-      cars.push(third); place(third, 40, 0); leader = c; camT.set(c.x, c.gy, c.z);
+      cars.push(third); place(third, 40, 0); leader = c; camT.set(c.x, c.gy, c.z); camYaw = Math.PI; // north at the top of the shared screen
       for (let t = 0; t < 1.5; t += STEP) updateItems(STEP);
       const s = b.strike; s.x = camT.x; s.z = camT.z; const x0 = s.x, z0 = s.z; for (let t = 0; t < .2; t += STEP) updateItems(STEP);
       return { e: e.slice(1, 5), dx: s.x - x0, dz: s.z - z0 };
@@ -1594,6 +1594,38 @@ test.describe('browser', { skip }, () => {
     assert.equal(calm.moved, 0); assert.equal(calm.lines, 0);
     assert.deepEqual(page.errors, []);
     await page.close();
+  });
+
+  // Jan's report: the Mashed-style camera kept starting side-on. A "point the way" player's battle view was pinned to
+  // face north, so it only started behind the car on tracks whose start line happens to run north.
+  test('every round starts with the camera behind the cars: classic and battle, both steering styles, every track', async () => {
+    const bad = [];
+    for (const mode of ['race', 'battle']) {
+      const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': mode } });
+      bad.push(...await page.evaluate(() => {
+        const out = [], look = new THREE.Vector3();
+        for (const tr of Object.keys(TRACKS)) for (const steer of ['turn', 'point']) {
+          if (state !== 'lobby') toLobby();
+          trackMode = tr; rollTrack();
+          slots = [{ src: 'kb0', car: 0, mode: steer }, { src: 'cpu1', car: 1, mode: 'turn' }]; startMatch();
+          for (const t of [0, 1.5, 3.2]) { // the start of the countdown, half way, and just after GO
+            __game.sim(t ? (t === 1.5 ? 1.5 : 1.7) : STEP);
+            const me = cars.find(c => c.src === 'kb0');
+            aimCamera(1 / 60, battle ? views.find(v => v.car === me) : undefined); camera.getWorldDirection(look);
+            // the shared camera faces along the road, a battle view along its own car
+            const want = battle ? me.h : Math.atan2(TX[me.idx], TZ[me.idx]);
+            const off = Math.abs(wrapA(Math.atan2(look.x, look.z) - want)) * 180 / Math.PI;
+            if (off > 30) out.push(`${gameMode}/${tr}/${steer} at ${t}s: ${off.toFixed(0)} degrees off`);
+            // and "up the screen" for point-the-way steering and the airstrike crosshair is where the camera looks
+            if (Math.abs(wrapA(strikeYaw(me) - Math.atan2(look.x, look.z))) > .35) out.push(`${gameMode}/${tr}/${steer}: stick is not lined up with the screen`);
+          }
+        }
+        return out;
+      }));
+      assert.deepEqual(page.errors, []);
+      await page.close();
+    }
+    assert.deepEqual(bad, []);
   });
 
   // ---------- touch ----------
