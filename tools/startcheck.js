@@ -12,7 +12,7 @@ const { startServer, launch, openGame } = require('../test/browser');
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const ROUNDS = +arg('rounds', 40), EARLY = +arg('early', 6);
-const TRACKS = arg('tracks', 'classic,ridge,corkscrew,pretzel,leap,switchback,random').split(',');
+const TRACKS = arg('tracks', 'classic,ridge,corkscrew,pretzel,leap,switchback,pier,random').split(',');
 const SCEN = arg('scen', 'cpu,normal,mixed').split(',');
 const START_OVERRIDE = arg('start', ''); // JSON patch for START in js/core.js, e.g. '{"fence":80,"fenceT":4}'
 const PEOPLE = [

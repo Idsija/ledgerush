@@ -108,10 +108,10 @@ function themeDecor(T){
   if(TH.floes){ // ice floes drifting on the tarn
     const pts=[];
     for(let k=0;k<300&&pts.length<34;k++){const x=(r()-.5)*600,z=(r()-.5)*540;
-      if(hillY(x,z)>WATER_Y-.4)continue;let near=false;for(let i=0;i<N;i+=6)if((x-PX[i])**2+(z-PZ[i])**2<(HW[i]+8)**2){near=true;break}
+      if(hillY(x,z)>waterLevel()-.4)continue;let near=false;for(let i=0;i<N;i+=6)if((x-PX[i])**2+(z-PZ[i])**2<(HW[i]+8)**2){near=true;break}
       if(!near)pts.push([x,z])}
     const im=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,.3,6),lam(0xeef4f8),pts.length);im.receiveShadow=true;
-    pts.forEach(([x,z],k)=>{const s=2+r()*5;q.setFromEuler(eu.set(0,r()*Math.PI,0));sv.set(s,1,s*(.6+r()*.5));mx.compose(new THREE.Vector3(x,WATER_Y+.08,z),q,sv);im.setMatrixAt(k,mx)});
+    pts.forEach(([x,z],k)=>{const s=2+r()*5;q.setFromEuler(eu.set(0,r()*Math.PI,0));sv.set(s,1,s*(.6+r()*.5));mx.compose(new THREE.Vector3(x,waterLevel()+.08,z),q,sv);im.setMatrixAt(k,mx)});
     themeGroup.add(im);
   }
 }
@@ -125,7 +125,7 @@ function applyTheme(id){
   hemi.color=srgb(TH.hemi[0]);hemi.groundColor=srgb(TH.hemi[1]);hemi.intensity=TH.hemi[2];
   sun.color=srgb(TH.sun[0]);sun.intensity=TH.sun[1];rimLight.intensity=TH.rim!==undefined?TH.rim:.25;
   paintSky(...TH.sky);paintGround(...TH.ground);
-  waterMat.color=srgb(TH.water[0]);waterMat.specular=srgb(TH.water[1]);waterMat.shininess=TH.water[2];
+  waterMat.color=srgb(TH.water[0]);waterMat.specular=srgb(TH.water[1]);waterMat.shininess=TH.water[2];water.position.y=waterLevel();
   cloudMat.color=srgb(TH.cloud[0]);cloudMat.opacity=TH.cloud[1];
   TH.windowM=TH.glowWindows?glowWindowM:lam(TH.window);
   stars.visible=moon.visible=!!TH.stars;snow.visible=!!TH.snow;
