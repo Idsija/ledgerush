@@ -263,6 +263,8 @@ npm install
 npm test
 ```
 
+The test files run one at a time (`--test-concurrency=1`, Node 20.10 or newer), because the network checks keep several live browser pages busy and would slow the timing-sensitive checks next to them.
+
 `test/tracks.test.js` runs in Node with no browser. It checks that `analyzeLoop` passes for every hand-made track and for 38 random seeds; that each hand-made track keeps the bridges, drops and humps it was designed around, starts on a gentle stretch clear of crossings and has no drop off an open edge that skips close to `SKIP` from 1 to 99999, that no stretch is steeper than 0.4, that bridges clear the road below, that random starts sit away from crossings, and that a seed (or a recipe sent over the network) always rebuilds the same track.
 
 `test/game.test.js` runs the game in headless Chromium through Playwright, which is not a dependency of the game. Install it once with `npm i --no-save playwright && npx playwright install chromium`; without it these checks are skipped. They start `server.js`, also open `index.html` as a local file and as the single-file bundle, and serve Three.js from the `three` npm package so no internet is needed. `Math.random` is seeded and the frame loop is held, so every run is the same. They check:

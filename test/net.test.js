@@ -12,7 +12,7 @@ const { ROOT, playwright, startServer, launch, openGame } = require('./browser')
 const { bundle } = require('../tools/bundle');
 
 const skip = playwright ? false : 'playwright is not installed (npm i --no-save playwright)';
-const SMALL = { width: 800, height: 480 }; // several live pages at once: keep the drawing cheap
+const SMALL = { width: 480, height: 300 }; // several live pages at once: keep the drawing cheap
 let server, browser, statics, broker;
 
 // a plain static host: the game files and the single-file build, and no /ws behind them
@@ -61,15 +61,15 @@ function fakeBroker() {
 
 let seed = 100;
 async function open(url, opts = {}) {
-  const page = await openGame(browser, url, { live: true, seed: seed++, size: SMALL, ...opts });
+  const page = await openGame(browser, url, { live: true, seed: seed++, size: SMALL, store: { 'lr2-look': 'clean', ...opts.store } });
   await page.evaluate(() => { NETCFG.lost = 2500; NETCFG.drop = 5000; NETCFG.retry = 8000; });
   return page;
 }
 const wait = (page, fn, arg, timeout = 20000) => page.waitForFunction(fn, arg, { timeout, polling: 50 });
 async function hostGame(page, { direct = true, broker: b } = {}) {
   await page.evaluate(([d, b]) => { NETCFG.direct = d; if (b) NETCFG.broker = b; }, [direct, b]);
-  await page.click('#nopen');
-  await page.click('#nhost');
+  await page.$eval('#nopen', b => b.click()); // (in a small window other buttons overlap these; a person would scroll)
+  await page.$eval('#nhost', b => b.click());
   await wait(page, () => net.role === 'host' && net.code.length === 4);
   return page.evaluate(() => net.code);
 }
@@ -119,8 +119,8 @@ test.describe('network play', { skip }, () => {
     const H = await open(server.url + '/', { store: { 'lr2-track': 'classic' } }), G = await open(server.url + '/');
     const code = await hostGame(H);
     // the Join button finds the one game on this network by itself
-    await G.click('#nopen');
-    await G.click('#njoin');
+    await G.$eval('#nopen', b => b.click());
+    await G.$eval('#njoin', b => b.click());
     await wait(G, () => net.lobbyOk);
     assert.match(await G.textContent('#nstat'), new RegExp('Joined game ' + code));
     await takeSeat(G, H, 1);
@@ -143,12 +143,13 @@ test.describe('network play', { skip }, () => {
 
     // both drive; the guest draws the host's car every frame: it should move evenly, not stop and jump
     await H.keyboard.down('ArrowUp');
+    // (sampled every 16 ms as a 60 fps screen would, whatever this test machine manages to draw)
     const track = await G.evaluate(i => new Promise(done => {
       const out = [], t0 = performance.now();
-      const look = now => { const c = cars[i], raw = net.buf.length ? net.buf[net.buf.length - 1].c[i] : null;
+      const look = () => { const now = performance.now(); netPose(); const c = cars[i], raw = net.buf.length ? net.buf[net.buf.length - 1].c[i] : null;
         out.push([now, c.x, c.z, raw ? raw[0] : c.x, raw ? raw[2] : c.z]);
-        if (now - t0 < 2500) requestAnimationFrame(look); else done(out); };
-      requestAnimationFrame(look);
+        if (now - t0 < 2500) setTimeout(look, 16); else done(out); };
+      look();
     }), other);
     const jerks = (k) => { // frames where the speed on screen is far from the usual speed
       const sp = [];
@@ -282,11 +283,11 @@ test.describe('network play', { skip }, () => {
     assert.ok(broker.has('ledgerush-' + code));
     // a wrong code
     await G.evaluate(b => { NETCFG.broker = b; }, broker.url);
-    await G.click('#nopen');
-    await G.click('#njoin');
+    await G.$eval('#nopen', b => b.click());
+    await G.$eval('#njoin', b => b.click());
     await wait(G, () => !document.getElementById('npick').hidden);
     await G.fill('#ncode', code === 'ZZZZ' ? 'YYYY' : 'ZZZZ');
-    await G.click('#ngo');
+    await G.$eval('#ngo', b => b.click());
     await wait(G, () => net.role === null && /No game with the code/.test(net.status), null, 10000);
     // the right one
     await joinGame(G, code, opts);
