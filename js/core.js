@@ -44,7 +44,6 @@ const FEEL={
   knockGrip:.25,     // grip multiplier for a moment after a hard hit, so shoves carry
   rough:.5,          // share of its top speed a car keeps on the rough ground beside the road (a land edge)
   hill:.45,          // how much hills pull on a car (1 = full gravity along the slope)
-  yawResp:14,        // how fast the turn rate follows the wheel (1/s), divided by the square root of the car's mass
   loadRate:6,        // how fast weight shifts between the axles (1/s)
   loadTurn:.08,      // extra turn-in with the weight on the nose (braking); half of it is lost under throttle
   loadGrip:.1,       // grip lost at the tail with the weight on the nose, so a braking car can be flicked into a slide

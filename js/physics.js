@@ -24,9 +24,7 @@ function drive(c,inp,dt){
   vf-=vf*.12*dt;
   if(vf>maxV)vf-=(vf-maxV)*Math.min(1,(rough?4:2.5)*dt); // rough ground beside the road drags a car down quickly
   const drift=inp.hb&&Math.abs(vf)>6,auth=Math.max(.35,Math.min(1,Math.abs(vf)/6))*(vf<-.5?-1:1);
-  // the turn rate builds up over a moment instead of snapping round: a heavy car takes longer to answer the wheel
-  const yawT=-c.steer*(drift?S.driftTurn:S.turn)*auth*(1-Math.abs(vf)/maxV*FEEL.speedSteer)*(slick?.3:1)*(1+FEEL.loadTurn*c.load);
-  c.yr=(c.yr||0)+(yawT-(c.yr||0))*Math.min(1,dt*FEEL.yawResp/Math.sqrt(S.mass));
+  c.yr=-c.steer*(drift?S.driftTurn:S.turn)*auth*(1-Math.abs(vf)/maxV*FEEL.speedSteer)*(slick?.3:1)*(1+FEEL.loadTurn*c.load);
   c.h+=c.yr*dt;c.h+=c.w*dt;c.w*=Math.exp(-(slick?1.2:FEEL.spinDamp)*dt);
   let grip=drift?S.driftGrip:(Math.abs(c.steer)>.7&&vf>S.maxV*SURF.top*.7?S.grip*FEEL.cornerGrip:S.grip);
   if(c.knockT>0)grip*=FEEL.knockGrip;

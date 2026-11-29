@@ -115,7 +115,7 @@ The cars are tuned so each wins about a quarter of Classic rounds between CPU dr
 
 Hold a slide for about half a second and straighten up to get a drift boost. The smoke turns yellow, then orange, as the boost charges.
 
-The cars drive with some weight to them. The turn rate builds up over a moment instead of snapping round (a heavy car takes a little longer), braking shifts the weight onto the nose so the car turns in sharper and the tail goes light, and a tyre only grips so hard, so a big sideways slide from a shove or a landing scrubs off at a steady rate. The body rides on springs: it leans out of corners, squats on the throttle, dives on the brakes and bounces on landing, while the wheels stay on the road, droop in the air, spin up on a launch and point along the slide when the tail steps out. The suspension is looks only and every device works it out from the same car state.
+The cars drive with some weight to them. Braking shifts the weight onto the nose so the car turns in sharper and the tail goes light, and a tyre only grips so hard, so a big sideways slide from a shove or a landing scrubs off at a steady rate. The body rides on springs: it leans out of corners, squats on the throttle, dives on the brakes and bounces on landing, while the wheels stay on the road, droop in the air, spin up on a launch and point along the slide when the tail steps out. The suspension is looks only and every device works it out from the same car state.
 
 ### Car blueprints
 
@@ -232,7 +232,7 @@ Grip is how fast a sideways slide dies, so it also sets how far a shove carries.
 All tuning numbers live in four tables in `js/core.js`:
 
 - `SPECS`: one row per car (top speed, acceleration, grip, drift grip, mass, boost length, collider size).
-- `FEEL`: shared settings (steering response, how fast the turn rate builds, weight transfer, tyre grip limit, drift-boost timing, collision bounce, how long a hit loosens grip, how hard hills pull).
+- `FEEL`: shared settings (steering response, weight transfer, tyre grip limit, drift-boost timing, collision bounce, how long a hit loosens grip, how hard hills pull).
 - `START`: the start of a classic round: grid row spacing and stagger, and how long and how far the start fence stands.
 - `CAM`: camera height when the pack is tight and when it is spread out, how much of the screen the pack may fill, how the view turns with the road (`turn`, set `on:false` for a view with north always at the top), and the off-screen grace time in seconds.
 
