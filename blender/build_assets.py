@@ -31,7 +31,7 @@ ROOT = os.path.dirname(HERE)
 # preview colours only: the game sets its own (TOY_MATS in js/toy.js)
 MAT_COLORS = {
     'paint': (0.75, 0.05, 0.04, 1), 'white': (0.92, 0.9, 0.86, 1), 'trim': (0.03, 0.03, 0.035, 1),
-    'glass': (0.02, 0.03, 0.05, 1), 'chrome': (0.7, 0.7, 0.72, 1), 'lamp': (1, 0.92, 0.6, 1),
+    'glass': (0.04, 0.08, 0.14, 1), 'chrome': (0.7, 0.7, 0.72, 1), 'lamp': (1, 0.92, 0.6, 1),
     'tail': (0.7, 0.03, 0.02, 1), 'tyre': (0.02, 0.02, 0.022, 1), 'rim': (0.6, 0.6, 0.62, 1),
     'wood': (0.62, 0.38, 0.17, 1), 'woodDark': (0.33, 0.18, 0.07, 1), 'helmet': (0.9, 0.9, 0.88, 1),
     'visor': (0.03, 0.06, 0.09, 1), 'suit': (0.08, 0.2, 0.55, 1), 'engine': (0.25, 0.25, 0.27, 1),
@@ -293,17 +293,20 @@ def cabin_planes(x_in, y_front, y_back, z_lo, z_hi):
             ((0, 0, z_lo), (0, 0, 1)), ((0, 0, z_hi), (0, 0, 1))]
 
 
-def arches(wheels, grow=0.12, width=3.4):
-    return [cutter_cyl(r + grow, width, (x, y, r)) for x, y, r, w in wheels]
+def arches(wheels, grow=0.12, width=None):
+    """Cutters for the wheel arches. With a width, one through the whole body; without, one per side, only as deep as the tyre."""
+    if width:
+        return [cutter_cyl(r + grow, width, (x, y, r)) for x, y, r, w in wheels]
+    return [cutter_cyl(r + grow, w + .5, (x + math.copysign(.25, x), y, r)) for x, y, r, w in wheels]
 
 
 # ---------------------------------------------------------------- cars
 # wheels: (x, y, radius, width) in Blender coordinates. They must match `wp` for that car in js/cars.js.
 WHEELS = {
-    'rally': [(-1.02, 1.2, .52, .46), (1.02, 1.2, .52, .46), (-1.02, -1.2, .52, .46), (1.02, -1.2, .52, .46)],
-    'hauler': [(-1.2, 1.45, .72, .6), (1.2, 1.45, .72, .6), (-1.2, -1.45, .72, .6), (1.2, -1.45, .72, .6)],
-    'dart': [(-.98, .95, .5, .42), (.98, .95, .5, .42), (-1.02, -.95, .66, .6), (1.02, -.95, .66, .6)],
-    'slider': [(-1.05, 1.3, .48, .42), (1.05, 1.3, .48, .42), (-1.08, -1.3, .54, .6), (1.08, -1.3, .54, .6)],
+    'rally': [(-1.0, 1.22, .6, .5), (1.0, 1.22, .6, .5), (-1.0, -1.22, .6, .5), (1.0, -1.22, .6, .5)],
+    'hauler': [(-1.16, 1.45, .64, .54), (1.16, 1.45, .64, .54), (-1.16, -1.45, .64, .54), (1.16, -1.45, .64, .54)],
+    'dart': [(-.98, .98, .54, .44), (.98, .98, .54, .44), (-1.02, -.95, .72, .62), (1.02, -.95, .72, .62)],
+    'slider': [(-1.04, 1.32, .52, .44), (1.04, 1.32, .52, .44), (-1.06, -1.3, .58, .6), (1.06, -1.3, .58, .6)],
 }
 
 
@@ -326,124 +329,230 @@ def mirror_pair(fn, *a, **k):
     return out
 
 
-def rally():
-    W = WHEELS['rally']
-    body = slab('rally_body', [(-1.9, .3), (1.9, .3), (1.95, .62), (1.88, .96), (.9, 1.12), (-1.65, 1.15), (-1.93, 1.02)], 2.1,
-                taper=.93, bev=.16, cut=arches(W, .13))
-    cab = slab('rally_cab', [(-1.62, 1.05), (.8, 1.05), (.18, 1.86), (-1.2, 1.88), (-1.58, 1.42)], 1.86, taper=.84, bev=.16)
-    paint_faces(cab, cabin_planes(.66, .45, -1.12, 1.2, 1.76), glass_rule(cab, .66, .45, -1.12, 1.2, 1.76))
-    pl, rule = stripes([(.1, .32)])
-    paint_faces(body, pl, rule)
-    paint_faces(cab, pl, rule)
-    parts = [body, cab]
-    parts.append(box('bumper_f', (2.16, .26, .26), (0, 1.9, .44), 'trim', .09))
-    parts.append(box('bumper_r', (2.16, .26, .26), (0, -1.9, .44), 'trim', .09))
-    parts.append(box('grille', (1.0, .1, .22), (0, 1.94, .74), 'trim', .04))
+def loft(name, stations, mat='paint', levels=2, crease=(.8, .7, .55, .45)):
+    """A smooth one-piece body: cross-sections along the car, joined and rounded with a subdivision surface.
+    Each station is (y, z bottom, half-width at the bottom, z of the belt line, half-width at the belt, z top, half-width at the top)."""
+    bm = bmesh.new()
+    rings = []
+    for y, zb, wb, zl, wl, zt, wt in stations:
+        pts = [(0, zb), (wb, zb), (wl, zl), (wt, zt), (0, zt), (-wt, zt), (-wl, zl), (-wb, zb)]
+        rings.append([bm.verts.new((x, y, z)) for x, z in pts])
+    n = 8
+    for a, b in zip(rings, rings[1:]):
+        for k in range(n):
+            bm.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]))
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # creases keep the toy's flat sides, bonnet and roof while still rounding every edge
+    cr = bm.edges.layers.float.get('crease_edge') or bm.edges.layers.float.new('crease_edge')
+    along = {1: crease[0], 7: crease[0], 2: crease[1], 6: crease[1], 3: crease[2], 5: crease[2]}
+    for a, b in zip(rings, rings[1:]):
+        for k, c in along.items():
+            e = bm.edges.get((a[k], b[k]))
+            if e:
+                e[cr] = c
+    for ring in (rings[0], rings[-1]):
+        for k in range(n):
+            e = bm.edges.get((ring[k], ring[(k + 1) % n]))
+            if e:
+                e[cr] = crease[3]
+    ob = obj_from_bm(name, bm, mat)
+    m = ob.modifiers.new('sub', 'SUBSURF')
+    m.levels = m.render_levels = levels
+    bake(ob)
+    return ob
+
+
+def wheel_wells(ob, wheels, grow):
+    """Cut round wheel arches and paint the inside of each one dark."""
+    subtract(ob, arches(wheels, grow))
+
+    def rule(c, n):
+        for x, y, r, w in wheels:
+            d = math.hypot(c.y - y, c.z - r)
+            if d < r + grow + .03 and abs(n.x) < .7 and abs(c.x) > abs(x) - w / 2 - .3 and (n.y * (c.y - y) + n.z * (c.z - r)) / (d or 1) < -.3:
+                return 'trim'
+        return None
+    return paint_faces(ob, [], rule)
+
+
+def windows(ob, y_front, y_back, z_lo, z_hi, x_in, ws=None, rw=None):
+    """Glass on a one-piece body: side windows between the pillars, and a windscreen and rear window inside x_in.
+    ws / rw: (y_lo, y_hi) ranges of the windscreen and the rear window."""
+    planes = [((0, 0, z_lo), (0, 0, 1)), ((0, 0, z_hi), (0, 0, 1)), ((0, y_front, 0), (0, 1, 0)), ((0, y_back, 0), (0, 1, 0)),
+              ((x_in, 0, 0), (1, 0, 0)), ((-x_in, 0, 0), (1, 0, 0))]
+
+    def rule(c, n):
+        if not (z_lo < c.z < z_hi):
+            return None
+        if abs(n.x) > .55 and y_back < c.y < y_front:
+            return 'glass'
+        if abs(c.x) < x_in and n.z < .93:
+            if ws and ws[0] < c.y < ws[1] and n.y > .15:
+                return 'glass'
+            if rw and rw[0] < c.y < rw[1] and n.y < -.15:
+                return 'glass'
+        return None
+    return paint_faces(ob, planes, rule)
+
+
+def lamp_pair(parts, y, z, x, r, mat='lamp', facing=1):
     for s in (-1, 1):
-        parts.append(cyl('head', .17, .1, (s * .66, 1.96, .76), 'lamp', 'Y', .02))
-        parts.append(box('tail', (.4, .08, .17), (s * .66, -1.95, .84), 'tail', .03))
-        parts.append(box('flap', (.36, .05, .34), (s * 1.0, -1.82, .42), 'trim', .02))
-        parts.append(box('mirror', (.18, .14, .14), (s * 1.0, .62, 1.18), 'paint', .04))
-        parts.append(box('sill', (.06, 1.3, .12), (s * 1.06, 0, .42), 'trim', .03))
-    parts.append(box('roofbar', (1.2, .24, .13), (0, .1, 1.94), 'trim', .05))
-    for k in range(4):
-        parts.append(cyl('roofl', .11, .1, (-.42 + k * .28, .25, 1.96), 'lamp', 'Y', .02, verts=14))
-    parts.append(cyl('pipe', .09, .4, (-.62, -1.98, .38), 'chrome', 'Y', .02, verts=12))
-    parts.append(box('spoiler', (1.9, .42, .07), (0, -1.75, 1.3), 'paint', .03, rot=(-.25, 0, 0)))
+        parts.append(cyl('lamp', r, .12, (s * x, y, z), mat, 'Y', .03, verts=18))
+
+
+def rally():
+    """A boxy 80s rally saloon: three clean boxes (bonnet, upright cabin, boot), crisp edges and a little boot-lid lip."""
+    W = WHEELS['rally']
+    body = loft('rally_body', [
+        (2.06, .36, .92, .62, 1.0, .96, .9),
+        (2.0, .3, 1.0, .66, 1.06, 1.04, .98),
+        (1.0, .3, 1.02, .68, 1.07, 1.1, 1.0),
+        (.58, .3, 1.02, .7, 1.07, 1.12, .98),
+        (.5, .3, 1.02, .7, 1.07, 1.17, .96),
+        (.06, .3, 1.02, .7, 1.06, 1.7, .86),
+        (-.02, .3, 1.02, .7, 1.06, 1.74, .84),
+        (-.8, .3, 1.02, .7, 1.06, 1.74, .84),
+        (-.88, .3, 1.02, .7, 1.06, 1.7, .86),
+        (-1.2, .3, 1.02, .7, 1.06, 1.18, .96),
+        (-1.28, .3, 1.02, .7, 1.06, 1.14, .98),
+        (-2.0, .3, 1.0, .68, 1.05, 1.12, .96),
+        (-2.06, .38, .92, .64, .98, 1.06, .9)], crease=(.95, .9, .8, .75))
+    wheel_wells(body, W, .08)
+    windows(body, .5, -1.2, 1.22, 1.66, .62, ws=(.0, .52), rw=(-1.22, -.84))
+    parts = [body]
+    parts.append(box('bumper_f', (2.12, .26, .24), (0, 2.02, .44), 'trim', .1, 3))
+    parts.append(box('bumper_r', (2.12, .26, .24), (0, -2.02, .44), 'trim', .1, 3))
+    parts.append(box('grille', (1.0, .08, .2), (0, 2.06, .78), 'trim', .04))
+    for s in (-1, 1):
+        parts.append(box('head', (.36, .08, .2), (s * .72, 2.06, .78), 'lamp', .04))
+        parts.append(box('tail', (.5, .08, .2), (s * .6, -2.06, .9), 'tail', .04))
+        parts.append(box('mirror', (.18, .14, .12), (s * 1.04, .5, 1.18), 'paint', .05))
+        parts.append(box('flap', (.34, .05, .3), (s * .98, -1.9, .36), 'trim', .02))
+    parts.append(box('lip', (1.8, .18, .07), (0, -1.94, 1.14), 'paint', .03, rot=(.15, 0, 0)))
+    parts.append(cyl('pipe', .08, .4, (-.62, -2.06, .34), 'chrome', 'Y', .02, verts=12))
     return join('rally', parts)
 
 
 def hauler():
+    """A classic little pickup: long bonnet, upright cab, and an open load bed with a crate in it."""
     W = WHEELS['hauler']
-    body = slab('hauler_body', [(-2.3, .5), (2.32, .5), (2.36, .95), (2.3, 1.55), (.75, 1.62), (-.4, 1.62), (-.4, 1.26), (-2.3, 1.26)],
-                2.4, taper=.97, bev=.14, cut=arches(W, .12))
-    cab = slab('hauler_cab', [(-.45, 1.5), (.82, 1.5), (.55, 2.58), (-.4, 2.6)], 2.28, taper=.92, bev=.16)
-    paint_faces(cab, cabin_planes(.85, .62, -.3, 1.72, 2.42), glass_rule(cab, .85, .62, -.3, 1.72, 2.42))
-    parts = [body, cab]
-    for s in (-1, 1):
-        parts.append(box('bedwall', (.16, 1.92, .62), (s * 1.12, -1.33, 1.55), 'paint', .05))
-        parts.append(cyl('head', .2, .1, (s * .8, 2.37, 1.22), 'lamp', 'Y', .02))
-        parts.append(box('tail', (.42, .08, .22), (s * .82, -2.32, 1.12), 'tail', .03))
-        parts.append(box('step', (.2, 1.4, .1), (s * 1.24, .1, .62), 'trim', .03))
-        parts.append(box('mirror', (.12, .22, .22), (s * 1.22, .62, 2.0), 'trim', .04))
-        parts.append(box('flare_f', (.2, 1.62, .2), (s * 1.2, 1.45, 1.5), 'trim', .07))
-        parts.append(box('flare_r', (.2, 1.62, .2), (s * 1.2, -1.45, 1.5), 'trim', .07))
-    parts.append(box('tailgate', (2.4, .16, .62), (0, -2.22, 1.55), 'paint', .05))
-    parts.append(box('grille', (1.5, .1, .46), (0, 2.35, 1.08), 'chrome', .04))
+    body = loft('hauler_body', [
+        (2.4, .5, 1.0, .85, 1.08, 1.2, 1.0),
+        (2.28, .42, 1.12, .88, 1.18, 1.36, 1.1),
+        (1.0, .42, 1.13, .9, 1.18, 1.42, 1.1),
+        (.62, .42, 1.13, .9, 1.18, 2.3, .98),
+        (-.2, .42, 1.13, .9, 1.18, 2.32, .98),
+        (-.34, .42, 1.13, .9, 1.18, 2.24, 1.02),
+        (-.46, .42, 1.13, .9, 1.18, 1.56, 1.12),
+        (-2.26, .42, 1.13, .9, 1.18, 1.54, 1.12),
+        (-2.4, .5, 1.02, .88, 1.1, 1.48, 1.04)], crease=(.95, .9, .8, .75))
+    subtract(body, [box('bedcut', (2.0, 1.78, 2), (0, -1.37, 2.04), 'trim', 0)])
+    wheel_wells(body, W, .08)
+    windows(body, .62, -.32, 1.6, 2.18, .86, ws=(.6, 1.05), rw=(-.48, -.2))
+    parts = [body]
+    parts.append(box('bedfloor', (1.98, 1.76, .06), (0, -1.37, 1.06), 'woodDark', .02))
+    parts.append(box('grille', (1.1, .08, .3), (0, 2.42, 1.0), 'chrome', .04))
     for k in (-1, 0, 1):
-        parts.append(box('slat', (1.4, .06, .05), (0, 2.4, 1.08 + k * .13), 'trim', 0))
-    parts.append(tube('bull1', [(-1.0, 2.58, .74), (1.0, 2.58, .74)], .07, 'trim'))
-    parts.append(tube('bull2', [(-.9, 2.58, 1.32), (.9, 2.58, 1.32)], .06, 'trim'))
-    for s in (-.6, .6):
-        parts.append(tube('bullv', [(s, 2.36, .6), (s, 2.58, .7), (s, 2.58, 1.36), (s, 2.36, 1.45)], .06, 'trim'))
-    parts.append(box('bumper_r', (2.4, .22, .22), (0, -2.36, .62), 'trim', .07))
-    parts.append(box('roofbar', (1.6, .22, .13), (0, .25, 2.68), 'trim', .05))
-    for k in range(4):
-        parts.append(cyl('roofl', .12, .1, (-.54 + k * .36, .4, 2.7), 'lamp', 'Y', .02, verts=14))
-    parts.append(cyl('stack', .1, 1.75, (-.92, -.5, 2.2), 'chrome', 'Z', .02, verts=12))
-    parts.append(cyl('stacktop', .13, .1, (-.92, -.5, 3.1), 'trim', 'Z', .02, verts=12))
-    parts.append(crate_parts(.9, (-.08, -1.18, 1.26), .12))
+        parts.append(box('slat', (1.0, .06, .04), (0, 2.46, 1.0 + k * .09), 'trim', 0))
+    lamp_pair(parts, 2.4, 1.0, .82, .17)
+    for s in (-1, 1):
+        parts.append(box('tail', (.24, .08, .32), (s * .92, -2.42, 1.2), 'tail', .04))
+        parts.append(box('mirror', (.12, .2, .2), (s * 1.24, .7, 1.72), 'trim', .05))
+    parts.append(box('bumper_f', (2.36, .24, .22), (0, 2.44, .56), 'chrome', .09, 3))
+    parts.append(box('bumper_r', (2.36, .24, .22), (0, -2.44, .56), 'chrome', .09, 3))
+    parts.append(crate_parts(.8, (.1, -1.4, 1.09), .1))
     return join('hauler', parts)
 
 
-def dart():
-    body = slab('dart_body', [(-1.38, .42), (1.15, .42), (1.78, .6), (1.74, .78), (1.0, .96), (-1.38, 1.0)], 1.42, taper=.88, bev=.16)
-    parts = [body]
-    parts.append(box('seat', (.92, .82, .14), (0, -.3, 1.0), 'trim', .05))
-    parts.append(box('seatback', (.82, .16, .6), (0, -.68, 1.3), 'trim', .06, rot=(.2, 0, 0)))
-    # driver: suit, arms on the wheel, helmet with a visor
-    parts.append(box('torso', (.62, .4, .62), (0, -.4, 1.36), 'suit', .14, 3))
-    parts.append(tube('arms', [(-.3, -.32, 1.52), (-.24, .1, 1.3), (0, .3, 1.36), (.24, .1, 1.3), (.3, -.32, 1.52)], .085, 'suit'))
-    parts.append(cyl('wheel', .2, .05, (0, .32, 1.38), 'trim', rot=(math.radians(60), 0, 0), bev=.01, verts=16))
-    helmet = ball('helmet', .34, (0, -.32, 1.88), 'helmet', seg=20)
+def fender(name, x, y, r, width, mat='paint', arc=150):
+    """A curved mudguard over a wheel: part of a tube around the wheel, a little bigger than the tyre."""
     bm = bmesh.new()
-    bm.from_mesh(helmet.data)
-    bm.to_mesh(helmet.data)
-    bm.free()
-    helmet.data.transform(Matrix.Translation(helmet.location))
-    helmet.location = (0, 0, 0)
-    paint_faces(helmet, [((0, 0, 1.78), (0, 0, 1)), ((0, 0, 1.98), (0, 0, 1))],
-                lambda c, n: 'visor' if 1.78 < c.z < 1.98 and n.y > .25 else ('paint' if c.z > 2.1 else None))
-    parts.append(helmet)
+    n = 16
+    ring_o, ring_i = [], []
+    a0 = math.radians(90 - arc / 2)
+    for k in range(n + 1):
+        a = a0 + math.radians(arc) * k / n
+        for lst, rr in ((ring_o, r + .2), (ring_i, r + .12)):
+            lst.append([bm.verts.new((x + s * width / 2, y + math.cos(a) * rr, r + math.sin(a) * rr)) for s in (-1, 1)])
+    for k in range(n):
+        o0, o1, i0, i1 = ring_o[k], ring_o[k + 1], ring_i[k], ring_i[k + 1]
+        bm.faces.new((o0[0], o1[0], o1[1], o0[1]))
+        bm.faces.new((i0[1], i1[1], i1[0], i0[0]))
+        bm.faces.new((o0[0], i0[0], i1[0], o1[0]))
+        bm.faces.new((o1[1], i1[1], i0[1], o0[1]))
+    for e in (0, n):
+        o, i = ring_o[e], ring_i[e]
+        bm.faces.new((o[0], o[1], i[1], i[0]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = obj_from_bm(name, bm, mat)
+    bevel(ob, .03, 2)
+    return bake(ob)
+
+
+def dart():
+    """An open dune buggy: a rounded tub, roll cage, an empty seat, big rear tyres, mudguards and a wing."""
+    W = WHEELS['dart']
+    body = loft('dart_body', [
+        (1.92, .5, .42, .62, .48, .74, .42),
+        (1.4, .44, .62, .62, .7, .95, .62),
+        (.5, .42, .7, .62, .76, 1.04, .7),
+        (-.9, .42, .72, .62, .76, 1.08, .72),
+        (-1.45, .46, .62, .62, .68, 1.0, .6)])
+    subtract(body, [box('cockpit', (1.08, 1.2, 1.2), (0, -.3, 1.5), 'trim', 0)])
+    parts = [body]
+    parts.append(box('seat', (.9, .9, .1), (0, -.35, .96), 'trim', .04))
+    parts.append(box('seatback', (.8, .16, .62), (0, -.78, 1.28), 'trim', .07, rot=(.2, 0, 0)))
+    parts.append(cyl('wheel', .2, .05, (0, .3, 1.36), 'trim', rot=(math.radians(60), 0, 0), bev=.01, verts=16))
+    parts.append(cyl('column', .04, .4, (0, .5, 1.22), 'trim', rot=(math.radians(60), 0, 0), bev=0, verts=8))
+    parts.append(box('dash', (1.0, .22, .2), (0, .62, 1.14), 'trim', .06))
     for s in (-1, 1):
-        parts.append(tube('cage', [(s * .64, .72, .95), (s * .56, -.15, 2.12), (s * .56, -.72, 2.12), (s * .6, -.72, .98)], .07, 'trim'))
-        parts.append(tube('cageb', [(s * .56, -.72, 2.12), (s * .45, -1.38, 1.18)], .06, 'trim'))
-        parts.append(box('fender_f', (.5, .95, .09), (s * .98, .95, 1.06), 'paint', .04))
-        parts.append(box('fender_r', (.7, 1.2, .09), (s * 1.03, -.95, 1.42), 'paint', .04))
-        parts.append(tube('strut_f', [(s * .62, .95, .82), (s * .95, .95, 1.03)], .05, 'trim'))
-        parts.append(tube('strut_r', [(s * .55, -.95, .95), (s * 1.0, -.95, 1.38)], .05, 'trim'))
-        parts.append(cyl('head', .13, .08, (s * .42, 1.8, .78), 'lamp', 'Y', .02, verts=14))
-        parts.append(box('tail', (.24, .06, .14), (s * .48, -1.42, .88), 'tail', .02))
+        parts.append(tube('cage', [(s * .62, .62, .98), (s * .56, -.1, 2.14), (s * .56, -.8, 2.14), (s * .6, -.8, 1.0)], .07, 'trim'))
+        parts.append(tube('cageb', [(s * .56, -.8, 2.14), (s * .45, -1.42, 1.2)], .06, 'trim'))
+        parts.append(tube('strut_f', [(s * .6, .95, .7), (s * .98, .95, .5)], .06, 'trim'))
+        parts.append(tube('strut_r', [(s * .6, -.95, .78), (s * 1.02, -.95, .66)], .07, 'trim'))
+        parts.append(cyl('head', .14, .1, (s * .4, 1.86, .76), 'lamp', 'Y', .03, verts=16))
+        parts.append(box('tail', (.24, .06, .14), (s * .46, -1.46, .86), 'tail', .02))
         parts.append(cyl('pipe', .08, .55, (s * .3, -1.82, 1.32), 'chrome', rot=(math.radians(55), 0, 0), bev=.02, verts=12))
-    parts.append(tube('cagetop', [(-.56, -.15, 2.12), (.56, -.15, 2.12)], .07, 'trim'))
-    parts.append(tube('cagetop2', [(-.56, -.72, 2.12), (.56, -.72, 2.12)], .07, 'trim'))
-    parts.append(tube('nosebar', [(-.72, 1.95, .55), (.72, 1.95, .55)], .08, 'trim'))
-    parts.append(box('engine', (.98, .62, .5), (0, -1.45, 1.02), 'engine', .08))
-    parts.append(box('enginetop', (1.02, .66, .07), (0, -1.45, 1.29), 'chrome', .03))
-    parts.append(box('wing', (1.5, .4, .06), (0, -1.6, 1.78), 'paint', .03))
+    for x, y, r, w in W:
+        parts.append(fender('fender', x, y, r, w + .14, arc=130 if y > 0 else 150))
+    parts.append(tube('cagetop', [(-.56, -.1, 2.14), (.56, -.1, 2.14)], .07, 'trim'))
+    parts.append(tube('cagetop2', [(-.56, -.8, 2.14), (.56, -.8, 2.14)], .07, 'trim'))
+    parts.append(tube('nosebar', [(-.7, 2.02, .55), (.7, 2.02, .55)], .08, 'trim'))
+    parts.append(box('engine', (.96, .62, .5), (0, -1.5, 1.0), 'engine', .1, 3))
+    parts.append(box('enginetop', (1.0, .66, .07), (0, -1.5, 1.27), 'chrome', .03))
+    parts.append(box('wing', (1.56, .46, .07), (0, -1.66, 1.86), 'paint', .03, rot=(-.12, 0, 0)))
     for s in (-1, 1):
-        parts.append(tube('wingpost', [(s * .4, -1.5, 1.3), (s * .4, -1.58, 1.76)], .045, 'trim'))
+        parts.append(box('wingend', (.06, .5, .26), (s * .78, -1.66, 1.82), 'paint', .02))
+        parts.append(tube('wingpost', [(s * .4, -1.52, 1.25), (s * .4, -1.62, 1.84)], .045, 'trim'))
     return join('dart', parts)
 
 
 def slider():
+    """A low wedge sports car: long sloping nose, low glass canopy, flat engine deck and a ducktail."""
     W = WHEELS['slider']
-    body = slab('slider_body', [(-2.0, .3), (2.0, .3), (2.1, .48), (1.98, .66), (.55, .98), (-1.7, 1.02), (-2.03, .9)], 2.12,
-                taper=.92, bev=.15, cut=arches(W, .12))
-    cab = slab('slider_cab', [(-1.4, .92), (.6, .92), (-.15, 1.42), (-1.0, 1.45), (-1.48, 1.12)], 1.74, taper=.78, bev=.14)
-    paint_faces(cab, cabin_planes(.62, .28, -1.12, 1.0, 1.38), glass_rule(cab, .62, .28, -1.12, 1.0, 1.38))
-    parts = [body, cab]
-    parts.append(box('splitter', (2.2, .4, .07), (0, 1.95, .33), 'trim', .03))
-    parts.append(box('diffuser', (1.9, .3, .14), (0, -1.98, .38), 'trim', .04))
-    parts.append(box('ducktail', (1.96, .36, .1), (0, -1.86, 1.03), 'paint', .04, rot=(-.3, 0, 0)))
+    body = loft('slider_body', [
+        (2.1, .3, .8, .38, .9, .44, .82),
+        (1.94, .26, .98, .4, 1.05, .52, .96),
+        (.8, .26, 1.03, .5, 1.08, .8, 1.0),
+        (.12, .26, 1.03, .52, 1.08, 1.3, .7),
+        (-.7, .26, 1.03, .54, 1.08, 1.33, .72),
+        (-1.45, .26, 1.03, .56, 1.08, 1.0, .98),
+        (-1.92, .28, 1.0, .58, 1.06, 1.04, .98),
+        (-2.06, .36, .9, .55, .96, .98, .9)])
+    wheel_wells(body, W, .08)
+    windows(body, .08, -.95, .9, 1.27, .6, ws=(.1, .85), rw=(-1.45, -.65))
+    parts = [body]
+    parts.append(box('splitter', (2.1, .36, .07), (0, 1.98, .3), 'trim', .03))
+    parts.append(box('diffuser', (1.9, .3, .16), (0, -2.02, .38), 'trim', .05))
     for s in (-1, 1):
-        parts.append(box('head', (.5, .1, .12), (s * .62, 2.0, .62), 'lamp', .03, rot=(-.35, 0, 0)))
-        parts.append(box('tail', (.5, .08, .12), (s * .62, -2.02, .76), 'tail', .03))
-        parts.append(box('intake', (.06, .62, .22), (s * 1.03, -.45, .62), 'trim', .03))
-        parts.append(box('mirror', (.18, .14, .12), (s * .96, .32, 1.02), 'paint', .04))
-        parts.append(box('sill', (.06, 1.5, .1), (s * 1.06, 0, .36), 'trim', .03))
+        parts.append(box('head', (.52, .1, .12), (s * .6, 2.02, .56), 'lamp', .04, rot=(-.4, 0, 0)))
+        parts.append(box('tail', (.56, .08, .12), (s * .58, -2.07, .82), 'tail', .04))
+        parts.append(box('mirror', (.2, .14, .12), (s * .98, .2, 1.06), 'paint', .05))
     for s in (-.22, .22):
-        parts.append(cyl('pipe', .09, .3, (s, -2.08, .4), 'chrome', 'Y', .02, verts=12))
+        parts.append(cyl('pipe', .09, .3, (s, -2.1, .42), 'chrome', 'Y', .02, verts=12))
+    parts.append(box('ducktail', (1.9, .42, .08), (0, -1.84, 1.0), 'paint', .03, rot=(.3, 0, 0)))
     return join('slider', parts)
 
 
@@ -647,10 +756,43 @@ def previews(models):
         for wo in wheels:
             wo.hide_render = abs(wo.location.x - ob.location.x) > 3
         target = Vector((ob.location.x, 0, .9))
-        cam.location = target + Vector((7.5, 8.5, 6.5))
+        cam.location = target + Vector((8.2, 6.2, 3.6))
         cam.rotation_euler = (target - cam.location).to_track_quat('-Z', 'Y').to_euler()
         sc.render.filepath = os.path.join(HERE, 'previews', name + '.png')
         bpy.ops.render.render(write_still=True)
+    lineup(models, cam, sc)
+
+
+def lineup(models, cam, sc):
+    """The four cars in their player colours on wooden plinths, like the lobby cards."""
+    for o in COLL.objects:
+        o.hide_render = True
+    cols = {'rally': (.75, .04, .03, 1), 'hauler': (.03, .2, .75, 1), 'dart': (.95, .62, .02, 1), 'slider': (.03, .5, .1, 1)}
+    for k, name in enumerate(['rally', 'hauler', 'dart', 'slider']):
+        x0 = (k - 1.5) * 6.2
+        ob = bpy.data.objects.new(name + '_lineup', models[name].data.copy())
+        ob.location = (x0, 0, .36)
+        COLL.objects.link(ob)
+        m = bpy.data.materials['paint'].copy()
+        m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = cols[name]
+        for i, sl in enumerate(ob.data.materials):
+            if sl and sl.name == 'paint':
+                ob.data.materials[i] = m
+            if sl and sl.name == 'rim' and name == 'dart':
+                ob.data.materials[i] = m
+        for wx, wy, r, wd in WHEELS[name]:
+            wo = bpy.data.objects.new('w', models['wheel'].data)
+            wo.location = (x0 + wx, wy, r + .36)
+            wo.scale = (wd, r, r)
+            COLL.objects.link(wo)
+        plinth = cyl('plinth', 2.7, .36, (x0, 0, .18), 'wood', 'Z', bev=.08, seg=3, verts=40)
+        plinth.hide_render = False
+    sc.render.resolution_x, sc.render.resolution_y = 1200, 420
+    cam.data.lens = 50
+    cam.location = Vector((-3, 31, 10.5))
+    cam.rotation_euler = (Vector((0, 0, 1.0)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    sc.render.filepath = os.path.join(HERE, 'previews', 'lineup.png')
+    bpy.ops.render.render(write_still=True)
 
 
 if __name__ == '__main__':

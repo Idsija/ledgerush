@@ -21,7 +21,7 @@ function toyModel(name){
 // ---------- materials ----------
 // [colour, roughness, metalness, emissive]
 const TOY_MATS={
-  white:[0xf6f3ec,.32,0],trim:[0x1f2024,.5,0],glass:[0x16222e,.06,.2],chrome:[0xdfe2e6,.22,1],lamp:[0xfff6d8,.3,0,0xffe7a8],
+  white:[0xf6f3ec,.32,0],trim:[0x1f2024,.5,0],glass:[0x243a52,.06,.2],chrome:[0xdfe2e6,.22,1],lamp:[0xfff6d8,.3,0,0xffe7a8],
   tail:[0xc0231a,.35,0],tyre:[0x202024,.72,0],rim:[0xd9dbde,.28,.35],wood:[0xd39a5a,.62,0],woodDark:[0x6e4220,.7,0],
   helmet:[0xf6f4ef,.2,0],visor:[0x0e1820,.05,.3],suit:[0x2c5bb5,.5,0],engine:[0x5a5c62,.4,.6],
   block:[0xffffff,.42,0],cover:[0xffffff,.55,0],pages:[0xf3ead6,.8,0],gem:[0xa84cf0,.08,.1,0x5a1690],paint:[0xffffff,.3,0]};
