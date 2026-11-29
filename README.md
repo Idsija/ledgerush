@@ -223,13 +223,28 @@ With the system's *reduce motion* setting on, the camera does not shake, boostin
 
 ## Themes
 
-The Theme button in the lobby plays any track, hand-made or random, as **Day**, **Night** or **Winter**. Themes change the look only; every car handles the same in all three.
+The Theme button in the lobby plays any track, hand-made or random, as **Day**, **Night**, **Winter** or **Playroom**. Themes change the look only; every car handles the same in all four.
 
 - **Day** is the original warm meadow.
 - **Night** has a dark blue sky with stars and a moon, street lamps with pools of light on the road, and working car lights: each car throws a headlight beam ahead and its tail lights flare red when it brakes, so you can see who is slowing down in the dark.
 - **Winter** has snow on the ground and on the pines, snow banks behind the rails, ice floes on the water and falling snow.
+- **Playroom** is a toy track on a wooden floor in warm window light. The road is a smooth dark track with red and white kerbs, glossy orange sides and blue guard rails on posts, under a chequered start gantry, and it stands on stacks of painted wooden blocks and books instead of trestles. A play rug with a printed town lies under the track, a blue toy river runs across the floor, and block houses, towers, book piles and crates lie around. The cars are glossy toy models (see [Playroom models](#playroom-models)) in the player's colour, the dust puffs are round, the gems are cut and glowing, and the score chips at the top become rounded toy-box pills. The floor is flat, so a car that falls lands on the floor or splashes into the toy river. The camera sits closer and lower than in the other themes (`cam` in the playroom row of `THEMES`), so the cars read bigger and the stacks show under the road; that also means a little less road ahead and a tighter screen in classic. Picking the Playroom also switches the Look to clean (the Look button still turns the PS1 filter back on).
 
 The host's theme is used by everyone in a network game; a guest's own choice comes back when they leave. Both the PS1 and clean looks work with every theme. Add a theme by adding a row to `THEMES` in `js/theme.js`.
+
+### Playroom models
+
+The toy cars (Rally, Hauler, Dart and Slider), their wheels, the blocks, roof and arch blocks, books, crate and gem are made in Blender by a script, `blender/build_assets.py`, and saved to `js/models.js` as plain data (positions, normals and triangles for each material), so the game still loads with no build step and no model loader. The road itself stays generated in the game, so random tracks get the same look: the block and book stacks are placed under whatever track comes out (`toyStack` in `js/toy.js`).
+
+To change a model, edit `blender/build_assets.py` and run it with Blender 4.1 or newer from the repository root:
+
+```sh
+blender -b -P blender/build_assets.py              # with the Blender app
+pip install bpy && python blender/build_assets.py   # or with Blender's Python module
+python blender/build_assets.py --previews           # also renders blender/previews/*.png with Cycles
+```
+
+It rewrites `js/models.js` and saves every asset side by side in `blender/playroom.blend` to look at or tweak by hand (the game only reads `js/models.js`, so run the script again after a change). Sizes are in game units; the wheel positions in `WHEELS` must match `TOY_CARS` in `js/cars.js`, where the game also keeps the exhaust pipe ends. The game picks its own material for each material name (`TOY_MATS` in `js/toy.js`) and tints `paint` with the player's colour, so one model serves all four seats.
 
 ## Sound
 
@@ -264,6 +279,8 @@ There is no build step. `index.html` holds the page markup and loads `style.css`
 |---|---|
 | `js/core.js` | Constants, `SPECS` (car table), `FEEL` (shared handling), `CAM` (camera), `clamp`, `mulberry` (seeded random), `store` (localStorage) |
 | `js/scene.js` | Renderer, scene, lights, paper textures and materials, the meadow, river and scenery around the track, `groundAt` |
+| `js/models.js` | The Playroom's Blender models as data, written by `blender/build_assets.py` |
+| `js/toy.js` | The Playroom theme: decoding the models, toy materials and reflections, floor, rug, toy river, room, the block and book stacks under the road, the toys on the floor, the start gantry |
 | `js/track.js` | Track recipes (`CLASSIC`, `RIDGE`, `TRACKS`), `sampleLoop`, `shapeHeights`, `analyzeLoop`, `randomTrack` |
 | `js/road.js` | The current track (`N`, `PX`, `PZ`, `PY`, `TX`, `TZ`, `NX`, `NZ`, `HW`, `RAIL`, `CROSS`, `CROSSINGS`, `BRIDGE`), `buildTrack` (road mesh, rails, trestles), and road queries (`nearest`, `surfY`, `slopeAt`, `deckAt`, `baseY`) |
 | `js/cars.js` | Car models, wreck flames, dents, and the lobby car previews |

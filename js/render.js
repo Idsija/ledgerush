@@ -13,8 +13,8 @@ function camPos(T,D,th,yaw){camP.set(T.x-Math.sin(yaw)*D*Math.cos(th),T.y+D*Math
 function aimCamera(dt,v){
   let dist;setNear(20);
   if(state==='lobby'){
-    lobbyAng+=dt*.05;const R=190;
-    camera.position.set(Math.sin(lobbyAng)*R,170,Math.cos(lobbyAng)*R);camera.lookAt(0,-10,0);dist=250;
+    lobbyAng+=dt*.05;const R=154;
+    camera.position.set(Math.sin(lobbyAng)*R,114,Math.cos(lobbyAng)*R);camera.lookAt(0,-10,0);dist=215;
   }else if(state==='podium'&&podium&&!v){
     podiumCamera(dt);setNear(2);dist=40;viewReach=40;
   }else if(v&&v.over){
@@ -43,7 +43,7 @@ function aimCamera(dt,v){
   camera.updateMatrixWorld();
   return dist;
 }
-// tags that float over the cars: held item, missile warning, off-screen countdown
+// tags that float over the cars: held item, missile warning, off-screen transponder countdown
 function placeTags(dt,list){
   for(const c of list){
     const on=state!=='lobby'&&c.alive&&!c.falling&&!c.off,hasItem=on&&!!c.item,hunted=on&&missiles.some(p=>p.t===c&&!p.missed),edge=state==='race'&&c.alive&&c.off;
@@ -56,7 +56,9 @@ function placeTags(dt,list){
     if(hasItem&&c.mine){c.heldT=(c.heldT||0)+dt;if(c.heldT>10){c.heldT=-5;showItem(c,c.item)}}else c.heldT=0;
     if(hasItem){tagAt(c.tag,c,dy);dy-=34;if(c.tagT>0&&(c.tagT-=dt)<=0)c.tag.classList.remove('open')}
     if(hunted){tagAt(c.warn,c,dy);dy-=30}
-    if(edge){const t=NAMES[c.slot]+' '+Math.max(0,graceOf(c)-c.offT).toFixed(1);if(c.edge._t!==t){c.edge._t=t;c.edge.innerHTML=shapeIcon(c.slot,14)+t}
+    if(edge){const raw=NAMES[c.slot].toUpperCase()+' '+Math.max(0,graceOf(c)-c.offT).toFixed(1)+'s',
+        t=c.edgeX<-.75?'◂ '+raw:c.edgeX>.75?raw+' ▸':c.edgeY>.7?raw+' ▴':raw+' ▾';
+      if(c.edge._t!==t){c.edge._t=t;c.edge.innerHTML=shapeIcon(c.slot,14)+t}
       c.edge.style.transform=`translate(${((clamp(c.edgeX,-.92,.92)*.5+.5)*innerWidth).toFixed(1)}px,${((-clamp(c.edgeY,-.86,.86)*.5+.5)*innerHeight).toFixed(1)}px) translate(-50%,-50%) translateY(${(c.slot-1.5)*24}px)`}
   }
 }
@@ -70,7 +72,7 @@ function drawView(dt,v,multi){
   const tl=multi?(v.car?[v.car]:[]):cars.slice();tl.multi=multi;placeTags(dt,tl);
   scene.fog.near=(dist+(state==='lobby'?140:45))*TH.fogK;scene.fog.far=(dist+(state==='lobby'?420:250))*TH.fogK;
   const ct=state==='lobby'?origin:v?v.t:camT;
-  sun.position.set(ct.x+52,98,ct.z-32);sun.target.position.copy(ct);
+  const sa=TH.sunAt||SUN_AT;sun.position.set(ct.x+sa[0],sa[1],ct.z+sa[2]);sun.target.position.copy(ct);
   const sc=sun.shadow.camera,e=state==='lobby'?170:v&&v.over?Math.min(280,v.H*1.3):Math.min(280,Math.max(60,viewReach*1.05));
   if(sc.right!==e){sc.left=-e;sc.right=e;sc.top=e;sc.bottom=-e;sc.updateProjectionMatrix()}
   if(look==='clean'){const x=VR.x*W,y=(1-VR.y-VR.h)*Hh,w=VR.w*W,h=VR.h*Hh;
@@ -169,6 +171,7 @@ function sync(dt){
   }
   ghostSync();trialHud();
   waterTex.offset.y=(waterTex.offset.y-dt*.03)%1;
+  if(TH.toy&&toyTrackGroup.userData.river){const t=toyTrackGroup.userData.river;t.offset.y=(t.offset.y-dt*.05)%1}
   cloudGroup.rotation.y+=dt*.004;
   themeTick(dt);
   updateFx(dt);
@@ -181,9 +184,9 @@ function sync(dt){
   if(look!=='clean'){renderer.setRenderTarget(null);renderer.render(postScene,postCam)}
   const clock=battle&&$('clock');
   if(clock){const left=Math.max(0,Math.ceil(battleWin-roundTime)),s=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
-    if(clock.textContent!==s){clock.textContent=s;clock.classList.toggle('low',left<=10)}}
+    if(clock.textContent!==s){clock.textContent=s;clock.parentElement.classList.toggle('low',left<=10)}}
 }
-const origin=new THREE.Vector3();
+const origin=new THREE.Vector3(),SUN_AT=[52,98,-32];
 // PS1 pass: draw the scene small, then blow it up with hard pixels, ordered dithering and 15-bit-style colour
 const rt=new THREE.WebGLRenderTarget(320,180,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
 // depth and stencil: the stencil keeps see-through car silhouettes off the cars' own visible pixels
@@ -204,8 +207,8 @@ const postMat=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniform
       c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));
       float d=(b4(px)-.5)/22.;c=floor(clamp(c+d,0.,1.)*28.+.5)/28.;gl_FragColor=vec4(c,1.);}`});
 postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMat));
-const LOOKS=['ps1','clean'],LOOKNAME={ps1:'Look: PS1',clean:'Look: clean'};
-let look=store.get('lr2-look','ps1');if(!LOOKS.includes(look))look='ps1';
+const LOOKS=['clean','ps1'],LOOKNAME={ps1:'Look: PS1',clean:'Look: Clean'};
+let look=store.get('lr2-look','clean');if(!LOOKS.includes(look))look='clean';
 function resize(){
   renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   const h=Math.max(180,Math.min(300,Math.round(innerHeight*.6))),w=Math.max(1,Math.round(h*camera.aspect));
