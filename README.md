@@ -2,7 +2,7 @@
 
 An original top-down 3D couch party racer for the browser, built with Three.js.
 
-The track is a hand-painted storybook cardboard road on popsicle-stick stilts above Paper Mario-inspired scalloped-grass hills, cozy folded-paper cottages, and a flowing sky-aqua stream, and most of it has no fences. In the classic mode the camera follows whoever is leading. Fall off the road, or stay off the screen for 2 seconds, and you're out. The last car still on screen scores a point, and the first to 5 points wins. In battle mode everyone gets their own view and you knock each other off the road instead.
+The track is a hand-painted storybook cardboard road on popsicle-stick stilts above Paper Mario-inspired scalloped-grass hills, cozy folded-paper cottages, and a flowing sky-aqua stream, and most of it has no fences. In the classic mode the camera follows whoever is leading. Fall off the road, or stay off the screen for a second and a half, and you're out. Points are a tug of war: everyone starts on 4 of 8, the last car still on screen takes a point, the first one out loses one, and the first to 8 wins. In battle mode everyone gets their own view and you knock each other off the road instead.
 
 It plays on one shared screen, and other devices on the same network can join the same game.
 
@@ -43,7 +43,7 @@ Each person's card has an **Assist** button for new players, younger kids and an
 
 - near an open edge (no fence) the car is eased back toward the middle of the road: sliding outward is damped and a gentle push brings it in;
 - if it slides off anyway, it bounces back onto the road like a Pogo spring ledge save, once every 5 seconds;
-- in classic and grand prix it may stay off screen for 3 seconds instead of 2.
+- in classic and grand prix it may stay off screen for 2.25 seconds instead of 1.5.
 
 Assist leaves fences, bridges, drop shortcuts onto a road below and time trial alone, and it does nothing to CPU cars. The numbers are in `ASSIST` in `js/items.js`. In the persona sessions (below) it cut the falls of the five beginner drivers from 18 to 6 over the same play time, and their rounds lasted about twice as long.
 
@@ -51,7 +51,7 @@ Assist leaves fences, bridges, drop shortcuts onto a road below and time trial a
 
 The **Mode** button in the lobby switches between five modes.
 
-- **Classic**: 2 to 4 cars on one shared screen. Fall off the road or stay off screen for 2 seconds and you are out of the round. The last car left scores a point, and the first to 5 points wins.
+- **Classic**: 2 to 4 cars on one shared screen. Fall off the road or stay off screen for 1.5 seconds and you are out of the round. Points are a tug of war on a bar of 8: everyone starts on 4, the last car left takes a point and the first car out loses one; the others keep what they have (with two cars +1 and −1). Cars that go out in the same moment share the better place, so when the last two go out together neither gains. Nobody drops below 0, and the first to 8 wins the match. A leader who goes out first drops back, so a match stays open. After 5 minutes of racing the end game starts: nobody loses points any more, so the match comes to an end. The round-end line shows what everyone gained or lost. This follows Mashed's own battle mode as it shows in footage of the game. The table is `TUG` and the target `WIN` in `js/core.js`.
 - **Battle**: everyone gets their own view, so nobody is out for falling behind. On one device the screen splits per player; with three players the fourth quarter shows an overview. The **Win** button picks how a battle ends:
   - **3 crashes**: every fall costs a life, the third one puts you out, and the last car left wins.
   - **2, 3 or 5 minutes**: when the clock runs out the best score wins. You get 1 point for knocking a rival off the road and lose 1 each time you fall. A fall counts as a knock-off for the last car that hit you in the 3.5 seconds before it. Ties go to the car with fewer crashes.
@@ -117,21 +117,26 @@ Hold a slide for about half a second and straighten up to get a drift boost. The
 
 ## Weapons and gadgets
 
-Drive through a purple gem to pick one up. You hold one at a time. Its icon floats over your car and sits next to your name at the top. When you pick one up, a label says what it does and which key uses it, and if you are still holding it 10 seconds later the label comes back. A red **Incoming!** tag shows over a car that a Seeker missile is chasing, and a red ring on the road marks where a mortar shell is about to land.
+Drive near a purple gem to pick one up: a car with empty hands takes one within 3.5 m, and a gem within 7 m drifts toward it, so you need not drive right over it. A gem comes back 5 seconds after it is taken (`GEM` in `js/items.js`). You hold one at a time. Its icon floats over your car and sits next to your name at the top. When you pick one up, a label says what it does and which key uses it, and if you are still holding it 10 seconds later the label comes back. A red **Incoming!** tag shows over a car that a Seeker missile is chasing, and a red ring on the road marks where a mortar shell is about to land.
 
-Every item has a use and a counter, because in Ledge Rush you lose by being knocked off the road or off the screen.
+Every item has a use and a counter, because in Ledge Rush you lose by being knocked off the road or off the screen. Weapons are meant to decide most rounds: a blast, a round or a Scattergun shot that hits a car within 4.5 m of an open drop also pushes it out toward the edge, and `WPN` in `js/items.js` scales every hit. In simulated classic rounds (`node tools/kocheck.js`, see **Tuning**) about three knock-outs in four between CPU drivers, and two in three with people in the field, come within 2.5 seconds of a weapon hit or while dazzled by a Flash; before this tuning it was about one in seven.
 
 | Item | What it does | How to beat it |
 |---|---|---|
 | Grapple | Hooks the nearest car ahead on the road (up to about 75 m along it) and reels you in toward it for about a second, dragging it back a little. A catch-up tool for the back of the pack, or a way to close in for a shove. It never hooks across a gap to another part of the track | Shield, or get off the road it is following |
-| Rattler | Fires a burst of ten rounds straight ahead. Each hit knocks a car sideways and twists it. The rounds also set off mines and shoot down missiles | Get out of the line of fire, or shield |
-| Seeker | A missile that follows the road to the leader (in battle, the nearest rival) and blows up on the first car it touches | It turns only so fast: swerve late and it flies past and burns out. A car in its path takes the hit instead. Rounds shoot it down |
-| Mortar | Lobs a shell at the car ahead (or down the road if nobody is there). It lands about a second later with a big blast | The red ring shows where: drive out of it |
-| Scattergun | One wide blast straight ahead at close range (about 17 m): every car in the cone is thrown along the shot and out to its side, toward the edge, and the shooter is kicked back a little. It also sets off mines and downs missiles in the cone | Don't sit right in front of someone, or shield |
-| Mine | Dropped behind you; arms after 0.6 seconds and blows up under the next car, throwing everything near it. Blasts set off other mines close by | Drive round it, hop it, or shoot it |
-| Oil slick | A wide slick poured behind you; the next four cars through it lose their grip and spin | Drive round it, hop it, or shield |
+| Rattler | A machine gun: a stream of about 50 rounds straight ahead. Its laser sight turns red when it locks on, and the stream bends toward a locked car. Each hit knocks a car sideways and twists it. The rounds also set off mines and shoot down missiles | Get out of the beam, or shield |
+| Seeker | A homing missile: its laser sight turns red on a lock, and then it hunts that car; without a lock it follows the road to the leader (in battle, the nearest rival). It blows up on the first car it touches | It turns only so fast: swerve late and it flies past and burns out. A car in its path takes the hit instead. Rounds shoot it down |
+| Mortar | Lobs three shells, one after another, at the car ahead (or down the road if nobody is there). Each lands about a second later with a big blast | The red ring shows where: drive out of it |
+| Scattergun | A shotgun blast out of each side of your car at once (about 15 m), so it can hit two cars beside you. They are thrown out toward the edge, light cars into the air. It also sets off mines and downs missiles | Don't sit beside someone, or shield |
+| Mines | Three dropped behind you, one after another; each arms after a second (its red light comes on) and blows up under the next car, throwing everything near it. Blasts set off other mines close by | Drive round it, hop it, or shoot it |
+| Oil slick | A trail of oil behind you; a car that drives through it loses its grip and spins |
+| Flamethrower | Fire out of the back for a couple of seconds, and a little push forward. Cars in the fire slow, twist and get scorched | Don't tailgate, or shield |
+| Barrel bomb | Lobs two explosive barrels up and back; steer while they go to swing them to that side. Each blows up where it lands or on a car it hits | Watch where they land |
+| Flash | A bright flash that washes out everyone else's view for a few seconds; CPU drivers drive half blind | Slow down and hold your line | Drive round it, hop it, or shield |
 | Shield | For 5 seconds every weapon bounces off and you are hard to shove | Wait it out |
 | Pogo spring | Hops over oil, mines and corners, or bounces you back onto the road right after sliding off a ledge | |
+
+**Airstrike.** In classic, grand prix and a battle to 3 crashes, a car that is out gets a crosshair a second later while two or more cars still race. Its steering moves the crosshair and its item key drops a bomb from above, which lands 1.2 seconds later; then it reloads for 6.5 seconds. It is for harassing the leader, not for deciding every round. Hold the crosshair on a car for 0.75 seconds and it locks on: the ring turns red and rides along with that car, and a bomb dropped on a lock drifts toward where the car will be when it lands, so a hard brake or a late swerve can still beat it. Knocked-out CPU drivers lock on before they drop. The numbers are in `STRIKE` in `js/arsenal.js`.
 
 Weapons work on hills, bridges and drops: rounds climb with the road and fly straight on over a crest or a gap, blasts only reach cars on about the same level (a car on a bridge is safe from a blast on the road underneath), and the Seeker and Mortar aim at the height of their target.
 
@@ -171,7 +176,7 @@ In classic and grand prix the cars line up on a staggered grid, each one half a 
 
 ## Camera
 
-The camera has a wide lens and sits behind and above the cars, so the road narrows toward the top of the screen. Roads are about nine cars wide. In classic the camera follows the leader and turns with the road, so the way ahead always points up the screen; it leans into a bend a little before the leader gets there, and with several cars racing it turns with the group, a moment after the leader. When cars spread out it pans back toward the pack and rises, looking more steeply down, so being a bit too fast or too slow widens the view before it costs anyone the round. A car that leaves the screen gets a countdown badge at the screen edge and is out after 2 seconds off screen. Getting back in view cancels the countdown. From 18 seconds into a round the widest view closes in (`CAM.close`). From about half a minute on it is tight, and then it tips to look almost straight down, which shows less road, so somebody has to drop out and two even cars cannot lap for ever. In battle each view follows its own car and looks a little ahead of it.
+The camera has a wide lens and sits behind and above the cars, so the road narrows toward the top of the screen. Roads are about nine cars wide. In classic the camera follows the leader and turns with the road, so the way ahead always points up the screen; it leans into a bend a little before the leader gets there, and with several cars racing it turns with the group, a moment after the leader. When cars spread out it pans back toward the pack and rises, looking more steeply down (from 47° to 64° below the horizon, and from 48 m to 96 m away: about twice the road of the tight view), so being a bit too fast or too slow widens the view before it costs anyone the round. A car that leaves the screen gets a countdown badge at the screen edge and is out after 1.5 seconds off screen (Mashed gives under a second and no warning). Getting back in view cancels the countdown. From 18 seconds into a round the widest view closes in (`CAM.close`). From about half a minute on it is tight, and then it tips to look almost straight down, which shows less road, so somebody has to drop out and two even cars cannot lap for ever. In battle each view follows its own car and looks a little ahead of it.
 
 ## Tracks
 
@@ -220,6 +225,8 @@ All tuning numbers live in four tables in `js/core.js`:
 `node tools/startcheck.js` checks the start of classic rounds. It plays classic rounds in headless Chromium on every track with four hard CPU drivers, four normal ones, and a mixed field (a beginner and an average driver on the persona driver model, plus two normal CPUs), and for every car that goes out it records when, how, and whether a car or a weapon touched it just before. It prints the share of knock-outs in the first 6 seconds per track. Options: `--rounds 100`, `--tracks classic,leap`, `--scen cpu,normal,mixed`, `--early 6`, `--json file`, and `--start '{"fence":0}'` to try other `START` numbers. 100 rounds per track and field take about two and a half minutes.
 
 `node tools/balance.js` checks car balance. It runs CPU-only races in headless Chromium (Playwright needed, as for the tests) on every hand-made track and a random one, and prints per car and track: the solo lap time, the share of Classic rounds won with one car of each type on the grid (25% is even), and knock-offs scored and crashes per Battle match. Options: `--level easy|normal|hard`, `--rounds 120`, `--battles 10`, `--tracks classic,leap`, `--only lap,win,battle`, and `--specs '{"dart":{"maxV":44}}'` or `--feel '{"hill":.5}'` to try new numbers without editing the file. A full run takes about three minutes.
+
+`node tools/kocheck.js` checks what decides classic rounds. It plays classic matches in headless Chromium on every track with four normal CPU drivers (`normal`), four hard ones (`hard`) or two simulated people and two normal CPUs (`mixed`, the persona model of `startcheck.js`), and prints per track: the share of knock-outs a weapon decided, how many cars fell, landed in the water or were left off screen, the average round, and rounds and minutes per match; then the share by weapon, how many cars each weapon hit and how often each item was used per round. A knock-out counts as a weapon's when that weapon hit the car (or a Flash dazzled it) in the 2.5 seconds (`KO.window`) before the car started to fall or first left the screen (`koCause` in `js/items.js`). Options: `--rounds 30`, `--tracks classic,ridge`, `--scen normal,mixed`, `--json file`, and `--set '{"WPN":{"pow":1.5},"STRIKE":{"reload":4}}'` to patch any tuning table for a run. 25 rounds per track and field take about a minute.
 
 ## Persona play sessions
 

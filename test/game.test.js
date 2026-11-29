@@ -624,7 +624,8 @@ test.describe('browser', { skip }, () => {
           setTrack(typeof seed === 'string' ? sampleLoop(TRACKS[name]) : randomTrack(seed));
           slots = [0, 1, 2, 3].map(car => ({ src: 'cpu' + car, car, mode: 'turn' })); startMatch(); __game.sim(3);
           const lapAt = cars.map(() => [0, null, null]); // when each car first reached one and two laps
-          for (let t = 0; t < 80 && cars.some(c => c.prog < 2 * N); t += .25) {
+          // 90 s: weapons hit hard enough to decide most classic rounds, and in practice the pack loses time to them too
+          for (let t = 0; t < 90 && cars.some(c => c.prog < 2 * N); t += .25) {
             __game.sim(.25);
             cars.forEach((c, k) => { for (const l of [1, 2]) if (lapAt[k][l] === null && c.prog >= l * N) lapAt[k][l] = t + .25; });
           }
@@ -636,7 +637,7 @@ test.describe('browser', { skip }, () => {
       assert.deepEqual(page.errors, []);
       for (const r of rows) {
         assert.equal(r.finite, true, r.name);
-        for (const l of r.laps) assert.ok(l >= 2, `${r.name}: every car does two laps in 80 s (${r.laps.map(v => v.toFixed(2)).join(', ')})`);
+        for (const l of r.laps) assert.ok(l >= 2, `${r.name}: every car does two laps in 90 s (${r.laps.map(v => v.toFixed(2)).join(', ')})`);
         // a lap of the second lap's length at an average under 22 units/s would be the old crawl through the bends
         const second = r.lapAt.map(t => t[2] - t[1]);
         const best = Math.min(...second);
@@ -858,6 +859,34 @@ test.describe('browser', { skip }, () => {
     assert.equal(r.state, 'roundover');
     assert.equal(r.track, 'classic');
     assert.match(r.chips, /1\/3 · round 1/);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('classic points are a tug of war: everyone starts on 4, the first out loses one, the last car takes one, and the end game stops the losses', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'race', 'lr2-track': 'classic' } });
+    const r = await page.evaluate(() => {
+      for (let k = 0; k < 4; k++) join('cpu' + k);
+      quickStart(); __game.sim(4);
+      const start = cars.map(k => k.points);
+      const [a, b, c] = cars;
+      const outs = () => { a.offT = CAM.grace + 1; update(STEP); b.offT = CAM.grace + 1; update(STEP); c.offT = CAM.grace + 1; update(STEP); };
+      outs(); // first out loses one, the middle two keep theirs, the last car takes one
+      const one = cars.map(k => k.points), line = $('small').textContent;
+      endRound(); __game.sim(4);
+      matchT = TUG.end + 1;                 // the end game: nobody loses points any more
+      outs();
+      const two = cars.map(k => k.points);
+      for (const k of cars) k.points = 7; endRound(); __game.sim(4); // 7 each: whoever takes the next round wins the match
+      outs(); endRound();
+      return { start, one, two, line, state, win: cars.map(k => k.points) };
+    });
+    assert.deepEqual(r.start, [4, 4, 4, 4]);
+    assert.deepEqual(r.one, [3, 4, 4, 5]);
+    assert.match(r.line, /Red −1 \(3\).*Green \+1 \(5\)/);
+    assert.deepEqual(r.two, [3, 4, 4, 6]);
+    assert.equal(r.state, 'matchover');
+    assert.deepEqual(r.win, [7, 7, 7, 8]);
     assert.deepEqual(page.errors, []);
     await page.close();
   });
@@ -1240,7 +1269,7 @@ test.describe('browser', { skip }, () => {
     });
     assert.ok(r.early, 'the crosshair comes a moment after going out');
     assert.ok(r.moved > 15, `the right key moves it right (${r.moved.toFixed(1)})`);
-    assert.ok(r.bomb && r.cd > 5, 'the item key drops a bomb and starts the reload');
+    assert.ok(r.bomb && r.cd > 4, 'the item key drops a bomb and starts the reload');
     assert.ok(r.hit.dv > 10 && r.hit.by, 'the racing car under it is thrown, credited to the bomber');
     assert.equal(r.again, false, 'no second bomb until it has reloaded');
     assert.ok(r.drawn && r.chip && r.tag === 'flex', 'crosshair, chip badge and tag show');

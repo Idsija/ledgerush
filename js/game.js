@@ -1,6 +1,6 @@
 // Ledge Rush · Game state, the lobby (seats, modes, tracks), the help dialog and the power-up table (ITEMS).
 // ================= game state & lobby =================
-let state='lobby',timer=0,roundTime=0,slots=[],cars=[],crates=[],pickups=[],hazards=[],missiles=[],shots=[],mortars=[],leader=null,lastBase=0,roundWinner=null;
+let state='lobby',timer=0,roundTime=0,matchT=0,slots=[],cars=[],crates=[],pickups=[],hazards=[],missiles=[],shots=[],mortars=[],leader=null,lastBase=0,roundWinner=null;
 // modes: race = classic (one shared screen, off screen and you are out), battle = own view per player,
 // cup = grand prix (classic knockout rounds over a cup of tracks, js/cup.js), trial = time trial (one driver and a ghost, js/trial.js),
 // practice = no eliminations
@@ -26,7 +26,7 @@ function newBody(o){return Object.assign({x:0,z:0,y:0,gy:0,vx:0,vz:0,vy:0,h:0,w:
 function place(b,i,f,lap){
   i=((i%N)+N)%N;
   Object.assign(b,{x:PX[i]+NX[i]*f*HW[i],z:PZ[i]+NZ[i]*f*HW[i],y:PY[i],gy:PY[i],vx:0,vz:0,vy:0,w:0,h:Math.atan2(TX[i],TZ[i]),idx:i,safe:i,falling:false,fallT:0,crashed:false,crashT:0,scored:false,alive:true,overRoad:true,
-    steer:0,slip:0,vf:0,vr:0,stuck:0,rev:0,charge:0,chargeHold:0,boostT:0,slickT:0,shieldT:0,springT:0,gunN:0,gunT:0,hookT:0,hook:null,knockT:0,skL:null,skR:null,offT:0,off:false,hitBy:null,hitAt:0,fellBy:null});
+    steer:0,slip:0,vf:0,vr:0,stuck:0,rev:0,charge:0,chargeHold:0,boostT:0,slickT:0,shieldT:0,springT:0,gunN:0,gunT:0,hookT:0,hook:null,knockT:0,skL:null,skR:null,offT:0,off:false,hitBy:null,hitAt:0,fellBy:null,wpnAt:-9,wpnK:null,wpnBy:null,offAt:null,blindAt:null,blindBy:null});
   b.rel=((i-lastBase)%N+N)%N;b.lap=lap!==undefined?lap:(b.rel>N/2?-1:0);b.prog=b.lap*N+b.rel;
   b.mesh.root.visible=true;b.mesh.root.rotation.set(0,b.h,0);resetLook(b);
 }
@@ -56,12 +56,12 @@ function setupProps(){
     crates.push(newBody({crate:true,m:.5,I:.6,circles:[0],cr:1.25,reach:1.25,rr:1.05,mesh:crateMesh(),home:[idx,f]}));
   }
   pickups=[];
-  const count=Math.max(6,Math.round(N/52));
+  const count=Math.max(6,Math.round(N/GEM.every));
   for(let k=0;k<count;k++){const i=Math.floor((k+.5)/count*N),two=k%3===0;
     for(const f of two?[-.42,.42]:[k%2?.3:-.3]){
       const x=PX[i]+NX[i]*f*HW[i],z=PZ[i]+NZ[i]*f*HW[i];
       if(nearCrossing(x,z,14))continue;
-      pickups.push({i,x,y:PY[i],z,t:0,mesh:gemMesh()});
+      pickups.push({i,x,y:PY[i],z,hx:x,hz:z,t:0,mesh:gemMesh()});
     }}
   for(const p of pickups)p.mesh.position.set(p.x,p.y+1.6,p.z);
   for(const b of crates)place(b,b.home[0],b.home[1]);
@@ -184,11 +184,11 @@ function renderSlots(){
     solo?'Time trial: just you, the clock and a ghost of your best lap. No weapons. Your item key restarts the lap.':
     gp?cupDef().name+': '+cupTrackNames(cupDef())+'. '+GP_ROUNDS+' knockout rounds on each track, a point for every car you outlast.':
     gameMode==='battle'?(battleWin==='lives'?'Battle: own screen each. Knock rivals off. '+LIVES+' crashes and you are out.':'Battle: own screen each. +1 per knock-off, −1 per fall. Best score at the bell wins.'):
-    'Classic: one shared screen. Stay on the road and on screen. First to '+WIN+' points wins.';
+    'Classic: one shared screen. Stay on the road and on screen. The last car takes a point, the first out loses one. First to '+WIN+' wins.';
   const layouts=KB.map(m=>`<kbd>${kbKeys(m,' ')}</kbd>`).join(' ');
   $('howto').innerHTML=`<p><b>Join:</b> press any of your keys (${layouts}) or <kbd>A</kbd> on a gamepad. On your card, left and right pick a car, down switches steering, up turns Assist on or off (it bounces new players back onto the road when they slide off an edge) and your drift key leaves.</p>`+
     `<p><b>Start:</b> `+(guest?'the host starts the race and picks the mode and the track.':'<kbd>Enter</kbd> or <kbd>Space</kbd> starts, <kbd>C</kbd> adds a CPU car, <kbd>Esc</kbd> comes back to the lobby.')+`</p>`+
-    `<p><b>Modes:</b> Classic is one shared screen: fall off the road or stay off screen for 2 seconds and you are out; first to ${WIN} points wins. Battle gives everyone their own view: knock the others off the road, `+(battleWin==='lives'?LIVES+' crashes and you are out.':'and when the clock runs out the best score wins (+1 for a knock-off, −1 each time you fall).')+` Grand Prix is a cup of three or four tracks with ${GP_ROUNDS} classic knockout rounds on each: every round you score a point for each car you outlast, and the most points after the last track wins the cup. Time trial is you alone against the clock and a ghost of your best lap in that car on that track; your item key starts the lap again. Practice has no eliminations.</p>`+
+    `<p><b>Modes:</b> Classic is one shared screen: fall off the road or stay off screen for ${CAM.grace} seconds and you are out. Points are a tug of war: everyone starts on ${TUG.start}, the last car left takes a point and the first car out loses one, and the first to ${WIN} wins. After ${TUG.end/60} minutes the end game starts and nobody loses points any more. Battle gives everyone their own view: knock the others off the road, `+(battleWin==='lives'?LIVES+' crashes and you are out.':'and when the clock runs out the best score wins (+1 for a knock-off, −1 each time you fall).')+` Grand Prix is a cup of three or four tracks with ${GP_ROUNDS} classic knockout rounds on each: every round you score a point for each car you outlast, and the most points after the last track wins the cup. Time trial is you alone against the clock and a ghost of your best lap in that car on that track; your item key starts the lap again. Practice has no eliminations.</p>`+
     `<p><b>Arenas &amp; Themes:</b> Switch live between Playroom and Wooden Playset (Day, Night or Winter) in Race Control. Themes change how the world looks, never how the cars handle.</p>`+
     (TOUCH.on?`<p><b>Touch:</b> tap <b>Tap to join</b> on an empty card. Your left thumb steers: put it down anywhere on the left half and push toward where you want to go. On the right, <b>Drift</b> and <b>Item</b>; with classic steering you also get <b>Gas</b> and <b>Brake</b>. <b>☰</b> top left, tapped twice, goes back to the lobby. Turn the phone sideways.</p>`:'')+
     `<p><b>Weapons:</b> purple gems hold a weapon or gadget. Grab one, then press your item key. A red ring on the road is a mortar about to land: get out of it. A laser sight turns red when it has locked on to you: swerve out of it.</p>`+
@@ -307,7 +307,8 @@ function startMatch(rematch){
   if(trial?!slots.some(s=>!isCpu(s.src)&&!isNet(s.src)):!practice&&slots.length<2)return;
   if(cupOn){cupClear();cupBegin()}
   else if(rematch&&trackMode==='random'&&!trial)rollTrack(); // a time trial keeps its random track, and with it the ghost
-  makeCars();
+  makeCars();matchT=0;
+  if(!cupOn&&!battle&&!practice&&!trial)for(const c of cars)c.points=TUG.start;
   if(cupOn)cupCars();
   if(trial)trialSetup();
   startRound(0);
@@ -318,11 +319,11 @@ function startRound(base){
   for(let k=0;k<40&&[0,5,10,15].some(d=>CROSS[wrapI(base-d*(START.row*(START.stagger?1.5:1))/15)]);k++)base=wrapI(base+2);
   lastBase=base;const r=START.row,st=START.stagger?r/2:0,spots=[[base,-.4],[base-st,.4],[base-r,-.4],[base-r-st,.4]];
   const order=[0,1,2,3].sort(()=>Math.random()-.5);
-  cars.forEach((c,k)=>{if(trial)place(c,base,0,0);else place(c,spots[order[k]][0],spots[order[k]][1]);c.assistT=0;c.item=null;c.itemPrev=false;c.cupOut=false});
+  cars.forEach((c,k)=>{if(trial)place(c,base,0,0);else place(c,spots[order[k]][0],spots[order[k]][1]);c.assistT=0;c.item=null;c.itemPrev=false;c.cupOut=false;c.tugDone=false;c.tugD=0});
   roundTime=0;for(const c of cars)runReset(c);
   for(const b of crates){const d=((b.home[0]-base)%N+N)%N;place(b,b.home[0],b.home[1]);b.h=0;b.mesh.root.rotation.set(0,0,0);
     if(d>N-20||d<40||trial){b.alive=false;b.mesh.root.visible=false}} // a time trial has the road to itself
-  for(const p of pickups){const d=((p.i-base)%N+N)%N;p.t=d>N-15||d<22?4:0;if(trial){p.t=1e9;p.mesh.visible=false}}
+  for(const p of pickups){const d=((p.i-base)%N+N)%N;p.x=p.hx;p.z=p.hz;p.t=d>N-15||d<22?4:0;if(trial){p.t=1e9;p.mesh.visible=false}}
   clearItems();
   leader=cars[0];
   base=wrapI(base);camT.set(PX[base]+TX[base]*8,PY[base],PZ[base]+TZ[base]*8);camD=CAM.grid;camWin=0;camYaw=roadYaw(base);
@@ -366,7 +367,7 @@ function makeTags(){
 function renderChips(){
   // classic: points toward the win. battle: crashes left, or the score and a clock in a timed match
   // Retro Motorsport Pit-Board plaques with race numbers, seat shapes, car thumbs, LED bars & held item badge
-  const pips=(on,n)=>`<span class="pips">${Array.from({length:n},(_,i)=>`<i class="pip${i<on?' on':''}"></i>`).join('')}</span>`;
+  const pips=(on,n)=>`<span class="pips${n>6?' many':''}">${Array.from({length:n},(_,i)=>`<i class="pip${i<on?' on':''}"></i>`).join('')}</span>`;
   if(trial){$('chips').innerHTML=trialChips();return}
   const tally=c=>practice?'':cupOn?`<span class="pts">${c.score} pts</span>`:battle?(battleWin==='lives'?pips(Math.max(0,LIVES-c.crashes),LIVES):`<span class="pts">${c.score} pts</span>`):pips(c.points,WIN);
   $('chips').innerHTML=cars.map(c=>`<div class="chip${c.alive?'':' out'}" style="--c:${CSS[c.slot]}" title="${NAMES[c.slot]} · ${c.spec.name} · ${ctl(c)}"><div class="chip-in"><span class="num">0${c.slot+1}</span><img class="car" alt="${c.spec.name}" src="${carThumb(c.spec.id,c.slot)}">${shapeIcon(c.slot,12)}<div class="meta"><div class="head"><b>${NAMES[c.slot]}</b>${c.alive?'':'<span class="dnf">DNF</span>'}</div>${tally(c)}</div>${c.item||c.strike?`<span class="itm" title="${ITEMS[c.item||'strike'].name}">${icon(c.item||'strike',14)}</span>`:''}</div></div>`).join('')+
