@@ -338,7 +338,7 @@ function startRound(base){
   for(let k=0;k<40&&[0,5,10,15].some(d=>CROSS[wrapI(base-d*(START.row*(START.stagger?1.5:1))/15)]);k++)base=wrapI(base+2);
   lastBase=base;const r=START.row,st=START.stagger?r/2:0,spots=[[base,-.4],[base-st,.4],[base-r,-.4],[base-r-st,.4]];
   const order=[0,1,2,3].sort(()=>Math.random()-.5);
-  cars.forEach((c,k)=>{if(trial)place(c,base,0,0);else place(c,spots[order[k]][0],spots[order[k]][1]);c.assistT=0;c.item=null;c.itemPrev=false;c.cupOut=false;c.tugDone=false;c.tugD=0});
+  cars.forEach((c,k)=>{if(trial)place(c,base,0,0);else place(c,spots[order[k]][0],spots[order[k]][1]);c.gridH=c.h;c.assistT=0;c.item=null;c.itemPrev=false;c.cupOut=false;c.tugDone=false;c.tugD=0});
   roundTime=0;for(const c of cars)runReset(c);
   for(const b of crates){const d=((b.home[0]-base)%N+N)%N;place(b,b.home[0],b.home[1]);b.h=0;b.mesh.root.rotation.set(0,0,0);
     if(d>N-20||d<40||trial){b.alive=false;b.mesh.root.visible=false}} // a time trial has the road to itself

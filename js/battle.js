@@ -74,7 +74,9 @@ function layoutViews(){
 }
 // A player's own view is a chase camera: behind their car, turning with it, looking ahead.
 // "Point the way" steering reads the stick against the screen, so a turning view would chase its
-// own tail; those players keep a view that always faces the same way.
+// own tail; those players keep a view that always faces the same way. That way is the one their car
+// faces on the grid, so the match still starts from behind the car (it used to be north, which put the
+// view side-on or even head-on to the car on most tracks).
 function chaseView(v){return CAM.chase.on&&!!v.car&&v.car.mode!=='point'}
 function frameViews(dt){
   for(const v of views){if(v.over)continue;
@@ -90,7 +92,8 @@ function frameViews(dt){
     }else{
       v.t.x+=(c.x+c.vx*.3-v.t.x)*k;v.t.z+=(c.z+c.vz*.3-v.t.z)*k; // look a little ahead of where the car is heading
       v.t.y+=((c.falling?v.t.y:c.gy)-v.t.y)*Math.min(1,dt*2);
-      v.yaw=Math.PI;v.D=CAM.base;
+      if(state==='countdown')v.yaw+=wrapA(c.h-v.yaw)*Math.min(1,dt*8); // line up behind the car on the grid, then hold
+      v.D=CAM.base;
     }
   }
 }
