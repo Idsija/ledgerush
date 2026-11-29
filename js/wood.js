@@ -265,7 +265,7 @@ function buildWoodScenery(T){
 }
 const norm2=(x,z)=>{const l=Math.hypot(x,z)||1;return[x/l,z/l]};
 // cone trees: three soft tiers on a short trunk (a lathe), two shades of green
-const woodTreeG=(()=>{const P=[[0,9.6],[.5,9.1],[1.55,7.2],[1.85,6.55],[1.5,6.4],[2.25,4.7],[2.6,3.9],[2.2,3.75],[2.95,2.2],[3.15,1.55],[2.6,1.3],[.6,1.25]].map(([x,y])=>new THREE.Vector2(x,y));
+const woodTreeG=(()=>{const P=[[0,9.6],[.5,9.1],[1.55,7.2],[1.85,6.55],[1.5,6.4],[2.25,4.7],[2.6,3.9],[2.2,3.75],[2.95,2.2],[3.15,1.55],[2.6,1.3],[.6,1.25]].reverse().map(([x,y])=>new THREE.Vector2(x,y)); // bottom to top, so the faces look outward
   const g=new THREE.LatheGeometry(P,20);g.userData.keep=true;return g})();
 const woodTrunkG=(()=>{const g=new THREE.CylinderGeometry(.42,.55,1.6,12).translate(0,.8,0);g.userData.keep=true;return g})();
 function woodTrees(list,r){

@@ -305,15 +305,15 @@ test.describe('browser', { skip }, () => {
   });
 
   // ---------- themes ----------
-  test('the lobby Theme button cycles day, night, winter and playroom, and the choice is remembered', async () => {
+  test('the lobby Theme button cycles day, night, winter, playroom and wooden playset, and the choice is remembered', async () => {
     let page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day' } });
     const names = await page.evaluate(() => {
       const out = [];
-      for (let k = 0; k < 5; k++) { out.push(document.querySelector('#theme span').textContent + ':' + __game.theme); document.getElementById('theme').click(); }
+      for (let k = 0; k < 6; k++) { out.push(document.querySelector('#theme span').textContent + ':' + __game.theme); document.getElementById('theme').click(); }
       return out;
     });
-    assert.deepEqual(names, ['Day:day', 'Night:night', 'Winter:winter', 'Playroom:playroom', 'Day:day']);
-    assert.equal(await page.evaluate(() => localStorage.getItem('lr2-theme')), '"night"'); // five clicks: back round to night
+    assert.deepEqual(names, ['Day:day', 'Night:night', 'Winter:winter', 'Playroom:playroom', 'Wooden Playset:wood', 'Day:day']);
+    assert.equal(await page.evaluate(() => localStorage.getItem('lr2-theme')), '"night"'); // six clicks: back round to night
     assert.deepEqual(page.errors, []);
     await page.close();
     page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'night' } });
@@ -321,7 +321,7 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  for (const theme of ['night', 'winter', 'playroom']) {
+  for (const theme of ['night', 'winter', 'playroom', 'wood']) {
     test(`a ${theme} match draws in classic and in four-way split-screen battle, with handling unchanged`, async () => {
       const run = async (th, mode, srcs) => {
         const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': mode, 'lr2-track': 'ridge', 'lr2-theme': th } });
@@ -347,6 +347,35 @@ test.describe('browser', { skip }, () => {
       assert.equal(c.views, 4);
     });
   }
+
+  test('the wooden playset: a wooden road on pillars over a terraced board with a river, toy cars, and the picker in the lobby', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-look': 'clean', 'lr2-track': 'classic' } });
+    const r = await page.evaluate(() => {
+      const before = trackGroup.children.length;
+      setTheme('playroom'); join('kb0'); renderSlots(); pvTick(1 / 60);
+      const picks = [...document.querySelectorAll('#themes button')].map(b => b.dataset.th).join(',');
+      const plinths = document.querySelectorAll('#slots .slot.empty canvas.plinth').length;
+      document.querySelector('#themes button[data-th="wood"]').click();
+      const picked = __game.theme + ':' + document.querySelector('#themes button[aria-checked="true"]').dataset.th;
+      const pillars = trackGroup.children.some(o => o.isInstancedMesh && o.count > 8);
+      // the ground: terraces above the board top somewhere, the river is wet, the table past the board's edge is low
+      let terrace = false;
+      for (let x = -150; x <= 150 && !terrace; x += 5) for (let z = -130; z <= 130; z += 5) if (groundAt(x, z).y > WOOD_FLOOR + 1) { terrace = true; break; }
+      const wet = groundAt(riverX(0), 0).water, table = groundAt(5000, 5000).y;
+      // terraces never come up through the road
+      let clear = true;
+      for (let i = 0; i < N; i += 4) if (!groundAt(PX[i], PZ[i]).water && groundAt(PX[i], PZ[i]).y > PY[i] - 1.7) clear = false;
+      slots = [0, 1, 2, 3].map(car => ({ src: 'cpu' + car, car, mode: 'turn' })); startMatch(); __game.sim(2); sync(1 / 60);
+      const toyCars = cars.every(c => c.mesh.panels.some(p => p.material.isMeshStandardMaterial));
+      const out = { picks, plinths, picked, pillars, terrace, wet, table: table < WOOD_FLOOR - 1, clear, toyCars, toy: document.body.classList.contains('toy'), room: toyGroup.visible, board: woodGroup.visible };
+      toLobby(); setTheme('day');
+      out.back = !document.body.classList.contains('toy') && ground.visible && !woodGroup.visible && trackGroup.children.length === before;
+      return out;
+    });
+    assert.deepEqual(r, { picks: 'playroom,wood,day,night,winter', plinths: 3, picked: 'wood:wood', pillars: true, terrace: true, wet: true, table: true, clear: true, toyCars: true, toy: true, room: false, board: true, back: true });
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
 
   test('the playroom: toy cars from Blender, block and book stacks under the road, a flat floor, a closer camera, and back again', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-look': 'ps1' } });
