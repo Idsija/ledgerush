@@ -80,12 +80,11 @@ function rollTrack(){
   trackSeed=0;setTrack(sampleLoop(TRACKS[trackMode]||CLASSIC));
 }
 
-let lastWoodTheme=themeId==='playroom'?'day':themeId;
+// the two toy arenas, Playroom and Wooden Playset (js/wood.js); Day, Night and Winter are on the Theme button
 function updateArenaBtns(){
-  if(themeId!=='playroom')lastWoodTheme=themeId;
-  const guest=net.role==='guest',isPlay=themeId==='playroom';
+  const guest=net.role==='guest';
   for(const b of document.querySelectorAll('#arenaBtns button[data-arena]')){
-    const on=b.dataset.arena==='playroom'?isPlay:!isPlay;
+    const on=b.dataset.arena===themeId;
     b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.disabled=guest;
   }
 }
@@ -212,7 +211,7 @@ function slotAction(k,a){
   renderSlots();
 }
 $('slots').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;if(b.dataset.a==='touch')touchJoin();else slotAction(+b.dataset.k,b.dataset.a)};
-$('arenaBtns').onclick=e=>{const b=e.target.closest('button[data-arena]');if(!b||net.role==='guest')return;setTheme(b.dataset.arena==='playroom'?'playroom':lastWoodTheme);renderSlots()};
+$('arenaBtns').onclick=e=>{const b=e.target.closest('button[data-arena]');if(!b||net.role==='guest')return;setTheme(b.dataset.arena);renderSlots()};
 $('nopen').onclick=()=>{const b=$('nopen'),on=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',on);$('netbox').hidden=!on};
 $('start').onclick=()=>quickStart();
 $('gmode').onclick=()=>{do gameMode=MODES[(MODES.indexOf(gameMode)+1)%MODES.length];while(net.role&&gameMode==='trial');store.set('lr2-mode',gameMode);renderSlots()};

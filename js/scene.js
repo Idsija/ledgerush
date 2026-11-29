@@ -103,6 +103,7 @@ function hillY(x,z){return stepPlyY(rawNordicY(x,z))}
 let seaY=null;
 const waterLevel=()=>seaY===null||TH.toy?WATER_Y:seaY;
 function groundAt(x,z){
+  if(TH.wood)return woodGround(x,z); // terraced hills on a board (js/wood.js)
   if(TH.toy)return{y:TOY_FLOOR,water:toyRiver(x,z),onBoard:true}; // the playroom floor is flat, with a strip of toy river (js/toy.js)
   const h=hillY(x,z),wy=waterLevel();
   return h<wy?{y:wy,water:true,onBoard:true}:{y:h,water:false,onBoard:true};
@@ -155,6 +156,7 @@ function disposeGroup(grp){
 const sceneryGroup=new THREE.Group();scene.add(sceneryGroup);
 function buildScenery(T){
   disposeGroup(sceneryGroup);
+  if(TH.wood){buildWoodScenery(T);themeDecor(T);return}
   if(TH.toy){buildToyScenery(T);themeDecor(T);return}
   const r=mulberry(91+(T.seed||0)*31);
   const nearTrack=(x,z,pad)=>{

@@ -27,6 +27,13 @@ const THEMES={
     ground:[0x4b5d47,0x3a5b40,0x4a6d4b,0x5d7e52],water:[0xffffff,0x5c6866,8],cloud:[0xfaf0df,0],
     pine:[0x2d533a,0x244530,0x274a33,0x1f3d2a],trunk:0x5b412e,rock:0x6d7579,roof:0x2a2f36,window:0xf6e6be,
     // a closer, lower camera, so the toy cars read bigger and the blocks show under the road (it also means less road ahead)
+    cam:{grid:34,base:52,wide:74,tilt:[34,41,54],chase:{dist:28,tilt:26}}},
+  // a wooden toy track over a model landscape board: terraced hills, cone trees, block houses and a river (js/wood.js)
+  wood:{name:'Wooden Playset',toy:true,wood:true,
+    sky:[0xf4ecdd,0xf2e8d6,0xf7f1e6],fog:0xf1e7d5,fogK:1.7,
+    hemi:[0xfff4e2,0x8a6a48,.5],sun:[0xffe2b8,1.5],sunAt:[-80,120,-30],exposure:.86,
+    ground:[0x4b5d47,0x3a5b40,0x4a6d4b,0x5d7e52],water:[0xffffff,0x5c6866,8],cloud:[0xfaf0df,0],
+    pine:[0x2d533a,0x244530,0x274a33,0x1f3d2a],trunk:0x5b412e,rock:0x6d7579,roof:0x2a2f36,window:0xf6e6be,
     cam:{grid:34,base:52,wide:74,tilt:[34,41,54],chase:{dist:28,tilt:26}}}};
 // the camera settings each theme starts from (CAM in js/core.js); a theme's `cam` is laid over them
 const CAM_BASE=JSON.parse(JSON.stringify(CAM));
@@ -118,9 +125,9 @@ function themeDecor(T){
 
 // ---------- switching ----------
 function applyTheme(id){
-  const wasToy=!!TH.toy;
+  const kind=()=>TH.wood?'wood':TH.toy?'toy':'paper',was=kind();
   themeId=THEMES[id]?id:'day';TH=THEMES[themeId];
-  toyApply(!!TH.toy);themeCam();renderer.toneMappingExposure=TH.exposure||.96;document.body.classList.toggle('toy',!!TH.toy);
+  toyApply(!!TH.toy&&!TH.wood);woodApply(!!TH.wood);themeCam();renderer.toneMappingExposure=TH.exposure||.96;document.body.classList.toggle('toy',!!TH.toy);
   scene.background=srgb(TH.sky[0]);scene.fog.color=srgb(TH.fog);
   hemi.color=srgb(TH.hemi[0]);hemi.groundColor=srgb(TH.hemi[1]);hemi.intensity=TH.hemi[2];
   sun.color=srgb(TH.sun[0]);sun.intensity=TH.sun[1];rimLight.intensity=TH.rim!==undefined?TH.rim:.25;
@@ -133,7 +140,7 @@ function applyTheme(id){
   // tail lights glow a little even off the brakes at night, so you can see who is ahead of you
   tailGlow.copy(srgb(TH.lights?0x6a120c:0x000000));tailIdleM.emissive.copy(tailGlow);
   if(typeof curTrack!=='undefined'&&curTrack){ // curTrack is declared later, in js/game.js
-    if(wasToy!==!!TH.toy){buildTrack(curTrack);refreshLooks()} // the playroom has its own road, supports, cars, crates and gems
+    if(was!==kind()){buildTrack(curTrack);refreshLooks()} // the playroom and the playset have their own road, supports, cars, crates and gems
     else buildScenery(curTrack)}
 }
 // new meshes for the crates and gems on the road, and for the lobby car previews, after a switch to or from the playroom
@@ -149,6 +156,7 @@ function setTheme(id){applyTheme(id);store.set('lr2-theme',themeId);
   if(TH.toy&&typeof look!=='undefined'&&look!=='clean'){look='clean';store.set('lr2-look',look);resize()}}
 // car lights and snowfall; called once a frame from sync (js/render.js)
 function themeTick(dt){
+  if(TH.wood)woodTick(dt);
   if(TH.snow){const B=snowBox,h=B.y1-B.y0,t=performance.now()*.001;
     for(let k=0;k<SNOW;k++){const i=k*3;let y=snowPos[i+1]-dt*(5+(k%7)*.6);if(y<B.y0)y+=h;snowPos[i+1]=y;snowPos[i]+=Math.sin(t*.7+k)*dt*1.2}
     snowGeo.attributes.position.needsUpdate=true}
