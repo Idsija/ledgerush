@@ -108,7 +108,7 @@ function ledgeSave(c){
 const ASSIST={save:5,zone:3,push:26};
 function assistKeep(c,dt){
   if(!c.assist||trial||c.y-c.gy>1)return;
-  const i=c.idx;if(RAIL[i])return;
+  const i=c.idx;if(railAt(i))return;
   const lat=(c.x-PX[i])*NX[i]+(c.z-PZ[i])*NZ[i],room=HW[i]-Math.abs(lat);if(room>ASSIST.zone)return;
   const s=Math.sign(lat),k=1-Math.max(0,room)/ASSIST.zone,out=(c.vx*NX[i]+c.vz*NZ[i])*s; // out > 0: sliding toward the edge
   const dv=(out>0?out*Math.min(1,dt*8*k):0)+ASSIST.push*k*dt;

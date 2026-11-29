@@ -183,3 +183,10 @@ function baseY(x,z){
   return N?PY[nearestAll(x,z)]:0;
 }
 
+
+// the temporary start fence: in a classic or grand prix round, for the first START.fenceT seconds after GO (and on the grid),
+// the open edges of the first START.fence metres of road from the grid hold cars like a rail
+function fenceUp(){return START.fence>0&&!battle&&!practice&&!trial&&(state==='countdown'||state==='race'&&roundTime<START.fenceT)}
+const fenceSpan=i=>{const d=((i-lastBase)%N+N)%N;return!CROSS[i]&&(d<START.fence/SPACING||d>N-START.row*1.5-8)};
+function fenceAt(i){return fenceUp()&&fenceSpan(i)}
+const railAt=i=>RAIL[i]||fenceAt(i);

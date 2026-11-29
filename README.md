@@ -157,6 +157,10 @@ The saved data goes through `STATS_STORE` in `js/records.js` (a `load` and a `sa
 
 Every seat has a shape as well as a colour: Red ▲, Blue ●, Yellow ■, Green ◆. The shape is on the lobby card, on the score chip and on the off-screen countdown badge, and on a shared screen a small pin of that shape floats over every person's car (CPU cars have none), so players who cannot tell red, green and yellow apart can still find their car and their score. On an upright phone the score chips go two to a row without car pictures, and the "turn your phone sideways" hint fades after a few seconds.
 
+## The start
+
+In classic and grand prix the cars line up on a staggered grid, each one half a row behind the car beside it, so nobody launches door to door. For the first 6 seconds after GO a low red and white start fence stands on the open edges of the first 150 m of road from the grid; then it sinks into the road. While it stands nobody is counted off screen either. Rounds used to be decided in the scrum off the line: in 2,100 simulated rounds a third of all knock-outs (and 39% of the people's) came in the first 6 seconds, four in five of them right after two cars touched beside an open edge. With the fence and the staggered grid it is under 1%. Battle, practice and time trial have no fence. The numbers are in `START` in `js/core.js`, and `node tools/startcheck.js` measures it (see **Tuning**).
+
 ## Camera
 
 In classic the camera follows the leader. When cars spread out it pans back toward the pack and rises, so being a bit too fast or too slow widens the view before it costs anyone the round. A car that leaves the screen gets a countdown badge at the screen edge and is out after 2 seconds off screen. Getting back in view cancels the countdown. Late in a round the widest view closes in, so somebody has to drop out. In battle each view follows its own car and looks a little ahead of it.
@@ -185,11 +189,14 @@ Track recipes are lists of control points `[x, z, half-width, rail, height, hump
 
 ## Tuning
 
-All tuning numbers live in three tables in `js/core.js`:
+All tuning numbers live in four tables in `js/core.js`:
 
 - `SPECS`: one row per car (top speed, acceleration, grip, drift grip, mass, boost length, collider size).
 - `FEEL`: shared settings (steering response, drift-boost timing, collision bounce, how long a hit loosens grip, how hard hills pull).
+- `START`: the start of a classic round: grid row spacing and stagger, and how long and how far the start fence stands.
 - `CAM`: camera height when the pack is tight and when it is spread out, how much of the screen the pack may fill, and the off-screen grace time in seconds.
+
+`node tools/startcheck.js` checks the start of classic rounds. It plays classic rounds in headless Chromium on every track with four hard CPU drivers, four normal ones, and a mixed field (a beginner and an average driver on the persona driver model, plus two normal CPUs), and for every car that goes out it records when, how, and whether a car or a weapon touched it just before. It prints the share of knock-outs in the first 6 seconds per track. Options: `--rounds 100`, `--tracks classic,leap`, `--scen cpu,normal,mixed`, `--early 6`, `--json file`, and `--start '{"fence":0}'` to try other `START` numbers. 100 rounds per track and field take about two and a half minutes.
 
 `node tools/balance.js` checks car balance. It runs CPU-only races in headless Chromium (Playwright needed, as for the tests) on every hand-made track and a random one, and prints per car and track: the solo lap time, the share of Classic rounds won with one car of each type on the grid (25% is even), and knock-offs scored and crashes per Battle match. Options: `--level easy|normal|hard`, `--rounds 120`, `--battles 10`, `--tracks classic,leap`, `--only lap,win,battle`, and `--specs '{"dart":{"maxV":44}}'` or `--feel '{"hill":.5}'` to try new numbers without editing the file. A full run takes about three minutes.
 
@@ -294,6 +301,7 @@ The test files run one at a time (`--test-concurrency=1`, Node 20.10 or newer), 
 
 - the page loads with no errors each way, and the server serves the game files and nothing else;
 - every car nears but never passes its top speed on the level and brakes to a stop, hills pull, a head-on hit keeps momentum and moves the lighter car more, rails hold, open edges drop you to the ground, bridges and the road under them each keep their car, a drop off Ridge or Switchback lands on the road below and counts as a short cut, the Leap hump clears the canyon at top speed (and the car stays on the low road after landing) and not at 30, and a drop that skips too much of a lap costs a lap;
+- in classic a start fence holds the open edges ahead of the staggered grid until it sinks away 6 seconds after GO, nobody is counted off screen meanwhile, and practice and battle have none;
 - the lobby Track button reaches every track, and a record set on a hand-made track goes into that track's own book;
 - the Theme button cycles day, night and winter and is remembered; night and winter draw without errors in classic and four-way split-screen battle, night cars have their headlights on, cars drive exactly the same in every theme, and a network guest takes the host's theme without saving it;
 - four CPU cars (one of each type) each do two laps at racing pace on every hand-made track and on five random tracks, hard CPU drivers lap faster than easy ones, a hard one takes the Ridge and Switchback drops on purpose, the plan finds the drops and the Leap jump in the track data, the lobby's CPU button cycles and is remembered, a classic match and a two-minute battle run to the end, and battle CPU cars spend most of their time near a rival and score knock-offs;
