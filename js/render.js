@@ -45,11 +45,16 @@ function aimCamera(dt,v){
 function placeTags(dt,list){
   for(const c of list){
     const on=state!=='lobby'&&c.alive&&!c.falling&&!c.off,hasItem=on&&!!c.item,hunted=on&&missiles.some(p=>p.t===c&&!p.missed),edge=state==='race'&&c.alive&&c.off;
-    show(c.tag,hasItem);show(c.warn,hunted);show(c.edge,edge);
+    // a small shape pin over every person's car (not CPU cars) on a shared screen, so you can find yours without telling colours apart
+    const pin=on&&!c.bot&&!list.multi&&!c.phased;
+    show(c.tag,hasItem);show(c.warn,hunted);show(c.edge,edge);show(c.pin,pin);
     let dy=0;
+    if(pin){tagAt(c.pin,c,dy);dy-=20}
+    // holding an item for a long time: say again what it is and which key uses it
+    if(hasItem&&c.mine){c.heldT=(c.heldT||0)+dt;if(c.heldT>10){c.heldT=-5;showItem(c,c.item)}}else c.heldT=0;
     if(hasItem){tagAt(c.tag,c,dy);dy-=34;if(c.tagT>0&&(c.tagT-=dt)<=0)c.tag.classList.remove('open')}
     if(hunted){tagAt(c.warn,c,dy);dy-=30}
-    if(edge){c.edge.textContent=NAMES[c.slot]+' '+Math.max(0,CAM.grace-c.offT).toFixed(1);
+    if(edge){const t=NAMES[c.slot]+' '+Math.max(0,CAM.grace-c.offT).toFixed(1);if(c.edge._t!==t){c.edge._t=t;c.edge.innerHTML=shapeIcon(c.slot,14)+t}
       c.edge.style.transform=`translate(${((clamp(c.edgeX,-.92,.92)*.5+.5)*innerWidth).toFixed(1)}px,${((-clamp(c.edgeY,-.86,.86)*.5+.5)*innerHeight).toFixed(1)}px) translate(-50%,-50%) translateY(${(c.slot-1.5)*24}px)`}
   }
 }
@@ -60,7 +65,7 @@ function drawView(dt,v,multi){
   camera.aspect=VR.w*W/(VR.h*Hh);camera.updateProjectionMatrix();
   if(v&&v.over)v.H=Math.max(v.bx/(.73*camera.aspect),v.bz/.66);
   const dist=aimCamera(dt,v);
-  placeTags(dt,multi?(v.car?[v.car]:[]):cars);
+  const tl=multi?(v.car?[v.car]:[]):cars.slice();tl.multi=multi;placeTags(dt,tl);
   scene.fog.near=(dist+(state==='lobby'?140:45))*TH.fogK;scene.fog.far=(dist+(state==='lobby'?420:250))*TH.fogK;
   const ct=state==='lobby'?origin:v?v.t:camT;
   sun.position.set(ct.x+52,98,ct.z-32);sun.target.position.copy(ct);
@@ -167,7 +172,7 @@ function sync(dt){
   if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity=0}
   if(state!=='lobby'&&views.length){
     layoutViews();const multi=views.length>1;
-    if(multi)for(const c of cars)if(!c.mine){show(c.tag,false);show(c.warn,false);show(c.edge,false)} // in split screen only your own car carries tags
+    if(multi)for(const c of cars)if(!c.mine){show(c.tag,false);show(c.warn,false);show(c.edge,false);show(c.pin,false)} // in split screen only your own car carries tags
     for(const v of views)drawView(dt,v,multi);
   }else drawView(dt,null,false);
   if(look!=='clean'){renderer.setRenderTarget(null);renderer.render(postScene,postCam)}
