@@ -264,7 +264,7 @@ function pvShot(id,slot,w,h,ang,s,thumb){
   const r=pvInit(),m=id&&pvCar(id,slot),toy=!!TH.toy;
   PV.disc.visible=PV.rim.visible=!thumb&&!toy;PV.plinth.visible=!thumb&&toy;
   r.toneMappingExposure=toy?.95:1.05;PV.scene.environment=toy?toyEnvMap():null;
-  if(thumb)PV.cam.position.set(0,6.2,6.4);else if(toy)PV.cam.position.set(0,4.3,8.6);else PV.cam.position.set(0,5.1,8.9);PV.cam.lookAt(0,thumb?.9:toy?.6:.95,0);
+  if(thumb)PV.cam.position.set(0,6.2,6.4);else if(toy)PV.cam.position.set(0,4.5,9.3);else PV.cam.position.set(0,5.1,8.9);PV.cam.lookAt(0,thumb?.9:toy?.6:.95,0);
   for(const k in PV.cars)PV.cars[k].root.visible=PV.cars[k]===m;
   if(m){m.root.rotation.y=ang;m.root.scale.setScalar(s||1)}
   r.setSize(w,h,false);PV.cam.aspect=w/h;PV.cam.updateProjectionMatrix();r.render(PV.scene,PV.cam);return r.domElement;
