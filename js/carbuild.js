@@ -10,7 +10,7 @@ function partSink(){
   return{by,tri,quad:(m,a,b,c,d)=>{tri(m,a,b,c);tri(m,a,c,d)}};
 }
 // normals smoothed across edges flatter than `ang` (radians) and kept sharp across creases, like Blender's auto smooth
-function smoothGeo(arr,ang=.75){
+function smoothGeo(arr,ang=.75,ao=null){
   const n=arr.length/9,fn=new Float32Array(n*3),fa=new Float32Array(n*3),cos=Math.cos(ang),key=new Map(),K=k=>Math.round(arr[k]*1e3)+','+Math.round(arr[k+1]*1e3)+','+Math.round(arr[k+2]*1e3);
   for(let f=0;f<n;f++){const o=f*9,ux=arr[o+3]-arr[o],uy=arr[o+4]-arr[o+1],uz=arr[o+5]-arr[o+2],vx=arr[o+6]-arr[o],vy=arr[o+7]-arr[o+1],vz=arr[o+8]-arr[o+2];
     const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx,l=Math.hypot(x,y,z)||1;fa[f*3]=x;fa[f*3+1]=y;fa[f*3+2]=z;fn[f*3]=x/l;fn[f*3+1]=y/l;fn[f*3+2]=z/l;
@@ -19,8 +19,10 @@ function smoothGeo(arr,ang=.75){
   for(let f=0;f<n;f++)for(let v=0;v<3;v++){const o=f*9+v*3,list=key.get(K(o));let x=0,y=0,z=0;
     for(const g of list)if(fn[f*3]*fn[g*3]+fn[f*3+1]*fn[g*3+1]+fn[f*3+2]*fn[g*3+2]>cos){x+=fa[g*3];y+=fa[g*3+1];z+=fa[g*3+2]}
     const l=Math.hypot(x,y,z)||1;nor[o]=x/l;nor[o+1]=y/l;nor[o+2]=z/l}
+  // vertex colours: 1 is the material's own colour; ao(x, y, z, ny) darkens the parts light hardly reaches
+  const col=new Float32Array(arr.length);for(let k=0;k<arr.length;k+=3){const v=ao?ao(arr[k],arr[k+1],arr[k+2],nor[k+1]):1;col[k]=col[k+1]=col[k+2]=v}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(arr),3));
-  g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(n*6),2));
+  g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(n*6),2));
   g.computeBoundingSphere();return g;
 }
 // a quad facing away from point c (so every loft comes out with its faces pointing outward, whatever the ring order)
@@ -137,11 +139,30 @@ function buildCabin(S,B,sh){
   loft(S,rings,(i,j)=>{
     if(j<0)return'paint';
     const ends=i===0||i===n-2,flag=st[i][3]||'';
-    if(ends)return j===3||j===4?'glass':j===0||j===7?'glass':(K.pillar||'paint');
-    if(flag.includes('g'))return'glass';
+    if(ends)return j===3||j===4?'seal':(K.pillar||'paint');
+    if(flag.includes('g'))return'seal';
     if(flag.includes('p'))return K.pillar||'paint';
-    return j===0||j===7?'glass':'paint';
+    return j===0||j===7?'seal':'paint';
   },{closed:false,caps:false,inside:[0,sh.top((st[0][0]+st[n-1][0])/2)-.3,(st[0][0]+st[n-1][0])/2]});
+  // the glass: panels a little smaller than their dark seals and standing just proud of them, so every window is framed
+  const mid=[0,sh.top((st[0][0]+st[n-1][0])/2)-.3,(st[0][0]+st[n-1][0])/2];
+  for(let i=0;i<n-1;i++){const flag=st[i][3]||'';
+    if(i===0||i===n-2)glassPanel(S,rings,i,3.12,4.88,.1,.1,mid);
+    else if(flag.includes('g'))glassPanel(S,rings,i,1.2,6.8,.08,.08,mid);
+    else if(!flag.includes('p'))for(const[j0,j1]of[[.16,.86],[7.14,7.84]])glassPanel(S,rings,i,j0,j1,.07,.07,mid)}
+}
+// a point on the greenhouse surface at ring position t (i + fraction) and point position j (index + fraction)
+function ringAt(rings,t,j){const i=Math.min(rings.length-2,Math.floor(t)),v=t-i,k=Math.min(rings[0].length-2,Math.floor(j)),u=j-k;
+  const L=(a,b,f)=>[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f];
+  return L(L(rings[i][k],rings[i][k+1],u),L(rings[i+1][k],rings[i+1][k+1],u),v)}
+function glassPanel(S,rings,i,j0,j1,m0,m1,inside,lift=.014){
+  const nu=Math.max(2,Math.round((j1-j0)*2)),nv=3,grid=[];
+  for(let a=0;a<=nv;a++){const t=i+m0+(1-m0-m1)*a/nv,row=[];
+    for(let b=0;b<=nu;b++){const j=j0+(j1-j0)*b/nu,p=ringAt(rings,t,j),pu=ringAt(rings,t,Math.min(j+.05,rings[0].length-1.001)),pv=ringAt(rings,Math.min(t+.05,rings.length-1.001),j);
+      const ux=pu[0]-p[0],uy=pu[1]-p[1],uz=pu[2]-p[2],vx=pv[0]-p[0],vy=pv[1]-p[1],vz=pv[2]-p[2];
+      let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=Math.hypot(nx,ny,nz)||1,s=(nx*(p[0]-inside[0])+ny*(p[1]-inside[1])+nz*(p[2]-inside[2]))<0?-1:1;
+      row.push([p[0]+nx/l*s*lift,p[1]+ny/l*s*lift,p[2]+nz/l*s*lift])}grid.push(row)}
+  for(let a=0;a<nv;a++)for(let b=0;b<nu;b++)outQuad(S,'glass',grid[a][b],grid[a][b+1],grid[a+1][b+1],grid[a+1][b],inside);
 }
 // ================= parts =================
 // the surface height of the body (on:'body') or the roof (on:'roof') at (x, z): for stripes, roundels, vents
@@ -166,11 +187,16 @@ const PARTS={
     for(const r of rings){const t=r[2];r[2]=r[3];r[3]=t}
     loft(S,rings,p.mat,{inside:[p.x,bodySurfY(B,sh,p.on,p.x,(p.z0+p.z1)/2)-.5,(p.z0+p.z1)/2]})},
   // a flat disc lying on the body or roof (a racing roundel)
-  roundel:(S,p,B,sh)=>{const y=bodySurfY(B,sh,p.on,p.x||0,p.z)+.014,n=20,ring=(r,yy)=>Array.from({length:n},(_,k)=>{const a=k/n*Math.PI*2;return[(p.x||0)+Math.cos(a)*r,yy,p.z+Math.sin(a)*r]});
+  roundel:(S,p,B,sh)=>{if(p.num){S.decals=(S.decals||[]).concat([p]);return}const y=bodySurfY(B,sh,p.on,p.x||0,p.z)+.014,n=20,ring=(r,yy)=>Array.from({length:n},(_,k)=>{const a=k/n*Math.PI*2;return[(p.x||0)+Math.cos(a)*r,yy,p.z+Math.sin(a)*r]});
     loft(S,[ring(p.r,y-.03),ring(p.r,y)],p.mat);if(p.ring)loft(S,[ring(p.r*.78,y+.002),ring(p.r*.62,y+.002)],p.ring,{caps:false,inside:[p.x||0,y-1,p.z]})},
   // a curved fender over a wheel: from angle a0 to a1 (0 = straight up, positive towards the nose)
   fender:(S,p)=>{const[x,wz,r]=p.wheel,R=r+(p.gap??.1),path=[];for(let k=0;k<=10;k++){const a=p.a0+(p.a1-p.a0)*k/10;path.push([r+Math.cos(a)*R,wz+Math.sin(a)*R])}
     sweep(S,p.mat,path,rrect(p.w,p.th??.08,.03,1).map(([u,v])=>[u,v+(p.th??.08)/2]),x+(p.dx??0))},
+  // a door: shut lines at z0 and z1 on the body side, and a handle near its back edge
+  door:(S,p,B,sh)=>{const sd=Math.sign(p.x||1);
+    for(const z of[p.z0,p.z1]){const y0=sh.sill(z)+.1,y1=sh.top(z)-.07,x0=sh.hw(z),x1=sh.hwTop(z)-.03,
+      a=[sd*(x0+.004),y0,z],b=[sd*(x1+.004),y1,z];tube(S,'seam',a,b,.014,4)}
+    const z=p.z0+.12,y=sh.top(z)-.2,x=sh.hw(z)-(sh.hw(z)-sh.hwTop(z))*.75;rbox(S,'trim',[.04,.05,.2],[sd*(x+.02),y,z],null,.02)},
   // a ring of vent slats on the hood
   slats:(S,p,B,sh)=>{for(let k=0;k<p.n;k++){const z=p.z0+(p.z1-p.z0)*k/Math.max(1,p.n-1);rbox(S,p.mat,[p.w,.04,p.th??.07],[p.x||0,bodySurfY(B,sh,p.on||'body',p.x||0,z)+.01,z],null,.015)}}};
 function buildParts(S,B,sh){
@@ -178,7 +204,7 @@ function buildParts(S,B,sh){
 }
 function mirrorPart(p){const m=JSON.parse(JSON.stringify(p)),fx=a=>a&&[-a[0],a[1],a[2]];
   for(const k of['at','a','b'])if(m[k])m[k]=fx(m[k]);if(m.pts)m.pts=m.pts.map(fx);if(m.x!==undefined)m.x=-m.x;
-  if(m.wheel)m.wheel=[-m.wheel[0],m.wheel[1],m.wheel[2]];if(m.dx)m.dx=-m.dx;
+  if(m.wheel)m.wheel=[-m.wheel[0],m.wheel[1],m.wheel[2]];if(m.t==='door')m.x=-(p.x||1);if(m.dx)m.dx=-m.dx;
   if(m.rot)m.rot=[m.rot[0],-m.rot[1],-m.rot[2]];return m}
 // ================= wheels =================
 // unit wheels (radius 1, width 1, axle along x), scaled per wheel; one set of geometries per rim style
@@ -228,11 +254,17 @@ function brakeGeos(){
 const PAPER_CAR={glass:()=>new THREE.MeshPhongMaterial({color:srgb(0x2a3a4c),shininess:90,specular:srgb(0x9cb4cc)}),
   trim:()=>lam(0x2e2a27),under:()=>lam(0x26221f),tyre:()=>lam(0x26221f),barrel:()=>lam(0x3a3531),chrome:()=>new THREE.MeshPhongMaterial({color:srgb(0xd8d4cc),shininess:80,specular:srgb(0xffffff)}),
   rim:()=>woodMat(0xe3d5b8,.35),white:()=>lam(0xfbf8f0),lamp:()=>headLightM,tail:()=>tailIdleM,engine:()=>lam(0x6e6559),disc:()=>lam(0x8a847c),caliper:()=>lam(0xd8402c),
-  helmet:()=>lam(0xfbf8f0),visor:()=>lam(0x1c2630),seat:()=>lam(0x3a3531),orange:()=>lam(0xff8a1f),amber:()=>lam(0xffb23e)};
-const TOY_CAR_EXTRA={under:['trim',0x18191c],barrel:['trim',0x2a2b30],disc:['engine',0x9a9ca2],caliper:['toyRed'],seat:['trim',0x34302e],orange:['toyOrange'],amber:['lamp',0xffc45a]};
+  seal:()=>lam(0x1c1a18),seam:()=>lam(0x2a2623),helmet:()=>lam(0xfbf8f0),visor:()=>lam(0x1c2630),seat:()=>lam(0x3a3531),orange:()=>lam(0xff8a1f),amber:()=>lam(0xffb23e)};
+const TOY_CAR_EXTRA={seal:['trim',0x141518],seam:['trim',0x1c1d20],under:['trim',0x18191c],barrel:['trim',0x2a2b30],disc:['engine',0x9a9ca2],caliper:['toyRed'],seat:['trim',0x34302e],orange:['toyOrange'],amber:['lamp',0xffc45a]};
+// the roundel's number: the seat's number in dark ink on white, with a dark ring
+const numTex={};
+function numberTex(n){
+  return numTex[n]||(numTex[n]=canvasTex(128,(g,S)=>{g.fillStyle='#fbf8f0';g.fillRect(0,0,S,S);g.strokeStyle='#1c1d20';g.lineWidth=9;
+    g.beginPath();g.arc(S/2,S/2,S/2-10,0,Math.PI*2);g.stroke();
+    if(n){g.fillStyle='#1c1d20';g.font='italic 800 78px Rubik, "Chakra Petch", Arial, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(n,S/2+2,S/2+5)}}))}
 function carMats(color){
-  const cache={},toy=!!TH.toy;
-  return name=>cache[name]||(cache[name]=name==='paint'?(toy?toyPaint(color):carPaint(color)):name==='tail'?(toy?toyTailIdleM:tailIdleM):
+  const cache={},toy=!!TH.toy,slot=COLORS.indexOf(color);
+  return name=>cache[name]||(cache[name]=name==='number'?(toy?new THREE.MeshStandardMaterial({map:numberTex(slot+1),roughness:.35,metalness:0}):new THREE.MeshLambertMaterial({map:numberTex(slot+1)})):name==='paint'?(toy?toyPaint(color):carPaint(color)):name==='tail'?(toy?toyTailIdleM:tailIdleM):
     toy?(TOY_CAR_EXTRA[name]?toyMat(...TOY_CAR_EXTRA[name]):toyMat(name)):(PAPER_CAR[name]||PAPER_CAR.trim)());
 }
 // ================= the whole car =================
@@ -240,7 +272,15 @@ function carMats(color){
 function buildCar(id,color,body){
   const B=CAR_BLUEPRINTS[id]||CAR_BLUEPRINTS.rally,sh=chassisShape(B),S=partSink(),M=carMats(color),brakes=[];
   buildChassis(S,B,sh);if(B.cabin)buildCabin(S,B,sh);buildParts(S,B,sh);
-  for(const m in S.by){const g=smoothGeo(S.by[m],m==='paint'?.62:.55),mesh=new THREE.Mesh(g,M(m));mesh.castShadow=true;body.add(mesh);if(m==='tail')brakes.push(mesh)}
+  // ambient occlusion baked into vertex colours: darker low down, on faces looking at the road and up inside the arches
+  const C=B.chassis,low=C.sill,ao=(x,y,z,ny)=>{let a=.62+.38*Math.min(1,Math.max(0,(y-low)/.7))**.8;if(ny<-.4)a*=.72;
+    for(const[wx,wz,r]of B.wheels){const d=Math.hypot(y-r,z-wz)-(r+(C.archGap??.1));if(d<.25&&Math.abs(x)>Math.abs(wx)-.6)a*=.62+.38*Math.max(0,d)/.25}return a};
+  for(const m in S.by){if(m==='decals')continue;const g=smoothGeo(S.by[m],m==='paint'?.62:.55,m==='glass'||m==='lamp'||m==='amber'?null:ao),mesh=new THREE.Mesh(g,M(m));mesh.castShadow=true;body.add(mesh);if(m==='tail')brakes.push(mesh)}
+  for(const p of S.decals||[]){ // a numbered racing roundel: the seat number, so cars read apart from above
+    const x=p.x||0,y=bodySurfY(B,sh,p.on,0,p.z),slope=(bodySurfY(B,sh,p.on,0,p.z+.1)-bodySurfY(B,sh,p.on,0,p.z-.1))/.2;
+    const g=new THREE.CircleGeometry(p.r,28);g.rotateX(-Math.PI/2);g.rotateX(-Math.atan(slope));g.translate(x,y+.018,p.z);
+    const ng=g.toNonIndexed();g.dispose();ng.setAttribute('color',new THREE.BufferAttribute(new Float32Array(ng.attributes.position.count*3).fill(1),3));
+    const mesh=new THREE.Mesh(ng,M('number'));body.add(mesh)}
   return{B,brakes,M};
 }
 // one wheel: [tyre and rim that spin], plus the brake parts for its steering pivot
