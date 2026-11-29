@@ -203,6 +203,8 @@ The **Look** button switches between the PS1 filter (low resolution, dithering, 
 
 A car hidden under a bridge deck (or behind anything else) shows through it as a see-through silhouette in its player colour, so you never lose your car under a bridge. The silhouette is drawn with the depth test reversed and a stencil mask, so it only appears where the car itself cannot be seen. Boosting cars trail white speed lines, the countdown numbers bounce in (3 red, 2 yellow, 1 blue, GO green), and the knock-off that wins a round plays in slow motion for about a second. Slow motion only changes how much game time each drawn frame covers: the game still runs in fixed steps, so round times, lap times and records are untouched, and a network guest slows its own drawing when it sees the round end.
 
+With the system's *reduce motion* setting on, the camera does not shake, boosting cars leave no speed lines and the countdown numbers do not bounce.
+
 ## Themes
 
 The Theme button in the lobby plays any track, hand-made or random, as **Day**, **Night** or **Winter**. Themes change the look only; every car handles the same in all three.

@@ -1072,6 +1072,23 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('with the system set to reduce motion, the camera does not shake and boosting cars leave no speed lines', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'practice' } });
+    const run = () => page.evaluate(() => { calmView = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (state === 'lobby') { join('kb0'); startMatch(); __game.sim(3.5); }
+      const c = cars[0]; c.boostT = 1; c.vx = TX[c.idx] * 30; c.vz = TZ[c.idx] * 30; shake = 1; aimCamera(1 / 60); const a = camera.position.clone(); shake = 1; aimCamera(1 / 60);
+      const before = lines.filter(l => l.life > 0).length; sync(1 / 30);
+      return { moved: camera.position.distanceTo(a), lines: lines.filter(l => l.life > 0).length - before };
+    });
+    const normal = await run();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const calm = await run();
+    assert.ok(normal.moved > 0 && normal.lines > 0, JSON.stringify(normal));
+    assert.equal(calm.moved, 0); assert.equal(calm.lines, 0);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
   // ---------- touch ----------
   test('a touch seat joins with point-the-way steering, and the stick and buttons drive it', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'practice' } });
