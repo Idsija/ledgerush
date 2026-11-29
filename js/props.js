@@ -1,31 +1,40 @@
-// Ledge Rush · Meshes for pickups and items on the road, paper particles and tyre marks.
+// Ledge Rush · Meshes for pickups, weapons and hazards on the road, particles and tyre marks.
 // pickup: a folded paper gem that spins above the road
 const gemG=new THREE.OctahedronGeometry(1,0);
 function gemMesh(){const root=new THREE.Group(),g=new THREE.Mesh(gemG,lam(0xb04be0));g.castShadow=true;root.add(g);root.scale.setScalar(1.25);
   bx(1.5,.16,.16,WHITE,0,0,0,root);bx(.16,.16,1.5,WHITE,0,0,0,root);scene.add(root);return root}
-const planeG=new THREE.ConeGeometry(.9,2.6,3);planeG.rotateX(Math.PI/2);planeG.scale(1,.25,1);
-const blotG=new THREE.CircleGeometry(1,7);blotG.rotateX(-Math.PI/2);
-const blotM=new THREE.MeshBasicMaterial({color:srgb(0x1b1830)});
-function blotMesh(){const root=new THREE.Group();
-  for(const[x,z,s]of[[0,0,2.2],[1.5,.6,1.1],[-1.2,1.1,.9],[-.6,-1.6,1],[1.2,-1.3,.7]]){const m=new THREE.Mesh(blotG,blotM);m.position.set(x,0,z);m.scale.setScalar(s);m.rotation.y=x+z;root.add(m)}
+// Seeker missile: slate body, red nose, four fins and a glowing tail; it flies nose first along +z
+const misBodyG=new THREE.CylinderGeometry(.32,.36,2.3,8),misNoseG=new THREE.ConeGeometry(.32,.8,8),misFinG=new THREE.BoxGeometry(1.25,.08,.5),
+  misGlowG=new THREE.SphereGeometry(.34,8,6),misGlowM=new THREE.MeshBasicMaterial({color:srgb(0xffb13b)});
+misBodyG.rotateX(Math.PI/2);misNoseG.rotateX(Math.PI/2);misNoseG.translate(0,0,1.55);
+function missileMesh(){const root=new THREE.Group();
+  const b=new THREE.Mesh(misBodyG,lam(0x6f8296));b.castShadow=true;root.add(b);
+  root.add(new THREE.Mesh(misNoseG,lam(0xd8342c)));
+  for(const r of[0,Math.PI/2]){const f=new THREE.Mesh(misFinG,lam(0x2b2f36));f.position.z=-.85;f.rotation.z=r;root.add(f)}
+  const g=new THREE.Mesh(misGlowG,misGlowM);g.position.z=-1.25;root.add(g);
   scene.add(root);return root}
-// cardboard ramp wedge: low front entry at -z rising to a 1.25-tall lip at +z, with chevron stripes & tape tabs
-const rampWedgeG=(()=>{const w=1.75,l=2.1,h=1.25;
-  const g=new THREE.BufferGeometry();
-  const p=new Float32Array([
-    -w,0,-l, -w,h,l, w,h,l,  -w,0,-l, w,h,l, w,0,-l,      // sloped deck (+Y, -Z)
-    -w,0,l, w,0,l, w,h,l,    -w,0,l, w,h,l, -w,h,l,       // back wall (+Z)
-    -w,0,-l, -w,0,l, -w,h,l,  w,0,-l, w,h,l, w,0,l]);     // left (-X) & right (+X) sides
-  g.setAttribute('position',new THREE.BufferAttribute(p,3));g.computeVertexNormals();return g})();
-const rampStripeG=new THREE.BoxGeometry(2.6,.05,.36),rampTapeG=new THREE.BoxGeometry(.7,.04,.65);
-function rampMesh(){const root=new THREE.Group();
-  const w=new THREE.Mesh(rampWedgeG,lam(0xd4a367));w.castShadow=true;w.receiveShadow=true;root.add(w);
-  const tilt=-Math.atan2(1.25,4.2);
-  for(const[z,col]of[[-.85,0xf7d21c],[.15,0xe0392d],[1.15,0xf7d21c]]){
-    const s=new THREE.Mesh(rampStripeG,lam(col));s.position.set(0,(z+2.1)/4.2*1.25+.04,z);s.rotation.x=tilt;root.add(s)}
-  for(const sx of[-1.2,1.2]){const t=new THREE.Mesh(rampTapeG,lam(0xeee0b0));t.position.set(sx,.02,-2.18);root.add(t)}
+// Rattler round: a short bright tracer, stretched along its flight
+const shotG=new THREE.BoxGeometry(.22,.22,1.7),shotM=new THREE.MeshBasicMaterial({color:srgb(0xffe27a)});
+function shotMesh(){const m=new THREE.Mesh(shotG,shotM);scene.add(m);return m}
+// mortar shell, and the ring on the road where it is going to land
+const MORTAR_R=8;
+const shellG=new THREE.SphereGeometry(.62,10,8),shellBandG=new THREE.TorusGeometry(.6,.1,5,12),markG=new THREE.RingGeometry(.84,1,28),markFillG=new THREE.CircleGeometry(1,28);
+markG.rotateX(-Math.PI/2);markFillG.rotateX(-Math.PI/2);
+const markM=new THREE.MeshBasicMaterial({color:srgb(0xff3b2a),transparent:true,opacity:.75,side:THREE.DoubleSide,depthWrite:false}),
+  markFillM=new THREE.MeshBasicMaterial({color:srgb(0xff3b2a),transparent:true,opacity:.16,side:THREE.DoubleSide,depthWrite:false});
+function shellMesh(){const m=new THREE.Mesh(shellG,lam(0x2f3326));m.castShadow=true;
+  const band=new THREE.Mesh(shellBandG,lam(0xf2bd29));band.rotation.x=Math.PI/2;m.add(band);scene.add(m);return m}
+function markMesh(){const g=new THREE.Group();g.add(new THREE.Mesh(markG,markM),new THREE.Mesh(markFillG,markFillM));
+  g.scale.setScalar(MORTAR_R);scene.add(g);return g}
+// oil slick: a wide glossy black pool with a purple sheen
+const oilG=new THREE.CircleGeometry(1,9);oilG.rotateX(-Math.PI/2);
+const oilM=new THREE.MeshPhongMaterial({color:srgb(0x120f14),shininess:90,specular:srgb(0x6a5f8c)}),
+  sheenM=new THREE.MeshBasicMaterial({color:srgb(0x5b4f8a),transparent:true,opacity:.5,depthWrite:false});
+function oilMesh(){const root=new THREE.Group();
+  for(const[x,z,s]of[[0,0,2.8],[1.9,.8,1.5],[-1.6,1.3,1.3],[-.8,-2,1.4],[1.6,-1.6,1.1],[-2.4,-.6,1]]){const m=new THREE.Mesh(oilG,oilM);m.position.set(x,0,z);m.scale.setScalar(s);m.rotation.y=x+z;root.add(m)}
+  for(const[x,z,s]of[[-.6,.5,.9],[1.7,.9,.5]]){const m=new THREE.Mesh(oilG,sheenM);m.position.set(x,.02,z);m.scale.set(s,1,s*.45);m.rotation.y=.6;root.add(m)}
   scene.add(root);return root}
-// craft-table mine: charcoal cardboard puck, yellow collar, blinking red pushpin cap and flat trigger ring
+// mine: charcoal puck, yellow collar, blinking red cap and a trigger ring on the road
 const mineBaseG=new THREE.CylinderGeometry(1.28,1.42,.36,8),mineRingG=new THREE.CylinderGeometry(1.02,1.12,.42,8),
   mineCapG=new THREE.CylinderGeometry(.48,.6,.32,8),mineZoneG=new THREE.RingGeometry(2.35,2.7,18);
 mineZoneG.rotateX(-Math.PI/2);
@@ -37,11 +46,8 @@ function mineMesh(){const root=new THREE.Group();
   const cap=new THREE.Mesh(mineCapG,lam(0xe0392d));cap.position.y=.48;cap.castShadow=true;root.add(cap);
   const zone=new THREE.Mesh(mineZoneG,mineZoneArmM);zone.position.y=.04;root.add(zone);
   root.userData={cap,zone};scene.add(root);return root}
-// bouncy pink/blue desk eraser with paper sleeve
-function eraserMesh(){const root=new THREE.Group();
-  bx(1.55,.68,1.15,0xe98290,0,.42,.52,root);bx(1.55,.68,.85,0x4c82c4,0,.42,-.46,root);bx(1.64,.74,.74,0xf7f0df,0,.42,0,root);
-  scene.add(root);return root}
-const hazMesh=k=>k===1?rampMesh():k===2?mineMesh():blotMesh();
+// hazard kinds on the road: 0 oil slick, 1 mine
+const hazMesh=k=>k===1?mineMesh():oilMesh();
 const ringG=new THREE.RingGeometry(.82,1,20);ringG.rotateX(-Math.PI/2);
 const rings=[];for(let k=0;k<6;k++){const m=new THREE.Mesh(ringG,new THREE.MeshBasicMaterial({color:srgb(0xffffff),side:THREE.DoubleSide}));m.visible=false;scene.add(m);rings.push({m,t:0})}
 function ring(x,z,max=14,color=0xffffff,y=.5){const r=rings.find(r=>r.t<=0)||rings[0];r.t=.4;r.max=max;r.m.material.color.setHex(color).convertSRGBToLinear();r.m.position.set(x,y,z);r.m.scale.setScalar(1);r.m.visible=true}

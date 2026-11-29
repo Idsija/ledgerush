@@ -185,11 +185,11 @@ function botInput(c){
   if(leapRun)ai.leapDrops=c.drops|0;
   // ---- ram a rival toward an open edge (never in practice) ----
   ai.ramCd-=STEP;
-  if(ai.ramT>0){ai.ramT-=STEP;const r=ai.ram;if(!r||!r.alive||r.falling||r.shieldT>0||r.phaseT>0)ai.ramT=0}
+  if(ai.ramT>0){ai.ramT-=STEP;const r=ai.ram;if(!r||!r.alive||r.falling||r.shieldT>0)ai.ramT=0}
   else if(!practice&&state==='race'&&L.ram>0&&ai.ramCd<=0&&!cutting&&!leaping){
     ai.ramCd=.5;let best=null,bs=0;
     for(const r of cars){
-      if(r===c||!r.alive||r.falling||r.shieldT>0||r.phaseT>0||Math.abs(r.y-c.y)>1.5)continue;
+      if(r===c||!r.alive||r.falling||r.shieldT>0||Math.abs(r.y-c.y)>1.5)continue;
       const dx=r.x-c.x,dz=r.z-c.z,d=Math.hypot(dx,dz),reach=battle?20:15;if(d>reach||d<1)continue;
       const ahead=(dx*fx+dz*fz)/d;if(ahead<.1)continue;
       const ri=r.idx,rl=(r.x-PX[ri])*NX[ri]+(r.z-PZ[ri])*NZ[ri],sg=Math.sign(rl);
@@ -209,14 +209,14 @@ function botInput(c){
     if(ai.huntCd<=0||!ai.hunt||!ai.hunt.alive||ai.hunt.falling){
       ai.huntCd=.6;let bd=1e9;ai.hunt=null;
       for(const r of cars){if(r===c||!r.alive||r.falling)continue;
-        const d=Math.abs(gapTo(r))*(r.bot?1:.7)*(r.shieldT>0||r.phaseT>0?1.8:1);
+        const d=Math.abs(gapTo(r))*(r.bot?1:.7)*(r.shieldT>0?1.8:1);
         if(d<bd){bd=d;ai.hunt=r}}
     }
     const r=ai.hunt;
     if(r&&!r.falling){
       const g=gapTo(r);
       if(g<-10&&ai.ramT<=0)pace=Math.min(pace,BATTLE_WAIT[cpuLevel]);           // it is behind: let it come
-      if(g>0&&g*SPACING<26&&ai.ramT<=0&&ai.huntRamCd<=0&&Math.abs(r.y-c.y)<1.5&&!(r.shieldT>0)&&!(r.phaseT>0)){
+      if(g>0&&g*SPACING<26&&ai.ramT<=0&&ai.huntRamCd<=0&&Math.abs(r.y-c.y)<1.5&&!(r.shieldT>0)){
         ai.ram=r;ai.ramT=.8+Math.max(L.ram,.3)*.8;ai.huntRamCd=1.2+Math.random()*1.5;
       }
     }
@@ -235,9 +235,9 @@ function botInput(c){
       const j=w(i+Math.round(al/SPACING)),ol=(x-PX[j])*NX[j]+(z-PZ[j])*NZ[j],gap=r+c.spec.rad+1.3;
       blocks.push([ol-gap,ol+gap,al,j]);
     };
-    for(const o of cars)if(o!==c&&o.alive&&!o.falling&&o.phaseT<=0&&Math.abs(o.y-c.y)<1.5)look(o.x,o.z,1.3,o.vx,o.vz);
+    for(const o of cars)if(o!==c&&o.alive&&!o.falling&&Math.abs(o.y-c.y)<1.5)look(o.x,o.z,1.3,o.vx,o.vz);
     if(L.smart>.5)for(const h of hazards)if(!h.dead&&Math.abs(h.y-c.gy)<1.5)look(h.x,h.z,h.r);
-    for(const b of dropCrates)if(b.alive&&!b.falling)look(b.x,b.z,1.2);
+    if(L.smart>.3)for(const m of mortars)if(m.owner!==c&&Math.abs(m.ty-c.gy)<3)look(m.tx,m.tz,MORTAR_R*.75); // get out of a landing ring
     for(const b of crates)if(b.alive&&!b.falling)look(b.x,b.z,1.2);
     if(blocks.length){
       const j0=w(i+Math.round(Math.min(range,30)/SPACING)),mx=HW[j0]-(RAIL[j0]?1.5:2.2),lane=clamp(P.off[j0]+ai.pers,-mx,mx);
@@ -325,30 +325,24 @@ function botWantsItem(c,P,L,V){
   const near=r=>rivals.some(o=>rel(o).d<r);
   const behind=(lo,hi,wide)=>rivals.some(o=>{const q=rel(o);return q.al<-lo&&q.al>-hi&&Math.abs(q.lt)<wide});
   const ahead=(lo,hi,wide)=>rivals.some(o=>{const q=rel(o);return q.al>lo&&q.al<hi&&Math.abs(q.lt)<wide});
-  const hunted=planes.some(p=>p.t===c)||swaps.some(s=>s.b===c);
+  const hunted=missiles.some(p=>p.t===c&&!p.missed)||mortars.some(m=>m.owner!==c&&Math.hypot(m.tx-c.x,m.tz-c.z)<MORTAR_R+3);
   const open=k=>{const o=cars[k];if(!o)return false;const i=o.idx,l=(o.x-PX[i])*NX[i]+(o.z-PZ[i])*NZ[i];return!RAIL[i]&&HW[i]-Math.abs(l)<3.5};
   // nothing to brake for over the next stretch: a boost is not wasted
   let clear=true;for(let k=0;k<45;k+=3)if(V[w(c.idx+k)]<c.spec.maxV*.9){clear=false;break}
   const inLane=(x,z,r)=>{const dx=x-c.x,dz=z-c.z,al=dx*fx+dz*fz,lt=Math.abs(-dx*fz+dz*fx);return al>2&&al<12&&lt<r+1.5};
-  const blocked=hazards.some(h=>!h.dead&&inLane(h.x,h.z,h.r))||crates.concat(dropCrates).some(b=>b.alive&&!b.falling&&inLane(b.x,b.z,1.2));
+  const blocked=hazards.some(h=>!h.dead&&inLane(h.x,h.z,h.r))||crates.some(b=>b.alive&&!b.falling&&inLane(b.x,b.z,1.2));
   if(c.item!=='spring'&&Math.random()>L.smart)return held>2.5; // a less careful driver just uses it after a while
   switch(c.item){
     case'boost':return(clear&&sp>c.spec.maxV*.45&&c.y-c.gy<.2)||(sp<c.spec.maxV*.35&&V[w(c.idx+12)]>c.spec.maxV*.8)||held>9;
     case'shock':return rivals.some(o=>rel(o).d<8&&(open(cars.indexOf(o))||battle))||rivals.filter(o=>rel(o).d<9).length>=2||held>8;
-    case'ink':case'mine':return behind(2,24,4.5)||held>7;
-    case'ramp':return behind(3,18,3.5)||held>8;
-    case'crates':return behind(2,20,5)||near(6)&&held>2||held>7;
-    case'plane':{const t=pickRival(c);return!!t&&!(t.shieldT>0)&&!(t.phaseT>0)}
+    case'oil':case'mine':return behind(2,24,4.5)||held>7;
+    case'gun':return ahead(4,50,3.2)||held>8;
+    case'mortar':return!!rivalAhead(c,14,80)||held>(battle?5:9);
+    case'missile':{const t=pickRival(c);return!!t&&!(t.shieldT>0)}
     case'shield':return hunted||blocked||rivals.some(o=>{const q=rel(o);return q.d<6&&((o.vx-c.vx)*(c.x-o.x)+(o.vz-c.vz)*(c.z-o.z))>q.d*4})||held>9;
-    case'eraser':return ahead(4,50,2.2+0)||held>7;
-    case'swap':{
-      if(battle){const t=pickRival(c);return!!t&&(open(cars.indexOf(c))||held>3)}
-      return!!(leader&&leader!==c&&leader.prog-c.prog>25)||c.off||held>10;
-    }
     // a hop flies a long way at speed and cannot steer: keep it to bounce back from a slide off the edge,
     // and only spend it on a long flat straight after holding it a good while
     case'spring':{let flat=clear&&sp<c.spec.maxV*.8;for(let k=0;k<50&&flat;k+=5)flat=Math.abs(PY[w(c.idx+k)]-PY[c.idx])<.8&&V[w(c.idx+k)]>=c.spec.maxV*.95;return flat&&held>15}
-    case'phase':return hunted||blocked||near(5)||held>8;
   }
   return held>3; // a power-up this driver does not know yet
 }

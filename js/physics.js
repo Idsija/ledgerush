@@ -5,7 +5,7 @@ function drive(c,inp,dt){
   const S=c.spec,fx=Math.sin(c.h),fz=Math.cos(c.h),rx=-fz,rz=fx;
   c.steer+=(inp.steer-c.steer)*Math.min(1,dt*FEEL.steerRate);
   c.boostT=Math.max(0,c.boostT-dt);c.slickT=Math.max(0,c.slickT-dt);c.knockT=Math.max(0,c.knockT-dt);
-  c.shieldT=Math.max(0,c.shieldT-dt);c.phaseT=Math.max(0,c.phaseT-dt);c.springT=Math.max(0,c.springT-dt);c.rampCd=Math.max(0,c.rampCd-dt);
+  c.shieldT=Math.max(0,c.shieldT-dt);c.springT=Math.max(0,c.springT-dt);
   if(c.y-c.gy>.15){
     c.h-=c.steer*S.turn*.3*dt;c.h+=c.w*dt;c.w*=Math.exp(-1.5*dt);
     c.vx*=1-.12*dt;c.vz*=1-.12*dt;c.charge=0;
@@ -47,8 +47,6 @@ const massOf=b=>b.m*(b.shieldT>0?3:1);
 // Bodies are one or two circles along their length. Hits apply an impulse at the contact point,
 // so a clip on the tail spins a car and a square hit from behind shoves it forward.
 function collide(a,b){
-  if(a.phaseT>0||b.phaseT>0)return;
-  if((a.crate&&a.owner===b&&a.arm>0)||(b.crate&&b.owner===a&&b.arm>0))return;
   const dx=b.x-a.x,dz=b.z-a.z,R=a.reach+b.reach;
   if(dx*dx+dz*dz>R*R||Math.abs(a.y-b.y)>1.5)return;
   const sa=Math.sin(a.h),ca=Math.cos(a.h),sb=Math.sin(b.h),cb=Math.cos(b.h),rr=a.cr+b.cr;
@@ -67,8 +65,6 @@ function collide(a,b){
   a.vx-=j*nx*ia;a.vz-=j*nz*ia;a.w-=cra*j/Ia;
   b.vx+=j*nx*ib;b.vz+=j*nz*ib;b.w+=crb*j/Ib;
   if(!a.crate&&!b.crate){a.hitBy=b;b.hitBy=a;a.hitAt=b.hitAt=roundTime}
-  else if(a.crate&&a.owner&&a.owner!==b&&!b.crate){b.hitBy=a.owner;b.hitAt=roundTime}
-  else if(b.crate&&b.owner&&b.owner!==a&&!a.crate){a.hitBy=b.owner;a.hitAt=roundTime}
   a.w=clamp(a.w,-7,7);b.w=clamp(b.w,-7,7);
   const hard=-vn;
   if(hard>5){
@@ -117,7 +113,7 @@ function track(b,dt){
   }
   const y0=b.y,air=y0>b.gy+.02,prevVy=b.vy;
   b.x+=b.vx*dt;b.z+=b.vz*dt;
-  if(b.crate){b.h+=b.w*dt;b.w*=Math.exp(-3*dt);if(b.arm>0)b.arm=Math.max(0,b.arm-dt);if(b.rampCd>0)b.rampCd=Math.max(0,b.rampCd-dt)}
+  if(b.crate){b.h+=b.w*dt;b.w*=Math.exp(-3*dt)}
   trackProg(b,nearest(b.x,b.z,b.idx,25),false);
   // Support: progress stays on b.idx; at a flat crossroads the other arm (at the same height) holds the car up too
   let sup=b.idx,lat=(b.x-PX[sup])*NX[sup]+(b.z-PZ[sup])*NZ[sup],hw=HW[sup];

@@ -458,14 +458,15 @@ test.describe('browser', { skip }, () => {
     const page = await race('classic', [0, 1, 2, 3], 'battle', { 'lr2-battle': 120 });
     const r = await page.evaluate(() => {
       __game.sim(4); let near = 0, n = 0;
-      for (let t = 0; t < 60; t += .5) { __game.sim(.5); n++;
+      // 90 seconds: blasts throw cars apart now and then, so a shorter sample swings too much from seed to seed
+      for (let t = 0; t < 90; t += .5) { __game.sim(.5); n++;
         // how often each car has a rival within two car lengths of road
         for (const c of cars) if (cars.some(o => o !== c && o.alive && Math.hypot(o.x - c.x, o.z - c.z) < 12)) near++; }
       return { near: near / n / cars.length, kos: cars.reduce((s, c) => s + c.kos, 0) };
     });
     assert.deepEqual(page.errors, []);
     assert.ok(r.near > .5, `cars spend ${Math.round(r.near * 100)}% of the time near a rival`);
-    assert.ok(r.kos >= 3, `${r.kos} knock-offs in a minute`);
+    assert.ok(r.kos >= 4, `${r.kos} knock-offs in a minute and a half`);
     await page.close();
   });
 
@@ -656,6 +657,200 @@ test.describe('browser', { skip }, () => {
     assert.deepEqual(host.errors, []);
     assert.deepEqual(guest.errors, []);
     await host.close(); await guest.close();
+  });
+
+  // ---------- weapons ----------
+  // two CPU cars parked on a straight with nothing crossing it; only the items are stepped, so each check is exact
+  async function armory(track = 'classic', mode = 'practice') {
+    const page = await race(track, [0, 0], mode);
+    await page.evaluate(() => {
+      state = 'race';
+      window.straight = () => { const ok = k => { for (let d = -5; d < 50; d++) { const j = (k + d + N) % N; if (CROSS[j] || BRIDGE[j]) return false; } return true; };
+        let i = 0; while (i < N && !ok(i)) i += 3; return i; };
+      window.park = (c, k, f = 0) => { place(c, wrapI(k), f); c.vx = c.vz = 0; };
+      window.stepItems = sec => { for (let t = 0; t < sec; t += STEP) updateItems(STEP); };
+      window.fire = (c, k) => { giveItem(c, k); useItem(c); };
+    });
+    return page;
+  }
+
+  test('the power-up table: every item has a name, an icon, a sound, a place in the Help legend and a CPU rule', async () => {
+    const page = await openGame(browser, server.url + '/');
+    const r = await page.evaluate(() => {
+      const bot = String(botWantsItem);
+      return Object.keys(ITEMS).map(k => ({ k, ok: !!(ITEMS[k].name && ITEMS[k].does && ITEMS[k].svg && (SFX.use[k] || SFX[k])) && bot.includes(`case'${k}'`),
+        legend: document.getElementById('legend').textContent.includes(ITEMS[k].name) }));
+    });
+    assert.deepEqual(Object.fromEntries(r.map(x => [x.k, x.ok && x.legend])), Object.fromEntries(r.map(x => [x.k, true])));
+    assert.deepEqual(r.map(x => x.k).sort(), ['boost', 'gun', 'mine', 'missile', 'mortar', 'oil', 'shield', 'shock', 'spring']);
+    await page.close();
+  });
+
+  test('a Rattler burst knocks the car ahead sideways, credits the shooter, and a shield stops it', async () => {
+    const page = await armory();
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = straight(), k = i + Math.round(18 / SPACING), side = () => (b.vx * NX[k] + b.vz * NZ[k]);
+      park(a, i); park(b, k); fire(a, 'gun'); const rounds = a.gunN; stepItems(1);
+      const hit = { side: Math.abs(side()), along: b.vx * TX[k] + b.vz * TZ[k], by: b.hitBy === a, left: shots.length };
+      park(a, i); park(b, k); b.shieldT = 5; fire(a, 'gun'); stepItems(1);
+      return { rounds, hit, shielded: Math.hypot(b.vx, b.vz) };
+    });
+    assert.equal(r.rounds, 10);
+    assert.ok(r.hit.side > 12, `pushed ${r.hit.side.toFixed(1)} sideways`);
+    assert.ok(r.hit.side > Math.abs(r.hit.along), 'more sideways than forward');
+    assert.ok(r.hit.by, 'the shooter gets the knock-off');
+    assert.equal(r.hit.left, 0, 'every round is gone after a second');
+    assert.equal(r.shielded, 0);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('Rattler rounds set off a mine in their path and shoot down a missile', async () => {
+    const page = await armory();
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = straight(); park(a, i); park(b, i + 60);
+      const fx = Math.sin(a.h), fz = Math.cos(a.h);
+      fire(b, 'mine'); const mine = hazards[0]; mine.x = a.x + fx * 14; mine.z = a.z + fz * 14; mine.y = a.gy; mine.arm = 0;
+      fire(a, 'gun'); stepItems(1); const mineGone = !hazards.length;
+      // b turns round and shoots at a missile coming for it
+      park(a, i); park(b, i + Math.round(36 / SPACING)); b.h += Math.PI; leader = b; fire(a, 'missile'); const m = missiles[0]; m.pos = a.idx + 8 / SPACING; m.lat = 0;
+      fire(b, 'gun'); stepItems(.5);
+      return { mineGone, missileGone: !missiles.length, bHit: Math.hypot(b.vx, b.vz) };
+    });
+    assert.ok(r.mineGone, 'the mine went off');
+    assert.ok(r.missileGone, 'the missile was shot down');
+    assert.equal(r.bHit, 0, 'the missile never reached its target');
+    await page.close();
+  });
+
+  test('a Seeker follows the road to the leader and blows up on it; one that has gone past burns out', async () => {
+    const page = await armory();
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = straight(); park(a, i); park(b, i + Math.round(60 / SPACING), .3); leader = b;
+      fire(a, 'missile'); let t = 0; while (missiles.length && t < 4) { stepItems(STEP); t += STEP; }
+      const hit = { t, dv: Math.hypot(b.vx, b.vz), up: b.vy, by: b.hitBy === a };
+      park(a, i); park(b, i + 40); leader = b; fire(a, 'missile');
+      const m = missiles[0]; m.x = b.x + Math.sin(b.h) * 6; m.z = b.z + Math.cos(b.h) * 6; m.h = b.h; m.pos = b.idx; // just past it, flying away
+      stepItems(1.5);
+      return { hit, missed: !missiles.length && Math.hypot(b.vx, b.vz) === 0 };
+    });
+    assert.ok(r.hit.t < 1.5, `hit after ${r.hit.t.toFixed(2)} s`);
+    assert.ok(r.hit.dv > 10 && r.hit.up > 5, 'the target is thrown');
+    assert.ok(r.hit.by);
+    assert.ok(r.missed, 'a missile that has gone past does not turn back');
+    await page.close();
+  });
+
+  test('a Mortar marks where it lands a second ahead, hits the car it aimed at, and a car that drives out of the ring is safe', async () => {
+    const page = await armory();
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = straight(), k = i + Math.round(40 / SPACING); park(a, i); park(b, k);
+      fire(a, 'mortar'); const m = mortars[0], aim = Math.hypot(m.tx - b.x, m.tz - b.z), mark = m.mark.visible && m.mark.parent === scene;
+      stepItems(.5); const stillUp = mortars.length === 1; stepItems(.8);
+      const hit = { dv: Math.hypot(b.vx, b.vz), gone: !mortars.length && !m.mark.parent };
+      park(a, i); park(b, k); fire(a, 'mortar'); park(b, k + Math.round((MORTAR_R + 4) / SPACING)); stepItems(1.4);
+      return { aim, mark, stillUp, hit, dodged: Math.hypot(b.vx, b.vz) };
+    });
+    assert.ok(r.aim < 1, 'aimed at the parked car');
+    assert.ok(r.mark && r.stillUp, 'the ring shows while the shell is in the air');
+    assert.ok(r.hit.dv > 15 && r.hit.gone);
+    assert.equal(r.dodged, 0);
+    await page.close();
+  });
+
+  test('an Oil slick spins the next car through it and wears out', async () => {
+    const page = await armory();
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = straight(); park(a, i + 30); park(b, i);
+      fire(a, 'oil'); const h = hazards[0]; stepItems(.6);
+      const hits = []; for (let n = 0; n < 5; n++) { b.x = h.x; b.z = h.z; b.y = b.gy = h.y; b.slickT = 0; b.w = 0; stepItems(STEP); hits.push(b.slickT > 0 && Math.abs(b.w) > 3); }
+      return { hits, left: hazards.length };
+    });
+    assert.deepEqual(r.hits, [true, true, true, true, false], 'four cars spin, then it is gone');
+    assert.equal(r.left, 0);
+    await page.close();
+  });
+
+  for (const track of ['classic', 'pretzel']) {
+    test(`on ${track}, a blast on the road under a bridge leaves the car on the bridge alone, and rounds stay on their own level`, async () => {
+      const page = await armory(track);
+      const r = await page.evaluate(() => {
+        const [a, b] = cars, cx = CROSSINGS.find(q => q.bridge);
+        park(b, cx.ci); park(a, cx.cj); a.x = b.x; a.z = b.z; a.y = a.gy = surfY(cx.cj, a.x, a.z); // a under b
+        const gap = b.y - a.y;
+        blast(a.x, a.y, a.z, MORTAR_R, 1, null); const below = Math.hypot(a.vx, a.vz), above = Math.hypot(b.vx, b.vz);
+        // a gun under the bridge, fired along the lower road, passes under the car on the deck
+        park(a, cx.cj - Math.round(16 / SPACING)); park(b, cx.ci); b.x = PX[cx.cj]; b.z = PZ[cx.cj]; b.y = b.gy = surfY(cx.ci, b.x, b.z);
+        fire(a, 'gun'); stepItems(1);
+        return { gap, below, above, deck: Math.hypot(b.vx, b.vz) };
+      });
+      assert.ok(r.gap > 7, `the bridge is ${r.gap.toFixed(1)} above`);
+      assert.ok(r.below > 15, 'the car below is thrown');
+      assert.equal(r.above, 0, 'the car on the bridge is not');
+      assert.equal(r.deck, 0, 'rounds under the bridge miss the car on it');
+      assert.deepEqual(page.errors, []);
+      await page.close();
+    });
+  }
+
+  test('on leap, Rattler rounds fly straight on over the canyon instead of dropping into it', async () => {
+    const page = await armory('leap');
+    const r = await page.evaluate(() => {
+      // the biggest drop in road height over a short stretch: the hump before the canyon
+      let best = 0, k = 0; for (let i = 0; i < N; i++) { const d = PY[i] - PY[wrapI(i + 6)]; if (d > best) { best = d; k = i; } }
+      const [a] = cars; park(a, k - 2); const y0 = a.gy; fire(a, 'gun'); let lowest = 1e9;
+      for (let t = 0; t < .3; t += STEP) { updateItems(STEP); for (const s of shots) lowest = Math.min(lowest, s.y - y0); }
+      return { drop: best, lowest };
+    });
+    assert.ok(r.drop > 2, `found a drop of ${r.drop.toFixed(1)}`);
+    assert.ok(r.lowest > -3, `rounds stay level (lowest ${r.lowest.toFixed(2)} below the launch)`);
+    await page.close();
+  });
+
+  test('a network guest draws the host\'s missiles, rounds, mortar shells and rings, oil and mines', async () => {
+    const host = await armory('classic', 'race');
+    const snap = await host.evaluate(() => {
+      const [a, b] = cars, i = straight(); park(a, i); park(b, i + 40); leader = b;
+      fire(a, 'missile'); fire(a, 'gun'); stepItems(.2); fire(a, 'mortar'); fire(a, 'oil'); fire(b, 'mine'); stepItems(STEP);
+      return JSON.parse(JSON.stringify(netSnapshot()));
+    });
+    const guest = await armory('classic', 'race');
+    const r = await guest.evaluate(m => {
+      net.role = 'guest'; net.mid = m.mid; net.lastSeq = 0; netSnap(m);
+      const n = { ms: missiles.length, sh: shots.length, mo: mortars.length, hz: hazards.map(h => h.k).sort().join(), gun: cars[0].gunN };
+      netGuestUpdate(1 / 30); m.n++; m.ms = []; m.sh = []; m.mo = []; netSnap(m);
+      return { n, want: { ms: m.ms.length, sh: m.sh.length, mo: m.mo.length }, after: [missiles.length, shots.length, mortars.length], ok: missiles.length + shots.length + mortars.length === 0 };
+    }, snap);
+    assert.deepEqual(r.n, { ms: snap.ms.length, sh: snap.sh.length, mo: snap.mo.length, hz: '0,1', gun: snap.c[0][21] });
+    assert.ok(snap.ms.length === 1 && snap.sh.length > 0 && snap.mo.length === 1);
+    assert.ok(r.ok, 'they go when the host drops them');
+    assert.deepEqual(host.errors, []); assert.deepEqual(guest.errors, []);
+    await host.close(); await guest.close();
+  });
+
+  test('saved power-up use from before the weapons carries over, so Full toolbox progress is kept', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-stats': { v: 1, tot: {}, used: { ink: 1, plane: 1, eraser: 1, swap: 1, ramp: 1, boost: 1 } } } });
+    const r = await page.evaluate(() => ({ used: Object.keys(SD.used).filter(k => ITEMS[k]).sort(), have: ACHBY.toolbox.of(SD), goal: ACHBY.toolbox.goal }));
+    assert.deepEqual(r.used, ['boost', 'gun', 'missile', 'oil']);
+    assert.equal(r.have, 4); assert.equal(r.goal, 9);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('CPU drivers use every weapon in a battle, and nothing breaks', async () => {
+    const page = await race('switchback', [0, 1, 2, 3], 'battle', { 'lr2-battle': 120, 'lr2-cpu': 'hard' });
+    const r = await page.evaluate(() => {
+      const used = {}, orig = useItem; useItem = c => { if (c.item) used[c.item] = (used[c.item] || 0) + 1; orig(c); };
+      const keys = Object.keys(ITEMS); let n = 0;
+      __game.sim(4);
+      for (let t = 0; t < 90 && state !== 'matchover'; t += .5) { __game.sim(.5);
+        for (const c of cars) if (c.alive && !c.falling && !c.item) giveItem(c, keys[n++ % keys.length]); }
+      return { used, finite: cars.every(c => [c.x, c.z, c.y].every(Number.isFinite)) };
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.finite);
+    for (const k of ['boost', 'gun', 'missile', 'mortar', 'shock', 'mine', 'oil', 'shield']) assert.ok(r.used[k] > 0, `${k} used (${JSON.stringify(r.used)})`);
+    await page.close();
   });
 
   // ---------- sound ----------

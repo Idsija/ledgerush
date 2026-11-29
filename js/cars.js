@@ -9,6 +9,7 @@ function taperGeo(w,h,d,sx,sz,dz){const g=new THREE.BoxGeometry(w,h,d),p=g.attri
 const cabG={rally:taperGeo(1.8,.7,1.9,.8,.72,-.12),dart:taperGeo(1.45,.62,1.3,.78,.7,-.1),slider:taperGeo(1.75,.5,1.9,.8,.6,-.2)};
 const shieldG=new THREE.IcosahedronGeometry(2.9,0),shieldM=new THREE.MeshBasicMaterial({color:srgb(0xffffff),wireframe:true}),
   shellM=new THREE.MeshBasicMaterial({color:srgb(0x58c8ff),transparent:true,opacity:.3,depthWrite:false});
+// see-through materials for the time trial ghost, one per player colour
 const ghostMats=COLORS.map(c=>{const g=new THREE.Color(c).lerp(new THREE.Color(0xf7f5ec),.55).convertSRGBToLinear();
   return new THREE.MeshPhongMaterial({color:g,map:paperTex,flatShading:true,transparent:true,opacity:.45,depthWrite:false,shininess:0,specular:0})});
 for(const g of ghostMats)stencilMark(g);
@@ -21,11 +22,6 @@ const silMats={};
 function silMat(color){return silMats[color]||(silMats[color]=new THREE.MeshBasicMaterial({color:srgb(color),transparent:true,opacity:.62,depthWrite:false,depthFunc:THREE.GreaterDepth,
   stencilWrite:true,stencilWriteMask:0,stencilRef:1,stencilFunc:THREE.NotEqualStencilFunc,stencilZPass:THREE.KeepStencilOp,stencilFail:THREE.KeepStencilOp,stencilZFail:THREE.KeepStencilOp}))}
 function showSil(m,on){if(!m.sil||m.silOn===on)return;m.silOn=on;for(const g of m.sil)g.visible=on}
-const phaseWireM=new THREE.MeshBasicMaterial({color:srgb(0xffffff),wireframe:true,transparent:true,opacity:.6,depthWrite:false});
-const swapDashG=new THREE.BoxGeometry(.48,.08,.18),swapDashM=[new THREE.MeshBasicMaterial({color:srgb(0xd43cb0)}),new THREE.MeshBasicMaterial({color:srgb(0xfbf8f0)})];
-function swapRingMesh(){const g=new THREE.Group(),n=16,R=2.65;
-  for(let k=0;k<n;k++){const a=k/n*Math.PI*2,m=new THREE.Mesh(swapDashG,swapDashM[k%2]);m.position.set(Math.cos(a)*R,.15,Math.sin(a)*R);m.rotation.y=-a+Math.PI/2;g.add(m)}
-  g.visible=false;return g}
 const springSlatG=new THREE.BoxGeometry(1.15,.08,.75);
 function springMesh(){const g=new THREE.Group();
   for(let k=0;k<4;k++){const m=new THREE.Mesh(springSlatG,lam(k%2?0x2ec49c:0xfbf8f0));m.position.y=-.16-k*.26;m.rotation.z=k%2?.28:-.28;g.add(m)}
@@ -196,17 +192,15 @@ function carMesh(id,color){
     const g=new THREE.Mesh(o.geometry,silM);g.userData.sil=true;g.renderOrder=10;g.visible=false;g.frustumCulled=false;o.add(g);sil.push(g)}});
   const shield=new THREE.Group();shield.add(new THREE.Mesh(shieldG,shellM),new THREE.Mesh(shieldG,shieldM));shield.position.y=1;shield.visible=false;rig.add(shield);
   const spring=springMesh();spring.position.y=.22;rig.add(spring);
-  const phaseWire=new THREE.Mesh(new THREE.BoxGeometry(cw*.72,1.5,cd*.72),phaseWireM);phaseWire.position.y=1;phaseWire.visible=false;rig.add(phaseWire);
-  const swapRing=swapRingMesh();root.add(swapRing);
   const contact=new THREE.Mesh(new THREE.PlaneGeometry(cw,cd),contactM);contact.rotation.x=-Math.PI/2;contact.position.y=.055;root.add(contact);
   const scorch=new THREE.Mesh(scorchGeo,scorchM);scorch.position.y=.04;scorch.visible=false;root.add(scorch);
   const flames=flamesMesh();flames.group.position.y=.12;root.add(flames.group);
   const ripple=new THREE.Mesh(splashRingGeo,splashRingM);ripple.position.y=.06;ripple.visible=false;root.add(ripple);
   scene.add(root);
-  return{root,rig,body,wheels,front,brakes,shield,spring,phaseWire,swapRing,contact,scorch,flames,ripple,phased:false,
+  return{root,rig,body,wheels,front,brakes,shield,spring,contact,scorch,flames,ripple,
     panels,pipes,size,hits:0,crumple:0,acc:0,pvf:0,jolt:0,puffT:0,sil,silOn:false,mats:[...own.values()],tailIdle:mine(tailIdleM),tailBrake:mine(tailBrakeM)};
 }
-function disposeCar(m){if(!m||!m.panels)return;for(const mt of m.mats)mt.dispose();for(const p of m.panels)p.geometry.dispose();m.contact.geometry.dispose();m.phaseWire.geometry.dispose()}
+function disposeCar(m){if(!m||!m.panels)return;for(const mt of m.mats)mt.dispose();for(const p of m.panels)p.geometry.dispose();m.contact.geometry.dispose()}
 // crumple the folded paper body in toward a hit that came from local direction angle a (0 = nose), strength k 0..1
 const crinkle=(x,y,z)=>{const h=Math.sin(x*12.9898+y*78.233+z*37.719)*43758.5453;return(h-Math.floor(h))*2-1};
 function dentCar(m,a,k){
@@ -245,7 +239,7 @@ function pvInit(){
 function pvCar(id,slot){ // one model per car type and colour, built with the same code as the race cars
   const k=id+slot;if(PV.cars[k])return PV.cars[k];
   const m=carMesh(id,COLORS[slot]);scene.remove(m.root);
-  for(const o of[m.shield,m.spring,m.phaseWire,m.swapRing,m.scorch,m.flames.group,m.ripple,m.contact])o.visible=false;
+  for(const o of[m.shield,m.spring,m.scorch,m.flames.group,m.ripple,m.contact])o.visible=false;
   for(const f of m.front)f.rotation.y=.32; // pose: front wheels turned a little, like a parked car
   m.root.visible=false;PV.scene.add(m.root);return PV.cars[k]=m;
 }
