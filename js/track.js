@@ -12,6 +12,9 @@
 // Where the loop crosses itself the two arms either meet flat at a crossroads (heights within 2 of each other there),
 // or the higher arm becomes a railed bridge and the road is reshaped so the lower arm passes underneath (shapeHeights).
 // Where two stretches run close side by side, the higher one is a ridge: drop off its edge and you land on the lower one.
+// Pinch points: every track has at least one open stretch that narrows to about two thirds of its usual width
+// (Classic's far bend, Leap's canyon, and one each on Ridge, Corkscrew, Pretzel, Switchback and both piers
+// of Frost Pier), so there is a place where the pack has to fight for the line.
 const CLASSIC=[ // the figure-8: a climb onto a bridge over its own road, a dip through the far bend, a hump before passing under the bridge, a high sweep home
   [-68,-6,9,0,0],[-32,-2,8.5,0,3.5],[0,0,8.5,0,8],[44,0,8.5,0,7],[92,-16,8,1,3],[124,-56,8,1,-1],[104,-104,7,0,-3],[52,-114,6,0,-2],[10,-86,7,0,0],
   [0,-44,8.5,0,0,2.8],[0,0,8.5,0,0],[-4,46,8.5,0,1],[-22,92,8,1,4],[-70,112,7,0,7],[-118,90,6,0,6],[-136,42,7.5,0,3],[-116,-4,8.5,1,.5]];
@@ -20,18 +23,18 @@ const CLASSIC=[ // the figure-8: a climb onto a bridge over its own road, a dip 
 const RIDGE=[
   [20,150,8,0,2],[90,148,8,0,3,3],[140,135,7.5,1,6],[168,108,7.5,1,9],[170,80,7.5,1,11],[150,62,7.5,0,12],[100,60,7,0,12],[50,60,7,0,12],
   [20,60,7,0,12],[1,52,7.5,1,11.5],[-6,34,7.5,1,10.5],[1,16,7.5,1,8],[20,8,7.5,0,6],[50,8,8,0,3.5],[78,8,7.5,1,2.5],[92,13,7,1,2.2],[97,25,7,1,2],[92,37,7,1,1.8],
-  [78,42,7.5,0,1.5],[50,42,7.5,0,1.5],[20,42,7.5,0,1.5],[-25,42,7.5,0,1.5],[-60,46,7.5,0,1],[-85,62,7.5,1,0],[-92,95,7.5,1,-2],[-78,128,7.5,0,0],[-40,146,8,0,1.5]];
+  [78,42,7.5,0,1.5],[50,42,7.5,0,1.5],[20,42,7.5,0,1.5],[-25,42,5.6,0,1.5],[-60,46,7.5,0,1],[-85,62,7.5,1,0],[-92,95,7.5,1,-2],[-78,128,7.5,0,0],[-40,146,8,0,1.5]];
 // Corkscrew: one endless left-hander. A long climbing sweep round the outside leads over a bridge into a tight,
 // railed curl that spirals down underneath it, then a low run home. No straights: hold the line or drift.
 const CORKSCREW=[
-  [-35,-117,8.5,0,0],[23,-120,8.5,0,1.3],[80,-97,8.5,0,2.6],[119,-50,8.5,0,3.8],[130,9,8.5,0,5.1],[110,66,8.5,0,6.4],[64,106,8,0,7.7],[6,122,7,0,9],
+  [-35,-117,8.5,0,0],[23,-120,8.5,0,1.3],[80,-97,8.5,0,2.6],[119,-50,8.5,0,3.8],[130,9,8.5,0,5.1],[110,66,8.5,0,6.4],[64,106,8,0,7.7],[6,122,5.6,0,9],
   [-51,111,7,0,10.2],[-91,79,7.5,0,11.5],[-107.5,37,7.5,1,12.8],[-99,-2,7.5,1,13.9],[-73,-27,7.5,1,12.2],[-41,-32,7.5,1,10.6],[-17,-19,7.5,1,8.9],
   [-10,3.5,7.5,1,7.3],[-23,24,7.5,1,5.6],[-50,32,7.5,1,3.9],[-82,21,7.5,1,2.3],[-104,-8,7.5,1,.9],[-105,-49,8.5,0,.6],[-82,-90,8.5,0,.3]];
 // Pretzel: three lobes in a row and two bridges. Up over the right-hand bridge, down round the right lobe and under it,
 // through the middle, under the left-hand bridge, then climb the left lobe to cross over it. Railed on the bridges.
 const PRETZEL=[
   [0,83,8,0,2],[28,60,8,1,4.2],[50,0,7.5,1,10],[78,-46,7.5,1,9],[115,-71,7.5,0,7.5],[150,-48,7.5,1,6],[160,0,7.5,1,4.5],[150,48,7.5,1,3],
-  [115,71,7.5,0,2],[78,46,8,0,.5],[50,0,8,0,0],[28,-60,8,0,1.5],[0,-83,8,0,3],[-28,-60,8,0,1.5],[-50,0,8,0,0],[-78,46,8,0,.5],
+  [115,71,7.5,0,2],[78,46,8,0,.5],[50,0,8,0,0],[28,-60,8,0,1.5],[0,-83,5.6,0,3],[-28,-60,8,0,1.5],[-50,0,8,0,0],[-78,46,8,0,.5],
   [-115,71,7.5,0,2],[-150,48,7.5,1,3.5],[-160,0,7.5,1,5],[-150,-48,7.5,1,6.5],[-115,-71,7.5,0,8],[-78,-46,7.5,1,9.5],[-50,0,7.5,1,10],[-28,60,8,0,5]];
 // Leap: a fast climb to a high mesa that ends in a hump, right where the road ducks down into a narrow canyon bend.
 // Brake and take the bend, or hit the hump flat out and fly across the canyon onto the low road on the far side.
@@ -47,16 +50,16 @@ const SWITCHBACK=[
   [-40,98,8.5,0,0],[30,100,8.5,0,0],[92,86,8,0,1.5],[128,45,8,1,4],[138,-15,8,1,8],[128,-78,8,1,12],[100,-120,8,0,14.5],[45,-130,8,1,15.5],
   [-18,-108.5,7,0,15.3],[-40,-108.5,7,0,15],[-66,-114,6.5,1,14.6],[-75.9,-109.9,6.5,1,13.6],[-80,-100,6.5,1,12.5],[-75.9,-90.1,6.5,1,11.5],
   [-66,-86,7,0,10.4],[-40,-91.5,7,0,9.8],[-18,-91.5,7,1,9.4],[28,-58.5,7,0,8.6],[50,-58.5,7,0,8.2],[76,-64,6.5,1,7.8],
-  [85.9,-59.9,6.5,1,6.8],[90,-50,6.5,1,5.8],[85.9,-40.1,6.5,1,4.8],[76,-36,7,1,3.8],[50,-41.5,7,0,3.2],[28,-41.5,7,0,2.8],[-25,-20,7.5,0,2.4],
+  [85.9,-59.9,6.5,1,6.8],[90,-50,6.5,1,5.8],[85.9,-40.1,6.5,1,4.8],[76,-36,7,1,3.8],[50,-41.5,7,0,3.2],[28,-41.5,7,0,2.8],[-25,-20,5.8,0,2.4],
   [-80,5,8,0,1.6],[-108,40,8,0,.8],[-100,72,8,0,.3],[-78,94,8.5,0,0]];
 // Frost Pier: two long, straight, narrow piers side by side, joined by a hairpin at each end. The piers have no
 // fences: open water on the outside and a narrow channel between them, so a shove on a pier is a swim. The hairpins
 // are on solid ground: the far one swings round a snowy bank with a tyre wall, the near one is walled on both sides.
 // Flat, no bridges, and it sits just above the water (META below).
 const PIER=[
-  [20,120,7.5,0,0,0,'oo'],[20,40,7.5,0,0,0,'oo'],[20,-40,7.5,0,0,0,'oo'],[20,-120,7.5,0,0,0,'oo'],[20,-150,8,0,0,0,'ol'],[20,-165,8.2,0,0,0,'ol'],
+  [20,120,7.5,0,0,0,'oo'],[20,40,7.5,0,0,0,'oo'],[20,-40,6,0,0,0,'oo'],[20,-120,7.5,0,0,0,'oo'],[20,-150,8,0,0,0,'ol'],[20,-165,8.2,0,0,0,'ol'],
   [15,-181,8.2,0,0,0,'ol'],[0,-187,8.2,0,0,0,'ol'],[-15,-181,8.2,0,0,0,'ol'],[-20,-165,8.2,0,0,0,'ol'],[-20,-150,8,0,0,0,'oo'],
-  [-20,-120,7.5,0,0,0,'oo'],[-20,-40,7.5,0,0,0,'oo'],[-20,40,7.5,0,0,0,'oo'],[-20,120,7.5,0,0,0,'oo'],[-20,150,8,1,0,0,'ww'],[-20,165,8.2,1,0,0,'ww'],
+  [-20,-120,7.5,0,0,0,'oo'],[-20,-40,7.5,0,0,0,'oo'],[-20,40,6,0,0,0,'oo'],[-20,120,7.5,0,0,0,'oo'],[-20,150,8,1,0,0,'ww'],[-20,165,8.2,1,0,0,'ww'],
   [-15,181,8.2,1,0,0,'ww'],[0,187,8.2,1,0,0,'ww'],[15,181,8.2,1,0,0,'ww'],[20,165,8.2,1,0,0,'ww'],[20,150,8,0,0,0,'oo']];
 // what a hand-made track needs beyond its recipe. sea: it sits just above the sea, at that height, instead of high over
 // the valley. solid: the road is the top of a quay or bank that goes down to the ground, not a deck on stilts.

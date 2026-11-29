@@ -12,7 +12,9 @@ scene.background=srgb(SKY);scene.fog=new THREE.Fog(srgb(SKY),145,440);
 const camera=new THREE.PerspectiveCamera(CAM.fov,1,20,1400);
 const hemi=new THREE.HemisphereLight(srgb(0xeef6ff),srgb(0x7c5e3c),.72);scene.add(hemi);
 const sun=new THREE.DirectionalLight(srgb(0xffe8c2),1.32);
-sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+// a computer gets a 4096 shadow map, so shadows stay crisp when the view pulls far back; phones and tablets keep 2048
+const SHADOW_PX=renderer.capabilities.maxTextureSize>=4096&&!(typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches)?4096:2048;
+sun.castShadow=true;sun.shadow.mapSize.set(SHADOW_PX,SHADOW_PX);
 Object.assign(sun.shadow.camera,{left:-85,right:85,top:85,bottom:-85,near:1,far:290});
 sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;scene.add(sun,sun.target);
 const rimLight=new THREE.DirectionalLight(srgb(0xb4d6f4),.36);rimLight.position.set(-90,50,-70);scene.add(rimLight);

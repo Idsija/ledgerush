@@ -73,14 +73,20 @@ function drawView(dt,v,multi){
   const tl=multi?(v.car?[v.car]:[]):cars.slice();tl.multi=multi;placeTags(dt,tl);
   scene.fog.near=(dist+(state==='lobby'?140:45))*TH.fogK;scene.fog.far=(dist+(state==='lobby'?420:250))*TH.fogK;
   const ct=state==='lobby'?origin:v?v.t:camT;
-  const sa=TH.sunAt||SUN_AT;sun.position.set(ct.x+sa[0],sa[1],ct.z+sa[2]);sun.target.position.copy(ct);
-  const sc=sun.shadow.camera,e=state==='lobby'?170:v&&v.over?Math.min(280,v.H*1.3):Math.min(280,Math.max(60,viewReach*1.05));
+  // the shadow box covers what the view shows, in steps of 10 so it does not breathe with every bit of zoom, and it
+  // moves in whole shadow-map pixels, so shadow edges do not crawl as the camera follows the cars
+  const sa=TH.sunAt||SUN_AT,sc=sun.shadow.camera,e=state==='lobby'?170:Math.ceil((v&&v.over?Math.min(280,v.H*1.3):Math.min(280,Math.max(60,viewReach*1.05)))/10)*10;
   if(sc.right!==e){sc.left=-e;sc.right=e;sc.top=e;sc.bottom=-e;sc.updateProjectionMatrix()}
+  {const px=2*e/sun.shadow.mapSize.x,L=Math.hypot(sa[0],sa[2])||1,rx=sa[2]/L,rz=-sa[0]/L, // rx,rz: across the light, on the ground
+      D=Math.hypot(sa[0],sa[1],sa[2]),ux=-sa[0]*sa[1]/(L*D),uy=L/D,uz=-sa[2]*sa[1]/(L*D),            // u: up the light's picture
+      a=ct.x*rx+ct.z*rz,b=ct.x*ux+ct.y*uy+ct.z*uz,da=Math.round(a/px)*px-a,db=Math.round(b/px)*px-b;
+    shTarget.set(ct.x+rx*da+ux*db,ct.y+uy*db,ct.z+rz*da+uz*db)}
+  sun.position.set(shTarget.x+sa[0],shTarget.y+sa[1]-ct.y,shTarget.z+sa[2]);sun.target.position.copy(shTarget);
   if(look==='clean'){const x=VR.x*W,y=(1-VR.y-VR.h)*Hh,w=VR.w*W,h=VR.h*Hh;
     renderer.setViewport(x,y,w,h);renderer.setScissor(x,y,w,h);renderer.setScissorTest(multi);renderer.render(scene,camera)}
-  else{const rw=rt.width,rh=rt.height,x=Math.round(VR.x*rw),y=Math.round((1-VR.y-VR.h)*rh);
-    rt.viewport.set(x,y,Math.round((VR.x+VR.w)*rw)-x,Math.round((1-VR.y)*rh)-y);rt.scissor.copy(rt.viewport);rt.scissorTest=multi;
-    renderer.setRenderTarget(rt);renderer.render(scene,camera)}
+  else{const t=look==='glow'?glowRT:rt,rw=t.width,rh=t.height,x=Math.round(VR.x*rw),y=Math.round((1-VR.y-VR.h)*rh);
+    t.viewport.set(x,y,Math.round((VR.x+VR.w)*rw)-x,Math.round((1-VR.y)*rh)-y);t.scissor.copy(t.viewport);t.scissorTest=multi;
+    renderer.setRenderTarget(t);renderer.render(scene,camera)}
 }
 const RIDE0={hz:2.2,damp:.4,roll:.1,pitch:.06,travel:.16};
 function ride(m,c,dt,jw){
@@ -205,12 +211,13 @@ function sync(dt){
     if(multi)for(const c of cars)if(!c.mine){show(c.tag,false);show(c.warn,false);show(c.edge,false);show(c.pin,false)} // in split screen only your own car carries tags
     for(const v of views)drawView(dt,v,multi);
   }else drawView(dt,null,false);
-  if(look!=='clean'){renderer.setRenderTarget(null);renderer.render(postScene,postCam)}
+  if(look==='ps1'){postQuad.material=postMat;renderer.setRenderTarget(null);renderer.render(postScene,postCam)}
+  else if(look==='glow')glowDraw(state!=='lobby'&&views.length>1);
   const clock=battle&&$('clock');
   if(clock){const left=Math.max(0,Math.ceil(battleWin-roundTime)),s=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
     if(clock.textContent!==s){clock.textContent=s;clock.parentElement.classList.toggle('low',left<=10)}}
 }
-const origin=new THREE.Vector3(),SUN_AT=[52,98,-32];
+const origin=new THREE.Vector3(),shTarget=new THREE.Vector3(),SUN_AT=[52,98,-32];
 // PS1 pass: draw the scene small, then blow it up with hard pixels, ordered dithering and 15-bit-style colour
 const rt=new THREE.WebGLRenderTarget(320,180,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
 // depth and stencil: the stencil keeps see-through car silhouettes off the cars' own visible pixels
@@ -230,9 +237,68 @@ const postMat=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniform
     void main(){vec2 px=floor(v*res);vec3 c=aces(texture2D(t,(px+.5)/res).rgb);
       c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));
       float d=(b4(px)-.5)/22.;c=floor(clamp(c+d,0.,1.)*28.+.5)/28.;gl_FragColor=vec4(c,1.);}`});
-postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMat));
-const LOOKS=['clean','ps1'],LOOKNAME={ps1:'Look: PS1',clean:'Look: Clean'};
-let look=store.get('lr2-look','clean');if(!LOOKS.includes(look))look='clean';
+const postQuad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMat);postScene.add(postQuad);
+// Glow look: the scene is drawn into a picture that keeps brightness above white, and a last pass finishes it:
+//   bloom   whatever is brighter than `thresh` (the rim of an open edge, lamps, flames, boosts) spills light, plus a
+//           faint `mist` of glow from the whole picture
+//   tilt    the top and bottom of the screen go softly out of focus, like a photo of a model (not in split screen)
+//   grade   warm highlights and cool shadows (`warm`), a little more contrast (`curve`) and colour (`sat`)
+//   vig     darker corners; lift: a touch more exposure, to make up for the contrast curve
+// Tone mapping is the same ACES curve the Clean look uses. It needs WebGL 2 with float render targets; where a
+// device has none the look is not offered. Numbers in GLOW.
+const GLOW={bloom:.5,thresh:.95,knee:.7,mist:.045,tilt:.8,vig:.16,warm:.035,sat:1.08,curve:.1,lift:1.05};
+const glowOK=renderer.capabilities.isWebGL2&&renderer.extensions.has('EXT_color_buffer_float');
+const glowRT=glowOK?Object.assign(new THREE.WebGLMultisampleRenderTarget(4,4,{type:THREE.HalfFloatType,stencilBuffer:true}),{samples:4}):null;
+const glowBuf=()=>new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false});
+const gQ=glowOK?[glowBuf(),glowBuf()]:null,gE=glowOK?[glowBuf(),glowBuf()]:null; // a quarter and an eighth of the picture, two each for the blur
+const FSV='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
+const fsMat=(uniforms,frag)=>new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,vertexShader:FSV,fragmentShader:frag});
+const brightMat=fsMat({t:{value:null},px:{value:new THREE.Vector2()},thresh:{value:GLOW.thresh},knee:{value:GLOW.knee},mist:{value:GLOW.mist}},
+  `uniform sampler2D t;uniform vec2 px;uniform float thresh,knee,mist;varying vec2 v;
+   void main(){vec3 c=texture2D(t,v+px*vec2(-1.,-1.)).rgb+texture2D(t,v+px*vec2(1.,-1.)).rgb+texture2D(t,v+px*vec2(-1.,1.)).rgb+texture2D(t,v+px*vec2(1.,1.)).rgb;
+     c=min(c*.25,vec3(8.));float l=dot(c,vec3(.2126,.7152,.0722));gl_FragColor=vec4(c*(mist+smoothstep(thresh,thresh+knee,l)),1.);}`);
+const blurMat=fsMat({t:{value:null},d:{value:new THREE.Vector2()}},
+  `uniform sampler2D t;uniform vec2 d;varying vec2 v;
+   void main(){gl_FragColor=vec4(texture2D(t,v).rgb*.227027+(texture2D(t,v+d*1.384615).rgb+texture2D(t,v-d*1.384615).rgb)*.316216+(texture2D(t,v+d*3.230769).rgb+texture2D(t,v-d*3.230769).rgb)*.070270,1.);}`);
+const copyMat=fsMat({t:{value:null}},'uniform sampler2D t;varying vec2 v;void main(){gl_FragColor=vec4(texture2D(t,v).rgb,1.);}');
+const glowMat=fsMat({t:{value:null},b1:{value:null},b2:{value:null},px:{value:new THREE.Vector2()},ex:{value:1},bloom:{value:GLOW.bloom},tilt:{value:GLOW.tilt},
+    vig:{value:GLOW.vig},warm:{value:GLOW.warm},sat:{value:GLOW.sat},curve:{value:GLOW.curve}},
+  `uniform sampler2D t,b1,b2;uniform vec2 px;uniform float ex,bloom,tilt,vig,warm,sat,curve;varying vec2 v;
+   vec3 rrt(vec3 c){return(c*(c+.0245786)-.000090537)/(c*(.983729*c+.432951)+.238081);}
+   vec3 aces(vec3 c){
+     mat3 M1=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777);
+     mat3 M2=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
+     return clamp(M2*rrt(M1*(c*(ex/.6))),0.,1.);
+   }
+   void main(){
+     vec3 c=texture2D(t,v).rgb;
+     float f=tilt*(smoothstep(.7,1.,v.y)+.7*smoothstep(.18,0.,v.y));
+     if(f>.01){vec2 r=px*f*3.2;
+       c=(c*2.+texture2D(t,v+r*vec2(1.,0.)).rgb+texture2D(t,v+r*vec2(-1.,0.)).rgb+texture2D(t,v+r*vec2(.5,.866)).rgb+texture2D(t,v+r*vec2(-.5,.866)).rgb
+         +texture2D(t,v+r*vec2(.5,-.866)).rgb+texture2D(t,v+r*vec2(-.5,-.866)).rgb)/8.;}
+     c+=(texture2D(b1,v).rgb+texture2D(b2,v).rgb)*bloom;
+     c=aces(c);c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));
+     float l=dot(c,vec3(.299,.587,.114));
+     c+=warm*(vec3(1.,.3,-.7)*smoothstep(.45,1.,l)+vec3(-.6,0.,.9)*(1.-smoothstep(0.,.5,l)));
+     c=clamp(c,0.,1.);c=mix(c,c*c*(3.-2.*c),curve);
+     c=mix(vec3(dot(c,vec3(.299,.587,.114))),c,sat);
+     vec2 q=(v-.5)*vec2(1.1,1.);c*=1.-vig*smoothstep(.35,.95,length(q)*1.25);
+     c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
+     gl_FragColor=vec4(c,1.);}`);
+function glowPass(mat,target){postQuad.material=mat;renderer.setRenderTarget(target);renderer.render(postScene,postCam)}
+function glowDraw(multi){
+  brightMat.uniforms.t.value=glowRT.texture;glowPass(brightMat,gQ[0]);
+  for(const[B,k]of[[gQ,1],[gE,1]]){
+    if(B===gE){copyMat.uniforms.t.value=gQ[0].texture;glowPass(copyMat,gE[0])}
+    blurMat.uniforms.t.value=B[0].texture;blurMat.uniforms.d.value.set(k/B[0].width,0);glowPass(blurMat,B[1]);
+    blurMat.uniforms.t.value=B[1].texture;blurMat.uniforms.d.value.set(0,k/B[0].height);glowPass(blurMat,B[0]);
+  }
+  const u=glowMat.uniforms;u.t.value=glowRT.texture;u.b1.value=gQ[0].texture;u.b2.value=gE[0].texture;u.ex.value=renderer.toneMappingExposure*GLOW.lift;u.tilt.value=multi?0:GLOW.tilt;
+  renderer.setScissorTest(false);glowPass(glowMat,null);
+}
+const LOOKS=glowOK?['clean','glow','ps1']:['clean','ps1'],LOOKNAME={ps1:'Look: PS1',clean:'Look: Clean',glow:'Look: Glow'};
+// with no choice saved, a computer starts in the Glow look and a phone or tablet in the lighter Clean one
+let look=store.get('lr2-look',glowOK&&!(typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches)?'glow':'clean');if(!LOOKS.includes(look))look='clean';
 // PS1 pixel size: how many rows of pixels the small picture has (the slider next to the Look button).
 // 180 is the chunkiest; the old fixed look was 300 rows on most screens. A window shorter than the setting
 // simply draws at its own height, so it never gets blown up from more rows than it has.
@@ -244,8 +310,11 @@ function resize(){
   renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   const h=Math.max(1,Math.min(pxRows,Math.round(innerHeight))),w=Math.max(1,Math.round(h*camera.aspect));
   rt.setSize(w,h);postMat.uniforms.res.value.set(w,h);
-  $('fx').textContent=LOOKNAME[look];$('stage').classList.toggle('px',look!=='clean');
-  const ps=$('pxs');ps.hidden=look==='clean';const r=$('pxr');if(+r.value!==pxRows)r.value=pxRows;
+  if(glowOK){const b=renderer.getDrawingBufferSize(new THREE.Vector2()),W=Math.max(8,b.x),H=Math.max(8,b.y);
+    glowRT.setSize(W,H);for(const q of gQ)q.setSize(W>>2,H>>2);for(const q of gE)q.setSize(W>>3,H>>3);
+    brightMat.uniforms.px.value.set(1/W,1/H);glowMat.uniforms.px.value.set(1/W,1/H)}
+  $('fx').textContent=LOOKNAME[look];$('stage').classList.toggle('px',look==='ps1');
+  const ps=$('pxs');ps.hidden=look!=='ps1';const r=$('pxr');if(+r.value!==pxRows)r.value=pxRows;
 }
 $('fx').onclick=()=>{look=LOOKS[(LOOKS.indexOf(look)+1)%LOOKS.length];store.set('lr2-look',look);resize()};
 {const r=$('pxr');r.min=PXROWS.min;r.max=PXROWS.max;r.step=PXROWS.step;r.value=pxRows;

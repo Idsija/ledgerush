@@ -190,6 +190,8 @@ Every seat has a shape as well as a colour: Red ▲, Blue ●, Yellow ■, Green
 
 A car does not drop the moment it crosses an open edge. With its middle past the edge it hangs there with wheels in the air, leaning out over the drop and trembling, and tips over faster the further out it is: just past the edge it holds for about three quarters of a second, 0.7 m out for under half a second, and 0.9 m out it is gone. Steer back onto the road in time and it rights itself; a person who pulls a car back from a real wobble gets "Saved it!". Hanging there costs speed. A hard shove still carries a car straight over, because it crosses that last metre in a few hundredths of a second. With Assist a car tips half as fast. Walls, fences, land edges and crossroads are as before, and so are crates. The numbers are in `TEETER` in `js/core.js`.
 
+Every hand-made track also has at least one open stretch that narrows to about two thirds of its usual width, where the pack has to fight for the line: Classic's far bend, Leap's canyon, and one each on Ridge, Corkscrew, Pretzel, Switchback and both piers of Frost Pier.
+
 ## The start
 
 In classic and grand prix the cars line up on a staggered grid, each one half a row behind the car beside it, so nobody launches door to door. For the first 6 seconds after GO a low red and white start fence stands on the open edges of the first 150 m of road from the grid; then it sinks into the road. While it stands nobody is counted off screen either. Rounds used to be decided in the scrum off the line: in 2,100 simulated rounds a third of all knock-outs (and 39% of the people's) came in the first 6 seconds, four in five of them right after two cars touched beside an open edge. With the fence and the staggered grid it is under 1%. Battle, practice and time trial have no fence. The numbers are in `START` in `js/core.js`, and `node tools/startcheck.js` measures it (see **Tuning**).
@@ -256,7 +258,15 @@ All tuning numbers live in four tables in `js/core.js`:
 
 ## Look
 
-The **Look** button switches between the PS1 filter (low resolution, dithering, reduced colours) and a clean full-resolution picture.
+The **Look** button switches between three pictures: **Glow**, **Clean** and **PS1**.
+
+- **Glow** is the full-resolution picture with a finishing pass: anything brighter than white (the rim of an open edge, lamps, flames, boosts) spills light, the top and bottom of the screen go softly out of focus like a photo of a model (not in split screen), highlights are a little warmer and shadows cooler, and the corners are darker. It is the look a computer starts in. It needs WebGL 2 with float render targets and is not offered where a device has neither; phones and tablets start in Clean. The numbers are in `GLOW` in `js/render.js`.
+- **Clean** is the full-resolution picture as it is drawn.
+- **PS1** is the filter with low resolution, dithering and reduced colours.
+
+Shadows come from one shadow map that covers what the view shows: 4096 pixels on a computer and 2048 on phones and tablets. It moves in whole shadow-map pixels and resizes in steps, so shadow edges do not crawl while the camera follows the cars.
+
+Every open edge is marked the same way in every scenery: a hot orange line runs along the rim and down the side of the deck in ragged drips, and a strip of loose grit lies on the last 2 m of road. The grit is not only paint: a car on it loses speed a little faster (`RIM` in `js/core.js`), so the edge is felt before it is crossed. Walls, land edges, bridges and crossroads have neither.
 
 A car hidden under a bridge deck (or behind anything else) shows through it as a see-through silhouette in its player colour, so you never lose your car under a bridge. The silhouette is drawn with the depth test reversed and a stencil mask, so it only appears where the car itself cannot be seen. Boosting cars trail white speed lines, the countdown numbers bounce in (3 red, 2 yellow, 1 blue, GO green), and the knock-off that wins a round plays in slow motion for about a second. Slow motion only changes how much game time each drawn frame covers: the game still runs in fixed steps, so round times, lap times and records are untouched, and a network guest slows its own drawing when it sees the round end.
 

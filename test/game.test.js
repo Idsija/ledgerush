@@ -601,6 +601,50 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('the Glow look draws through its bloom and grading pass in every scenery, and is the look a computer starts in', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-track': 'classic' } });
+    const r = await page.evaluate(() => {
+      const out = { ok: glowOK, looks: LOOKS.join(','), first: look, label: document.getElementById('fx').textContent, slider: !document.getElementById('pxs').hidden, px: document.getElementById('stage').classList.contains('px') };
+      slots = [0, 1].map(car => ({ src: 'cpu' + car, car, mode: 'turn' })); startMatch(); __game.sim(1);
+      const lit = () => { sync(1 / 60); const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4 * 16); let sum = 0;
+        for (const [x, y] of [[.5, .5], [.3, .6], [.7, .4]]) { gl.readPixels(w * x | 0, h * y | 0, 4, 4, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let k = 0; k < 64; k += 4) sum += px[k] + px[k + 1] + px[k + 2]; }
+        return sum / (3 * 16 * 3 * 255); };
+      out.glow = lit(); look = 'clean'; resize(); out.clean = lit(); look = 'glow'; resize();
+      for (const th of ['night', 'playroom', 'wood']) { setTheme(th); out[th] = lit() > .02; }
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.equal(r.ok, true); assert.equal(r.looks, 'clean,glow,ps1'); assert.equal(r.first, 'glow'); assert.equal(r.label, 'Look: Glow');
+    assert.equal(r.slider, false); assert.equal(r.px, false);
+    assert.ok(r.glow > .05 && Math.abs(r.glow - r.clean) < .12, `the picture is about as bright as the Clean one (${r.glow} against ${r.clean})`);
+    assert.ok(r.night && r.playroom && r.wood);
+    await page.close();
+  });
+
+  test('an open edge has a glowing rim and a strip of grit that slows a car; walls, land edges and crossroads have neither', async () => {
+    const page = await race('classic', [0]);
+    const r = await page.evaluate(() => {
+      const rims = trackGroup.children.filter(o => o.userData.rim).length;
+      const c = cars[0], coast = (i, f) => { place(c, i, f); c.vx = TX[i] * 30; c.vz = TZ[i] * 30;
+        for (let t = 0; t < .5; t += STEP) drive(c, { thr: 0, steer: 0, hb: false, item: false }, STEP); return { v: Math.hypot(c.vx, c.vz), grit: c.grit }; };
+      const pick = ok => { for (let k = 60; k < N; k++) { let all = true; for (let d = -6; d <= 6; d++) if (!ok((k + d + N) % N)) all = false; if (all) return k; } return -1; };
+      const open = pick(j => !fenceAt(j) && !EL[j] && !ER[j] && !CROSS[j] && !BRIDGE[j] && Math.abs(slopeAt(j)) < .02), wall = pick(j => RAIL[j] && Math.abs(slopeAt(j)) < .05);
+      const f = i => 1 - (RIM.band - .4) / HW[i];
+      const out = { rims, open, wall, mid: coast(open, 0), edge: coast(open, f(open)), wallMid: coast(wall, 0), wallEdge: coast(wall, f(wall) - .25) };
+      // every hand-made track has an open stretch about two thirds as wide as its widest
+      out.pinch = Object.keys(TRACKS).map(k => { const T = sampleLoop(TRACKS[k]); let lo = 1e9, hi = 0; for (let i = 0; i < T.n; i++) { hi = Math.max(hi, T.hw[i]); if (!T.el[i] || !T.er[i]) lo = Math.min(lo, T.hw[i]); } return k + ':' + (lo / hi < .76); }).join(' ');
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.equal(r.rims, 2, 'the rim and the grit strip');
+    assert.ok(r.open > 0 && r.wall > 0);
+    assert.equal(r.mid.grit, false); assert.equal(r.edge.grit, true);
+    assert.ok(r.edge.v < r.mid.v * .9 && r.edge.v > r.mid.v * .7, `the strip costs speed, but not much (${r.edge.v} against ${r.mid.v})`);
+    assert.equal(r.wallEdge.grit, false); assert.ok(Math.abs(r.wallEdge.v - r.wallMid.v) < 1e-6, 'no strip beside a wall');
+    assert.equal(r.pinch, 'classic:true ridge:true corkscrew:true pretzel:true leap:true switchback:true pier:true');
+    await page.close();
+  });
+
   test('the PS1 pixel slider sets how many rows the small picture has, is kept between visits and only shows with the PS1 look', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-look': 'ps1', 'lr2-pxrows': 240 } });
     const r = await page.evaluate(() => {
