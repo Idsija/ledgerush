@@ -65,6 +65,7 @@ const CAM={
   fov:54,      // the lens, degrees top to bottom: wide enough that the road narrows toward a horizon just above the screen
   grid:27,     // camera distance on the starting grid: close and low, then it pulls up on GO
   base:48,     // camera distance when the pack is tight
+  rise:3,      // seconds after GO over which the view lifts from the grid distance to `base` (sooner if the pack spreads)
   wide:96,     // furthest it pulls back to keep spread-out cars in view (about twice the tight view, as Mashed's footage zooms)
   tilt:[40,47,64], // degrees below the horizon at grid, base and wide distance: it rises and looks down more as the pack spreads,
                // but never straight down, so the road ahead always runs off toward the top of the screen
@@ -83,4 +84,7 @@ const START={
   row:10,      // road samples between the rows of the grid
   stagger:1,   // 1: a staggered grid, each car half a row behind the one beside it; 0: two side by side rows
   fence:150,   // metres of road from the grid whose open edges get a temporary start fence (0: none)
-  fenceT:6};   // seconds after GO before the start fence sinks away     // samples back from where the last winner stopped that a restart may move the grid to a calmer stretch
+  fenceT:6,    // seconds after GO before the start fence sinks away
+  straight:9,  // a restart grid wants road that bends less than this many degrees from the back row to `calm` metres past the line
+  calm:26,
+  search:110}; // samples back from where the last winner stopped that a restart may move the grid to find such a stretch

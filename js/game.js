@@ -315,8 +315,26 @@ function startMatch(rematch){
   startRound(0);
   netStarted();
 }
+// how much the road bends around a grid at sample i (radians): the furthest any part of it, from the back row to the
+// first metres after the line, points away from the way the grid itself faces
+function gridBend(i){
+  const h=gridYaw(i);let m=0;
+  for(let k=-Math.round(START.row*1.5)-4;k<=Math.round(START.calm/SPACING);k+=2){const j=wrapI(i+k);m=Math.max(m,Math.abs(wrapA(Math.atan2(TX[j],TZ[j])-h)))}
+  return m;
+}
+// a restart lines up where the last winner stopped, but on a bend the cars would face every which way and the view
+// would sit across them: move the grid back (never forward, nobody gains road) to the nearest straight enough stretch
+function calmGrid(base){
+  let best=base,bv=1e9;
+  for(let k=0;k<=START.search;k+=2){const i=wrapI(base-k);
+    if([0,5,10,15].some(d=>CROSS[wrapI(i-d*(START.row*(START.stagger?1.5:1))/15)]))continue;
+    const b=gridBend(i);if(b<START.straight*Math.PI/180)return i;
+    if(b+k*.0015<bv){bv=b+k*.0015;best=i}}
+  return best;
+}
 function startRound(base){
   base=wrapI(base);
+  if(base&&!trial)base=calmGrid(base);
   for(let k=0;k<40&&[0,5,10,15].some(d=>CROSS[wrapI(base-d*(START.row*(START.stagger?1.5:1))/15)]);k++)base=wrapI(base+2);
   lastBase=base;const r=START.row,st=START.stagger?r/2:0,spots=[[base,-.4],[base-st,.4],[base-r,-.4],[base-r-st,.4]];
   const order=[0,1,2,3].sort(()=>Math.random()-.5);
@@ -327,7 +345,7 @@ function startRound(base){
   for(const p of pickups){const d=((p.i-base)%N+N)%N;p.x=p.hx;p.z=p.hz;p.t=d>N-15||d<22?4:0;setPickup(p,rollPickup(p));if(trial){p.t=1e9;p.mesh.visible=false}}
   clearItems();
   leader=cars[0];
-  base=wrapI(base);camT.set(PX[base]+TX[base]*8,PY[base],PZ[base]+TZ[base]*8);camD=CAM.grid;camWin=0;camYaw=roadYaw(base);
+  base=wrapI(base);camT.set(PX[base]+TX[base]*8,PY[base],PZ[base]+TZ[base]*8);camD=CAM.grid;camWin=0;camYaw=gridYaw(base);
   for(const v of views)if(v.car){v.t.set(v.car.x,v.car.gy,v.car.z);v.yaw=v.car.h}
   roundTime=0;timer=3;state='countdown';renderChips();
 }

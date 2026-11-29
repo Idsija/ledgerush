@@ -21,6 +21,12 @@ function roadYaw(i){
   let x=0,z=0;for(let k=-Math.round(CAM.turn.behind/SPACING);k<=CAM.turn.ahead/SPACING;k+=2){const j=wrapI(i+k);x+=TX[j];z+=TZ[j]}
   return CAM.turn.on&&(x||z)?Math.atan2(x,z):Math.PI;
 }
+// which way a starting grid at sample i faces: the road's heading averaged over the grid's own rows, so the view sits
+// straight behind the cars on the line (roadYaw looks well ahead, and would stand across a grid placed before a bend)
+function gridYaw(i){
+  let x=0,z=0;for(let k=-Math.round(START.row*1.5);k<=2;k++){const j=wrapI(i+k);x+=TX[j];z+=TZ[j]}
+  return CAM.turn.on&&(x||z)?Math.atan2(x,z):Math.PI;
+}
 // the car the round-end shot rides behind: the winner while it is still on the road
 function winnerShot(){
   if(state!=='roundover'&&state!=='matchover')return null;
@@ -53,7 +59,7 @@ function frameCamera(dt){
   const rx=-Math.cos(camYaw),rz=Math.sin(camYaw),dx=-Math.sin(camYaw),dz=-Math.cos(camYaw);
   // late in a round the widest view closes in, and then tips to look down, so somebody has to drop out
   {const C=CAM.close,on=!practice&&!trial&&state==='race'?clamp((roundTime-C.after-(CAM.wide-C.min)/C.rate)/C.over,0,1):0;closeK+=(on-closeK)*Math.min(1,dt*(on>closeK?20:2))}
-  const wide=Math.max(CAM.close.min,CAM.wide-(!practice&&!trial&&roundTime>CAM.close.after?(roundTime-CAM.close.after)*CAM.close.rate:0)),base=Math.min(CAM.base,wide);
+  const wide=Math.max(CAM.close.min,CAM.wide-(!practice&&!trial&&roundTime>CAM.close.after?(roundTime-CAM.close.after)*CAM.close.rate:0)),rise=practice||trial?1:clamp(roundTime/CAM.rise,0,1),base=Math.min(CAM.grid+(CAM.base-CAM.grid)*rise*rise*(3-2*rise),wide);
   const R=reach(tiltFor(camD)),k=CAM.leadKeep,ax=R.x*CAM.margin*Math.max(1,camera.aspect),aT=R.top*CAM.margin,aB=R.bot*CAM.margin;
   let minx=0,maxx=0,minz=0,maxz=0; // spread of the other cars across (x) and down (z) the screen, from the leader's look point
   for(const c of cars)if(c.alive&&!c.falling&&c!==leader){const ox=c.x-lx,oz=c.z-lz,u=ox*rx+oz*rz,w=ox*dx+oz*dz;
