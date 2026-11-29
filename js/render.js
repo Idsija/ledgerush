@@ -109,6 +109,7 @@ function ride(m,c,dt,jw){
   for(const wh of m.wheels){const rear=wh.parent&&wh.parent.userData&&wh.parent.userData.z<0;
     wh.rotation.x+=clamp((c.vf+(rear?spin:0))/wh.userData.r,-28,28)*dt}
 }
+const TEETER_LEAN=.5; // radians a car leans over the edge when it has tipped all the way
 function sync(dt){
   fenceSync(dt);
   for(const c of cars.concat(crates)){
@@ -152,7 +153,9 @@ function sync(dt){
       r.rotation.set(0,c.h,0);
       if(m.rig){
         const up=c.y-c.gy,pitch=-Math.atan(slopeAt(c.idx)*Math.cos(c.h-Math.atan2(TX[c.idx],TZ[c.idx]))); // nose follows the hill
-        m.rig.rotation.x=up>.04?clamp(-c.vy*.022,-.42,.42):pitch;m.rig.rotation.y=0;m.rig.rotation.z=0;
+        // teetering on an edge: the car tips out over the drop and trembles
+        const lr=c.leanR||0,lf=c.leanF||0,lean=Math.hypot(lr,lf),tr=lean>.02&&!calmView?Math.sin(performance.now()*.045+c.slot)*.035*lean:0;
+        m.rig.rotation.x=(up>.04?clamp(-c.vy*.022,-.42,.42):pitch)+lf*TEETER_LEAN+tr;m.rig.rotation.y=0;m.rig.rotation.z=lr*TEETER_LEAN+tr;
         m.contact.visible=!!c.overRoad&&up<8;m.contact.position.y=.055-up;m.contact.scale.setScalar(clamp(1-up*.09,.3,1));
       }
     }

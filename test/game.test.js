@@ -295,6 +295,39 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('a car past an open edge teeters before it falls, steering back saves it, and a hard shove still goes straight over', async () => {
+    const page = await race('classic', [0]);
+    const r = await page.evaluate(() => {
+      let i = 0; // an open, level stretch with nothing below it, past the start fence
+      const open = k => { for (let d = -12; d <= 12; d++) { const j = (k + d + N) % N; if (fenceAt(j) || EL[j] || ER[j] || CROSS[j] || BRIDGE[j] || Math.abs(HW[j] - HW[k]) > .05) return false; }
+        for (const o of [1, 2, 6, 12]) if (deckAt(PX[k] + NX[k] * (HW[k] + o), PZ[k] + NZ[k] * (HW[k] + o), -1e9, 1e9) >= 0) return false;
+        return Math.abs(slopeAt(k)) < .02; };
+      for (let k = 60; k < N; k++) if (open(k)) { i = k; break; }
+      const c = cars[0], saves = []; c.bot = false; const was = FX.saved; FX.saved = slot => saves.push(slot);
+      const park = over => { place(c, i, 0); c.x += NX[i] * (HW[i] + over); c.z += NZ[i] * (HW[i] + over); };
+      const fallTime = (over, vOut = 0) => { park(over); c.vx = NX[i] * vOut; c.vz = NZ[i] * vOut;
+        let t = 0; for (; t < 3 && !c.falling; t += STEP) track(c, STEP); return c.falling ? t : -1; };
+      const near = fallTime(.15), far = fallTime(.7), shoved = fallTime(-1, 15);
+      c.assist = true; const assisted = fallTime(.15); c.assist = false;
+      // hang over the edge for a moment, then get pulled back in
+      park(.3); let t = 0; for (; t < .42; t += STEP) track(c, STEP);
+      const tipped = c.tip, lean = Math.hypot(c.leanR, c.leanF), hung = !c.falling;
+      c.vx = -NX[i] * 8; c.vz = -NZ[i] * 8; for (t = 0; t < 1; t += STEP) track(c, STEP);
+      FX.saved = was;
+      return { i, near, far, shoved, assisted, tipped, lean, hung, falling: c.falling, tipAfter: c.tip, saves };
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.i > 0);
+    assert.ok(r.near > .45 && r.near < 1.2, `just past the edge it hangs for a moment before it goes (${r.near})`);
+    assert.ok(r.far > .15 && r.far < r.near, `further out it goes sooner (${r.far})`);
+    assert.ok(r.shoved >= 0 && r.shoved < .35, `a hard shove carries it straight over (${r.shoved})`);
+    assert.ok(r.assisted > r.near * 1.25, `Assist gives more time (${r.assisted})`);
+    assert.ok(r.hung && r.tipped > .3 && r.tipped < 1 && Math.abs(r.lean - r.tipped) < 1e-6, `it tips while it hangs (${r.tipped})`);
+    assert.equal(r.falling, false); assert.equal(r.tipAfter, 0);
+    assert.deepEqual(r.saves, [0], 'pulling back onto the road is a save');
+    await page.close();
+  });
+
   test('classic: a start fence holds the open edges ahead of the grid until it sinks away, and nobody is counted off screen meanwhile', async () => {
     const page = await race('ridge', [0, 1, 2, 3], 'race');
     const r = await page.evaluate(() => {

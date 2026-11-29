@@ -136,6 +136,29 @@ function track(b,dt){
     if(vn>0){b.vx-=NX[sup]*sg*vn*1.35;b.vz-=NZ[sup]*sg*vn*1.35;if(vn>8){shake=Math.min(1,shake+vn/50);rumble(b,vn/30,120);if(!b.crate)emit('snd',1,b.x,b.z,vn)}}
     onDeck=true;
   }
+  // teetering on an open edge (TEETER in js/core.js): cars only, on the ground, where nothing holds them in
+  if(b.spec){
+    const sg=Math.sign(lat)||1,over=Math.abs(lat)-extOf(sup,lat);
+    if(!air&&!bar&&!CROSS[sup]&&over>0&&over<=TEETER.out&&(b.tip||0)<1){
+      b.tipV=(b.tipV||0)+(TEETER.base+TEETER.over*over+TEETER.self*(b.tip||0))*(b.assist?TEETER.assist:1)*dt;
+      b.tip=Math.min(1,(b.tip||0)+b.tipV*dt);b.tipMax=Math.max(b.tipMax||0,b.tip);
+      const k=1-TEETER.drag*dt;b.vx*=k;b.vz*=k;
+      // which way it leans, as seen from the car: to its right (leanR) and to its nose (leanF)
+      const fx=Math.sin(b.h),fz=Math.cos(b.h),ox=NX[sup]*sg,oz=NZ[sup]*sg;
+      b.leanR=b.tip*(ox*-fz+oz*fx);b.leanF=b.tip*(ox*fx+oz*fz);
+      if((b.tipBuzz=(b.tipBuzz||0)-dt)<=0){b.tipBuzz=.12;rumble(b,.2+.4*b.tip,90)}
+      onDeck=b.tip<1;
+      if(!onDeck){b.vx+=ox*TEETER.shove;b.vz+=oz*TEETER.shove} // over it goes
+    }else if(b.tip>0||b.tipMax>0){
+      if(onDeck&&!air){
+        if(b.tipMax>=TEETER.saved&&b.tip<1&&!b.bot)emit('saved',b.slot);
+        b.tipMax=0;
+      }
+      b.tipV=0;b.tip=Math.max(0,b.tip-TEETER.back*dt);
+      const m=b.tip/Math.max(1e-6,Math.hypot(b.leanR||0,b.leanF||0));
+      if(b.tip>0&&isFinite(m)){b.leanR*=m;b.leanF*=m}else{b.leanR=b.leanF=0}
+    }
+  }
   b.rough=onDeck&&Math.abs(lat)>hw+.3; // off the road, on the rough ground beside it
   b.overRoad=onDeck;
   if(onDeck){

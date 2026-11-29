@@ -186,6 +186,10 @@ The saved data goes through `STATS_STORE` in `js/records.js` (a `load` and a `sa
 
 Every seat has a shape as well as a colour: Red ▲, Blue ●, Yellow ■, Green ◆. The shape is on the lobby card, on the score chip and on the off-screen countdown badge, and on a shared screen a small pin of that shape floats over every person's car (CPU cars have none), so players who cannot tell red, green and yellow apart can still find their car and their score. On an upright phone the score chips go two to a row without car pictures, and the "turn your phone sideways" hint fades after a few seconds.
 
+## The edge
+
+A car does not drop the moment it crosses an open edge. With its middle past the edge it hangs there with wheels in the air, leaning out over the drop and trembling, and tips over faster the further out it is: just past the edge it holds for about three quarters of a second, 0.7 m out for under half a second, and 0.9 m out it is gone. Steer back onto the road in time and it rights itself; a person who pulls a car back from a real wobble gets "Saved it!". Hanging there costs speed. A hard shove still carries a car straight over, because it crosses that last metre in a few hundredths of a second. With Assist a car tips half as fast. Walls, fences, land edges and crossroads are as before, and so are crates. The numbers are in `TEETER` in `js/core.js`.
+
 ## The start
 
 In classic and grand prix the cars line up on a staggered grid, each one half a row behind the car beside it, so nobody launches door to door. For the first 6 seconds after GO a low red and white start fence stands on the open edges of the first 150 m of road from the grid; then it sinks into the road. While it stands nobody is counted off screen either. Rounds used to be decided in the scrum off the line: in 2,100 simulated rounds a third of all knock-outs (and 39% of the people's) came in the first 6 seconds, four in five of them right after two cars touched beside an open edge. With the fence and the staggered grid it is under 1%. Battle, practice and time trial have no fence. The numbers are in `START` in `js/core.js`, and `node tools/startcheck.js` measures it (see **Tuning**).
@@ -236,6 +240,7 @@ All tuning numbers live in four tables in `js/core.js`:
 
 - `SPECS`: one row per car (top speed, acceleration, grip, drift grip, mass, boost length, collider size).
 - `FEEL`: shared settings (steering response, weight transfer, tyre grip limit, drift-boost timing, collision bounce, how long a hit loosens grip, how hard hills pull).
+- `TEETER`: the open edge: how far past it a car can hang, how fast it tips, what hanging costs in speed, and how much slower an assisted car tips.
 - `START`: the start of a classic round: grid row spacing and stagger, and how long and how far the start fence stands.
 - `CAM`: camera height when the pack is tight and when it is spread out, how much of the screen the pack may fill, how the view turns with the road (`turn`, set `on:false` for a view with north always at the top), and the off-screen grace time in seconds.
 
