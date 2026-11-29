@@ -916,7 +916,7 @@ test.describe('browser', { skip }, () => {
     assert.equal(before.ctx, false, 'no AudioContext before a user gesture');
     await page.keyboard.press('Shift');
     const r = await page.evaluate(() => {
-      let t = 0; while (t < 900 && __game.state !== 'matchover') { __game.sim(1 / 30); __audio.tick(1 / 30); t += 1 / 30; }
+      let t = 0, kick = 0; while (t < 900 && __game.state !== 'matchover') { __game.sim(1 / 30); __audio.tick(1 / 30); t += 1 / 30; if (!kick && __game.state === 'race') { const c = __game.cars.find(c => c.alive && !c.falling); if (c) { c.boostT = 1; kick = 1; } } } // a drift boost, which CPUs rarely build up
       __audio.tick(1 / 30);
       return { state: __game.state, ctx: __audio.ctx.state, voices: __audio.voices, counts: __audio.counts };
     });
