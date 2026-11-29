@@ -2,6 +2,9 @@
 // Touches no page or WebGL state when it loads, so the tests can load it in Node.
 const $=id=>document.getElementById(id);
 const COLORS=[0xe23b2e,0x2f6fe0,0xf7d21c,0x2fae4a],CSS=['#e23b2e','#2f6fe0','#f7d21c','#2fae4a'],NAMES=['Red','Blue','Yellow','Green'];
+// each seat also has a shape, so players who cannot tell the colours apart can still find their car and their score
+const SHAPES=['<path d="M12 3 22 20H2z"/>','<circle cx="12" cy="12" r="9"/>','<rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/>','<path d="M12 1.5 22.5 12 12 22.5 1.5 12z"/>'];
+const shapeIcon=(k,size)=>`<svg class="shape" viewBox="0 0 24 24" width="${size}" height="${size}" fill="${CSS[k]}" stroke="#2b2622" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true">${SHAPES[k]}</svg>`;
 const WIN=5,STEP=1/240,FLOOR=-22,WATER_Y=-23.6,DESK_Y=-25.8,SPACING=1.3;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),wrapA=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};

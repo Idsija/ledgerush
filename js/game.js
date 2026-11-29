@@ -96,7 +96,7 @@ function renderSlots(){
     // a guest device only edits its own seats; the host edits local seats and can remove anyone
     const S=SPECS[s.car],cpu=isCpu(s.src),mine=guest?!!s.own:!isNet(s.src),pt=s.mode==='point',
       steer=STEERICON[pt?'point':'turn']+(pt?'Point the way':'Classic steering'),stTip=pt?'Hold the direction on screen you want to go':'Turn from the car’s own point of view';
-    return`<div class="slot" style="--c:${CSS[k]}"><div class="top"><b>${NAMES[k]}</b><span class="who">${whoTag(s.src)}</span>${mine||!guest?`<button class="x" data-a="leave" data-k="${k}" aria-label="Remove ${NAMES[k]}">×</button>`:''}</div>
+    return`<div class="slot" style="--c:${CSS[k]}"><div class="top"><b>${shapeIcon(k,15)} ${NAMES[k]}</b><span class="who">${whoTag(s.src)}</span>${mine||!guest?`<button class="x" data-a="leave" data-k="${k}" aria-label="Remove ${NAMES[k]}">×</button>`:''}</div>
       <canvas data-k="${k}" width="192" height="120" role="img" aria-label="${NAMES[k]} ${S.name}" title="${S.blurb}"></canvas>
       <div class="pick">${mine?`<button class="mini" data-a="prev" data-k="${k}" aria-label="Previous car">◀</button>`:''}<strong title="${S.blurb}">${S.name}</strong>${mine?`<button class="mini" data-a="next" data-k="${k}" aria-label="Next car">▶</button>`:''}</div>
       <div class="stats">${STATROWS.map(([n,key])=>{const v=statPips(key,S[key]);return`<span>${n}</span><span class="bar" aria-label="${n} ${v} of 5">${[1,2,3,4,5].map(i=>`<i${i<=v?' class="on"':''}></i>`).join('')}</span>`}).join('')}</div>
@@ -280,6 +280,7 @@ function makeTags(){
     const mk=cls=>{const e=document.createElement('div');e.className='tag '+cls;e.style.setProperty('--c',CSS[c.slot]);$('tags').appendChild(e);return e};
     c.tag=mk('');c.warn=mk('warn');c.warn.innerHTML=icon('missile',16)+'<b>Incoming!</b>';
     c.edge=mk('edge');
+    c.pin=mk('pin');c.pin.innerHTML=shapeIcon(c.slot,16);
   }
 }
 function renderChips(){
@@ -288,7 +289,7 @@ function renderChips(){
   const pips=(on,n)=>`<span class="pips">${Array.from({length:n},(_,i)=>`<i class="pip${i<on?' on':''}"></i>`).join('')}</span>`;
   if(trial){$('chips').innerHTML=trialChips();return}
   const tally=c=>practice?'':cupOn?`<span class="pts">${c.score} pts</span>`:battle?(battleWin==='lives'?pips(Math.max(0,LIVES-c.crashes),LIVES):`<span class="pts">${c.score} pts</span>`):pips(c.points,WIN);
-  $('chips').innerHTML=cars.map(c=>`<div class="chip${c.alive?'':' out'}" style="--c:${CSS[c.slot]}" title="${NAMES[c.slot]} · ${c.spec.name} · ${ctl(c)}"><img class="car" alt="${c.spec.name}" src="${carThumb(c.spec.id,c.slot)}"><b>${NAMES[c.slot]}</b>${tally(c)}${c.item?`<span class="itm" title="${ITEMS[c.item].name}">${icon(c.item,15)}</span>`:''}</div>`).join('')+
+  $('chips').innerHTML=cars.map(c=>`<div class="chip${c.alive?'':' out'}" style="--c:${CSS[c.slot]}" title="${NAMES[c.slot]} · ${c.spec.name} · ${ctl(c)}"><img class="car" alt="${c.spec.name}" src="${carThumb(c.spec.id,c.slot)}">${shapeIcon(c.slot,13)}<b>${NAMES[c.slot]}</b>${tally(c)}${c.item?`<span class="itm" title="${ITEMS[c.item].name}">${icon(c.item,15)}</span>`:''}</div>`).join('')+
     (battle&&battleWin!=='lives'?'<div class="chip clock" id="clock"></div>':'')+
     (cupOn&&cupInfo?`<div class="chip clock" title="Track ${cupInfo[0]+1} of ${cupInfo[1]}, round ${cupInfo[2]+1} of ${GP_ROUNDS}">${cupInfo[0]+1}/${cupInfo[1]} · round ${cupInfo[2]+1}</div>`:'');
   for(const v of views)if(v.el&&v.car)v.el.classList.toggle('out',!v.car.alive);

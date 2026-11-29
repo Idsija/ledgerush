@@ -99,7 +99,7 @@ Hold a slide for about half a second and straighten up to get a drift boost. The
 
 ## Weapons and gadgets
 
-Drive through a purple gem to pick one up. You hold one at a time. Its icon floats over your car and sits next to your name at the top. When you pick one up, a label says what it does and which key uses it. A red **Incoming!** tag shows over a car that a Seeker missile is chasing, and a red ring on the road marks where a mortar shell is about to land.
+Drive through a purple gem to pick one up. You hold one at a time. Its icon floats over your car and sits next to your name at the top. When you pick one up, a label says what it does and which key uses it, and if you are still holding it 10 seconds later the label comes back. A red **Incoming!** tag shows over a car that a Seeker missile is chasing, and a red ring on the road marks where a mortar shell is about to land.
 
 Every item has a use and a counter, because in Ledge Rush you lose by being knocked off the road or off the screen.
 
@@ -121,7 +121,7 @@ The item set used to be paper-themed (ink blot, paper plane, cardboard ramp, cra
 
 ## Records and achievements
 
-The **Records** button in the lobby opens three tabs: achievements, track records and totals. A paper slip in the corner announces each achievement you unlock and each record you beat while you play.
+The **Records** button in the lobby opens three tabs: achievements, track records and totals. A paper slip in the corner announces each achievement you unlock and each record you beat. During a classic or grand prix round the slips wait and come out when the round ends, two at a time, so they never cover the road (or, on a phone, the buttons, where they sit at the top left instead); in battle, practice and time trial they show one at a time. When the same record is beaten twice before its slip shows, only the newest slip shows.
 
 Track records are kept in four books: **Classic track**, **Ridge track**, **Random tracks** and **All tracks**.
 
@@ -142,6 +142,10 @@ There are 33 achievements, from finishing a lap and landing in the river to winn
 Only human players count; CPU cars set no records. Everything is saved in the browser (`localStorage`, key `lr2-stats`), so each device keeps the records of the players who sit at it. In a network game the host passes each stat on to the device the player is on. **Reset records** in the dialog erases them.
 
 The saved data goes through `STATS_STORE` in `js/records.js` (a `load` and a `save` function), so a server can take over storage later. It also keeps the last 50 finished matches as plain summaries in `log`, ready to post to a server.
+
+## Telling players apart
+
+Every seat has a shape as well as a colour: Red ▲, Blue ●, Yellow ■, Green ◆. The shape is on the lobby card, on the score chip and on the off-screen countdown badge, and on a shared screen a small pin of that shape floats over every person's car (CPU cars have none), so players who cannot tell red, green and yellow apart can still find their car and their score. On an upright phone the score chips go two to a row without car pictures, and the "turn your phone sideways" hint fades after a few seconds.
 
 ## Camera
 

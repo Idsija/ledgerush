@@ -24,6 +24,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#e6d3b6;color:var(--in
 #tags{position:fixed;inset:0;pointer-events:none;z-index:2;overflow:hidden}
 .tag{position:absolute;left:0;top:0;display:none;align-items:center;gap:6px;background:var(--paper);border:2px solid var(--ink);border-radius:18px;padding:3px;box-shadow:0 2px 0 rgba(43,38,34,.4);white-space:nowrap;font-size:13px;font-weight:600;will-change:transform}
 .tag svg{display:block}
+.tag.pin{background:none;border:0;box-shadow:none;padding:0;filter:drop-shadow(0 1px 0 rgba(255,255,255,.9)) drop-shadow(0 2px 2px rgba(43,38,34,.5))}
+.chip svg.shape{flex:none;margin-right:-3px}.slot b svg.shape{vertical-align:-1px}
+.tag.edge{gap:5px}
 .tag span{display:none}.tag.open{padding:3px 11px 3px 5px;z-index:2}.tag.open span{display:inline}
 .tag.warn{background:var(--red);color:#fff;font-weight:800;padding:2px 9px 2px 5px;animation:pulse .5s infinite alternate}
 .tag.swap{background:#b83399;color:#fff;font-weight:800;padding:2px 9px 2px 5px;animation:pulse .35s infinite alternate}
@@ -124,6 +127,8 @@ kbd{font:600 13px Rubik,sans-serif;background:var(--ink);border-radius:3px;paddi
 .ach b{font-weight:800;font-size:15px}.ach span{font-size:13px;line-height:1.35}.ach small{font-size:12px;color:var(--soft);margin-top:auto}
 .ach.locked{background:transparent;box-shadow:none;outline:2px dashed #b9a88a;outline-offset:-2px;border-left-color:#b9a88a;color:var(--soft)}.ach.locked b{color:#4a4037}
 .ach i{display:block;height:6px;border-radius:3px;margin-top:6px;background:linear-gradient(90deg,var(--red) var(--p),#d8c9ab var(--p))}
+body.touch #notes{right:auto;left:12px;bottom:auto;top:calc(env(safe-area-inset-top) + 64px);width:min(280px,calc(100vw - 24px))}
+body.touch .slot .addcpu,body.touch #lobby .row.sub button{min-height:44px}
 #notes{position:fixed;right:12px;bottom:56px;z-index:8;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none;width:min(340px,calc(100vw - 24px))}
 .ncard{width:100%;background:var(--paper);border-left:9px solid var(--c);border-radius:3px;padding:7px 12px 8px;box-shadow:0 2px 0 rgba(43,38,34,.35),0 10px 24px rgba(43,38,34,.3);transform:rotate(-1deg);animation:slip .35s ease-out;transition:opacity .4s,transform .4s}
 .ncard:nth-child(even){transform:rotate(.8deg)}
@@ -179,7 +184,7 @@ body.touch.playing #touch{display:block;position:fixed;inset:0;z-index:5;pointer
 body.touch.playing #fs,body.touch.playing #fx,body.touch.playing #snd{display:none}
 .slot .tjoin{min-height:40px;font-size:15px;margin:2px 0 4px}
 #turn{display:none}
-@media (orientation:portrait){body.touch.playing #turn{display:block;position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 56px);transform:translateX(-50%) rotate(-1deg);z-index:6;background:#f7d21c;color:var(--ink);font:800 14px Rubik,sans-serif;padding:8px 14px;border-radius:4px;box-shadow:0 2px 0 rgba(43,38,34,.4);pointer-events:none;white-space:nowrap}}
+@media (orientation:portrait){body.touch.playing #turn{display:block;position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 74px);animation:turnby 6s forwards;transform:translateX(-50%) rotate(-1deg);z-index:6;background:#f7d21c;color:var(--ink);font:800 14px Rubik,sans-serif;padding:8px 14px;border-radius:4px;box-shadow:0 2px 0 rgba(43,38,34,.4);pointer-events:none;white-space:nowrap}}
 /* small landscape screens (phones on their side): a compact lobby that fits without much scrolling */
 @media (max-height:520px){
   #lobby{padding:6px calc(env(safe-area-inset-right) + 8px) 48px calc(env(safe-area-inset-left) + 8px)}
@@ -202,6 +207,14 @@ body.touch.playing #fs,body.touch.playing #fx,body.touch.playing #snd{display:no
   #chips{top:4px;gap:5px}.chip{padding:2px 7px 2px 3px}.chip img.car{width:38px;height:24px}.chip b{font-size:11px}.chip .pts{font-size:11px}
   #msg{padding-top:9vh}#small{font-size:13px;padding:5px 10px}
   #dlg,#sdlg{padding:6px;place-items:start center}
+}
+/* an upright phone: the score chips go two to a row without the car pictures, so they take a strip at the top, not a quarter of the screen */
+@keyframes turnby{0%,80%{opacity:1}100%{opacity:0}}
+@media (orientation:portrait) and (max-width:600px){
+  body.playing #chips{display:grid;grid-template-columns:repeat(2,auto);gap:4px 6px;left:auto;right:8px;transform:none;top:calc(env(safe-area-inset-top) + 6px)}
+  body.playing .chip img.car{display:none}
+  body.playing .chip{padding:2px 7px 2px 4px;gap:5px}body.playing .chip b{font-size:11px}
+  body.playing .chip .pips i{transform:scale(.8)}
 }
 /* grand prix points table: between tracks in the middle, at the end low down so the podium shows above it */
 #cup{position:fixed;inset:0;z-index:6;display:grid;place-items:center;padding:16px;background:rgba(43,38,34,.35);overflow:auto}

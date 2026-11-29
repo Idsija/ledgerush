@@ -75,14 +75,26 @@ const bookKey=()=>TRACKMODES.includes(trackId)?trackId:'classic';
 const whoOf=c=>NAMES[c.slot]+' ('+ctl(c)+')';
 const fmtTime=ms=>{const s=ms/1000,m=Math.floor(s/60);return m+':'+(s-m*60).toFixed(1).padStart(4,'0')};
 const fmtRec=(r,v)=>r.fmt==='time'?fmtTime(v):r.fmt==='sec'?(v/1000).toFixed(2)+' s':r.fmt==='speed'?Math.round(v/10*3.6)+' km/h':String(v);
-// unlock notices: paper slips stacked in the corner
+// unlock notices: paper slips in the corner. They wait while a classic or grand prix round is on (rounds are short, and the
+// slips would cover the road and the touch buttons), then come out at the end of the round, two at a time. In battle,
+// practice and time trial they show at once, one at a time. A newer slip for the same record replaces the waiting one.
+const noteQ=[];
 function notice(kind,title,text,css){
-  const box=$('notes');if(!box)return;
-  while(box.children.length>=4)box.firstChild.remove();
-  const e=document.createElement('div');e.className='ncard';e.style.setProperty('--c',css||'var(--ink)');
-  e.innerHTML=`<small>${kind}</small><b></b><span></span>`;e.children[1].textContent=title;e.children[2].textContent=text;
-  box.appendChild(e);setTimeout(()=>{e.classList.add('bye');setTimeout(()=>e.remove(),450)},4800);
+  const key=kind+'|'+title.split(':')[0],old=noteQ.findIndex(n=>n.key===key);
+  if(old>=0)noteQ.splice(old,1);
+  noteQ.push({key,kind,title,text,css});noteTick();
 }
+function noteTick(){
+  const box=$('notes');if(!box||!noteQ.length)return;
+  const hold=(state==='race'||state==='countdown')&&!battle&&!practice&&!trial;
+  if(hold)return;
+  const most=state==='race'||state==='countdown'?1:2;
+  if([...box.children].filter(e=>!e.classList.contains('bye')).length>=most)return;
+  const n=noteQ.shift(),e=document.createElement('div');e.className='ncard';e.style.setProperty('--c',n.css||'var(--ink)');
+  e.innerHTML=`<small>${n.kind}</small><b></b><span></span>`;e.children[1].textContent=n.title;e.children[2].textContent=n.text;
+  box.appendChild(e);setTimeout(()=>{e.classList.add('bye');setTimeout(()=>{e.remove();noteTick()},450)},n.kind==='Achievement unlocked'?4200:3200);
+}
+setInterval(noteTick,300);
 function unlock(c,id){
   if(SD.ach[id]||!ACHBY[id])return;
   SD.ach[id]={at:Date.now(),who:c?whoOf(c):''};statsSave();

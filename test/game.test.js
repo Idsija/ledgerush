@@ -974,6 +974,31 @@ test.describe('browser', { skip }, () => {
     assert.deepEqual(r, ['3', '3', 'bump', 'bump']);
     await page.close();
   });
+  // ---------- readability ----------
+  test('every seat has a shape on its card and chip, people get a shape pin over their car, and slips wait for the end of a round', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'race' } });
+    const r = await page.evaluate(() => {
+      join('kb0'); join('cpu0'); join('cpu1');
+      const cards = document.querySelectorAll('#slots .slot:not(.empty) svg.shape').length;
+      startMatch(); __game.sim(5); sync(1 / 60);
+      const chips = document.querySelectorAll('#chips svg.shape').length;
+      const pins = cars.map(c => c.pin.style.display === 'flex');
+      notice('Achievement unlocked', 'Test', 'held'); noteTick();
+      const during = document.querySelectorAll('#notes .ncard').length;
+      state = 'roundover'; noteTick();
+      const after = document.querySelectorAll('#notes .ncard').length;
+      const c = cars[0]; giveItem(c, 'mine'); state = 'race'; sync(1 / 60); c.tag.classList.remove('open');
+      for (let k = 0; k < 11 * 60; k++) placeTags(1 / 60, Object.assign([c], { multi: false }));
+      return { cards, chips, pins, during, after, again: c.tag.classList.contains('open') };
+    });
+    assert.deepEqual(page.errors, []);
+    assert.equal(r.cards, 3); assert.equal(r.chips, 3);
+    assert.deepEqual(r.pins, [true, false, false]);
+    assert.equal(r.during, 0); assert.equal(r.after, 1);
+    assert.ok(r.again, 'an item held for 10 seconds names itself again');
+    await page.close();
+  });
+
   // ---------- touch ----------
   test('a touch seat joins with point-the-way steering, and the stick and buttons drive it', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'practice' } });
