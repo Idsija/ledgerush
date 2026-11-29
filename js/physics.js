@@ -14,9 +14,9 @@ function drive(c,inp,dt){
   }
   let vf=c.vx*fx+c.vz*fz,vr=c.vx*rx+c.vz*rz;
   const boosting=c.boostT>0,slick=c.slickT>0;
-  const maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1);
+  const fire=c.flameT>0,maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1)*(fire?FLAME.boost:1); // a flamethrower pushes you along a little
   const thr=boosting&&inp.thr>=0?Math.max(inp.thr,.7):inp.thr;
-  if(thr>0){const k=Math.max(0,vf)/maxV;vf+=S.accel*(boosting?FEEL.boostAccel:1)*thr*dt*Math.max(0,1-k*k)} // strong pull that tapers late
+  if(thr>0){const k=Math.max(0,vf)/maxV;vf+=S.accel*(boosting?FEEL.boostAccel:fire?FLAME.accel:1)*thr*dt*Math.max(0,1-k*k)} // strong pull that tapers late
   else if(thr<0){if(vf>1)vf+=thr*S.brake*dt;else vf=Math.max(-15,vf+thr*30*dt)}
   else vf-=vf*1.1*dt;
   vf-=vf*.12*dt;

@@ -148,7 +148,9 @@ function speedsFor(P,S,L){
 }
 
 // ---------- driving ----------
-function botInput(c){
+// a CPU driver dazzled by a Flash drives half blind (botBlind, js/arsenal.js)
+function botInput(c){return botBlind(c,botDrive(c))}
+function botDrive(c){
   if(c.falling&&c.item==='spring'&&c.fallT<=.25&&!(c.ai&&c.ai.cutting))return{thr:0,steer:0,hb:false,item:true}; // bounce back up after sliding off
   const P=planNow(),L=BOTLEVEL[cpuLevel],S=c.spec,sp=Math.hypot(c.vx,c.vz),n=N,w=i=>(i%n+n)%n;
   const ai=c.ai||(c.ai={bias:0,pers:(Math.random()-.5)*1.4,wob:0,wobT:0,ramT:0,ramCd:2+Math.random()*3,ram:null,cutLap:-99,cutGo:false,item:null,hb:false,driftCd:0,mood:Math.random()});
@@ -336,12 +338,19 @@ function botWantsItem(c,P,L,V){
     // grapple: someone a fair way ahead on the road and nothing to brake for, or far behind the leader in classic
     case'hook':{let t=null;for(const o of rivals){const g=w(o.idx-c.idx);if(g>12&&g*SPACING<HOOK.reach*.9&&Math.abs(o.y-c.y)<4&&!(o.shieldT>0))t=o}
       return(!!t&&(clear||battle||leader!==c))||held>10}
-    // scattergun: a rival close in front, best when it is near an open edge
-    case'scatter':return rivals.some(o=>{const q=rel(o);return q.al>1&&q.al<SCAT.range*.8&&Math.abs(q.lt)<q.al*.6+2&&Math.abs(o.y-c.y)<3&&!(o.shieldT>0)&&(open(cars.indexOf(o))||battle||q.al<9)})||held>8;
-    case'oil':case'mine':return behind(2,24,4.5)||held>7;
-    case'gun':return ahead(4,50,3.2)||held>8;
-    case'mortar':return!!rivalAhead(c,14,80)||held>(battle?5:9);
-    case'missile':{const t=pickRival(c);return!!t&&!(t.shieldT>0)}
+    // scattergun: a rival right beside you, best when it is near an open edge
+    case'scatter':return rivals.some(o=>{const q=rel(o);return Math.abs(q.lt)>1.5&&Math.abs(q.lt)<SCAT.range*.8&&Math.abs(q.al)<Math.abs(q.lt)*.6+1.5&&Math.abs(o.y-c.y)<3&&!(o.shieldT>0)&&(open(cars.indexOf(o))||battle||Math.abs(q.lt)<8)})||held>9;
+    case'oil':return behind(2,24,4.5)||held>7;
+    case'mine':return behind(2,30,5)||held>7;
+    // the guns wait for their laser sight to lock on
+    case'gun':return!!lockOn(c,'gun')||held>8;
+    case'missile':{const t=lockOn(c,'missile')||(held>4&&pickRival(c));return!!t&&!(t.shieldT>0)}
+    case'mortar':return!!rivalAhead(c,20,80)||held>(battle?5:9);
+    case'flame':return behind(1,FLAME.range*.85,3.5)||held>8;
+    case'drum':return behind(8,28,7)||held>7;
+    // a flash: with rivals close, best when one of them is near an open edge
+    case'flash':return rivals.some(o=>rel(o).d<45&&(battle||open(cars.indexOf(o))))||held>6;
+    case'strike':return false; // only knocked-out cars get one (updateStrikes)
     case'shield':return hunted||blocked||rivals.some(o=>{const q=rel(o);return q.d<6&&((o.vx-c.vx)*(c.x-o.x)+(o.vz-c.vz)*(c.z-o.z))>q.d*4})||held>9;
     // a hop flies a long way at speed and cannot steer: keep it to bounce back from a slide off the edge,
     // and only spend it on a long flat straight after holding it a good while

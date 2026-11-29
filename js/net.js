@@ -315,13 +315,16 @@ function netSnapshot(){
     ui:[$('big').textContent,$('small').textContent,$('big').style.color],
     c:cars.map(c=>[r2(c.x),r2(c.y),r2(c.z),r3(c.h),r1(c.vx),r1(c.vz),r2(c.w),(c.alive?1:0)|(c.falling?2:0)|(c.off?4:0)|(c.crashed?8:0)|(c.mesh.root.visible?16:0)|(c.overRoad?32:0),r2(c.steer||0),r1(c.vr||0),r1(c.vf||0),
       r2(c.charge||0),r2(c.boostT||0),r2(c.shieldT||0),r2(c.slickT||0),c.item?ITEMKEYS.indexOf(c.item)+1:0,c.points,r2(c.offT||0),c.idx,c.crashes,c.score,c.gunN|0,r2(c.springT||0),r1(c.vy||0),r2(c.hitA||0),r2(c.hitK||0),c.hits|0,
-      c.netIn&&c.netIn.q>=0?c.netIn.q+c.netIn.used-1:-1,r3(c.knockT||0)]),
+      c.netIn&&c.netIn.q>=0?c.netIn.q+c.netIn.used-1:-1,r3(c.knockT||0),r2(c.flameT||0),r2(c.blindT||0)]),
     b:crates.map(b=>[r2(b.x),r2(b.y),r2(b.z),r2(b.h),(b.alive?1:0)|(b.falling?2:0)|(b.crashed?8:0)|(b.mesh.root.visible?16:0)]),
     p:pickups.map(p=>p.t>0?0:1).join(''),
-    hz:hazards.map(h=>[h.id,h.k,r1(h.x),r1(h.z),r2(h.rot),h.arm<=0?1:0,r2(h.y)]),
+    hz:hazards.map(h=>[h.id,h.k,r1(h.x),r1(h.z),r2(h.rot),h.arm<=0?1:0,r2(h.y),r2(h.sc||1)]),
     ms:missiles.map(p=>[p.id,r2(p.x),r2(p.z),r2(p.h),p.missed?-1:p.t.slot,r2(p.y)]),
     sh:shots.map(s=>[s.id,r2(s.x),r2(s.z),r1(s.vx),r1(s.vz),r2(s.y)]),
-    mo:mortars.map(m=>[m.id,r2(m.x),r2(m.y),r2(m.z),r1(m.tx),r2(m.ty),r1(m.tz),r2(m.t/m.T)]),gp:cupOn&&cupInfo?cupInfo:0};
+    mo:mortars.map(m=>[m.id,r2(m.x),r2(m.y),r2(m.z),r1(m.tx),r2(m.ty),r1(m.tz),r2(m.t/m.T)]),
+    br:barrels.map(b=>[b.id,r2(b.x),r2(b.y),r2(b.z),r2(b.rot),r2(Math.atan2(b.vx,b.vz))]),
+    as:cars.filter(c=>c.strike).map(c=>{const s=c.strike,b=s.bomb;return[c.slot,r1(s.x),r1(s.z),r2(s.y),r2(s.cd),b?r1(b.x):0,b?r1(b.z):0,b?r2(b.y):0,b?r2(b.t):-1]}),
+    gp:cupOn&&cupInfo?cupInfo:0};
 }
 
 // ---------- joining ----------
@@ -562,6 +565,7 @@ function netSnap(m){
     c.steer=a[8];c.vr=a[9];c.vf=a[10];c.slip=Math.abs(a[9]);c.charge=a[11];c.boostT=a[12];c.shieldT=a[13];c.slickT=a[14];c.offT=a[17];c.idx=wrapI(a[18]);if(!c.falling&&!c.crashed)c.gy=surfY(c.idx,c.x,c.z);
     c.gunN=a[21];c.springT=a[22];c.vy=a[23];if(a.length>=27){c.hitA=a[24];c.hitK=a[25];c.hits=a[26]}
     if(a.length>=29)c.knockT=a[28];
+    if(a.length>=31){c.flameT=a[29];c.blindT=a[30]}
     if(c.falling&&!fell){c.spin=spinOf();if(c.mesh.contact)c.mesh.contact.visible=false}
     if(c.crashed&&!wreck){c.crashT=0;wreckLook(c)}
     if((wreck&&!c.crashed)||(fell&&!c.falling))resetLook(c); // back on the road
@@ -578,10 +582,10 @@ function netSnap(m){
     if(b.crashed&&!wreck)b.crashT=0;
     if((wreck&&!b.crashed)||(fell&&!b.falling))resetLook(b)});
   if(typeof m.p==='string')pickups.forEach((p,i)=>p.t=m.p[i]==='1'?0:1);
-  const hz=(Array.isArray(m.hz)?m.hz:[]).filter(a=>Array.isArray(a)&&a.length>=6&&a.every(Number.isFinite)).slice(0,36);
+  const hz=(Array.isArray(m.hz)?m.hz:[]).filter(a=>Array.isArray(a)&&a.length>=6&&a.every(Number.isFinite)).slice(0,90);
   hazards=hazards.filter(h=>{if(hz.some(a=>a[0]===h.id))return true;scene.remove(h.mesh);return false});
   for(const a of hz){let h=hazards.find(k=>k.id===a[0]);
-    if(!h){const k=a[1]|0,mesh=hazMesh(k),y=+a[6]||0;mesh.position.set(a[2],y+.08,a[3]);mesh.rotation.y=a[4];h={id:a[0],k,x:a[2],y,z:a[3],rot:a[4],armed:!!a[5],mesh};hazards.push(h)}
+    if(!h){const k=a[1]|0,mesh=hazMesh(k),y=+a[6]||0;mesh.position.set(a[2],y+.08,a[3]);mesh.rotation.y=a[4];if(a[7]>0)mesh.scale.setScalar(clamp(a[7],.2,2));h={id:a[0],k,x:a[2],y,z:a[3],rot:a[4],armed:!!a[5],mesh};hazards.push(h)}
     else h.armed=!!a[5]}
   // things in the air: one list each, matched by id; new ones get a mesh, gone ones lose it
   const list=(v,len,max)=>(Array.isArray(v)?v:[]).filter(a=>Array.isArray(a)&&a.length>=len&&a.every(Number.isFinite)).slice(0,max);
@@ -600,6 +604,17 @@ function netSnap(m){
   for(const a of mo){let q=mortars.find(k=>k.id===a[0]);
     if(!q){q={id:a[0],mesh:shellMesh(),mark:markMesh(),T:1};mortars.push(q)}
     q.x=a[1];q.y=a[2];q.z=a[3];q.tx=a[4];q.ty=a[5];q.tz=a[6];q.t=a[7];q.mesh.position.set(q.x,q.y,q.z);q.mark.position.set(q.tx,q.ty+.12,q.tz)}
+  const br=list(m.br,6,16);
+  barrels=barrels.filter(q=>{if(br.some(a=>a[0]===q.id))return true;scene.remove(q.mesh);return false});
+  for(const a of br){let q=barrels.find(k=>k.id===a[0]);
+    if(!q){q={id:a[0],mesh:barrelMesh()};barrels.push(q)}
+    q.x=a[1];q.y=a[2];q.z=a[3];q.mesh.position.set(q.x,q.y,q.z);q.mesh.rotation.set(a[4],a[5],0)}
+  // airstrike crosshairs of the cars that are out, and their bombs
+  const as=list(m.as,9,4);
+  for(const c of cars){const a=as.find(a=>a[0]===c.slot);
+    if(!a){if(c.strike){c.strike=null;dirty=true}continue}
+    if(!c.strike){c.strike={};dirty=true}
+    Object.assign(c.strike,{x:a[1],z:a[2],y:a[3],cd:a[4],bomb:a[8]>=0?{x:a[5],z:a[6],y:a[7],t:a[8]}:null})}
   if(Array.isArray(m.ui)){
     const big=String(m.ui[0]||'').slice(0,60),col=/^(rgb\(\d+, ?\d+, ?\d+\)|#[0-9a-f]{3,8})$/i.test(m.ui[2])?m.ui[2]:'';
     // the countdown names this device's own players and keys; the rest is the host's wording
@@ -682,7 +697,9 @@ function netGuestUpdate(dt){
   for(const c of cars){if(!c.mine)continue;
     c.ox=c.ox||0;c.oz=c.oz||0;c.oh=c.oh||0;
     c.x-=c.ox;c.z-=c.oz;c.h-=c.oh; // the car itself, without the easing
-    if(c.alive&&state!=='lobby'){const inp=readInput(c),e=[net.step,r2(clamp(inp.thr,-1,1)),r2(clamp(inp.steer,-1,1)),inp.hb?1:0,inp.item?1:0];
+    if(!c.alive&&c.strike&&state==='race'){const a=aimRaw(c),e=[net.step,r2(-a.y),r2(a.x),0,a.fire?1:0]; // out, with an airstrike crosshair
+      let h=net.hist.get(c.slot);if(!h)net.hist.set(c.slot,h=[]);h.push(e);if(h.length>720)h.splice(0,h.length-600)}
+    else if(c.alive&&state!=='lobby'){const inp=readInput(c),e=[net.step,r2(clamp(inp.thr,-1,1)),r2(clamp(inp.steer,-1,1)),inp.hb?1:0,inp.item?1:0];
       let h=net.hist.get(c.slot);if(!h)net.hist.set(c.slot,h=[]);
       h.push(e);if(h.length>720)h.splice(0,h.length-600);
       if(inp.item)c.itemQ=3; // sent with the next few inputs, so a lost packet does not lose the press
@@ -712,7 +729,7 @@ function netTick(){
     if(state!=='lobby')netPose();
     if(state!=='lobby'&&net.host&&now-net.sendT>=15){net.sendT=now;
       const i=[];
-      for(const c of cars)if(c.mine&&c.alive){const h=net.hist.get(c.slot),e=h&&h[h.length-1];if(!e)continue;
+      for(const c of cars)if(c.mine&&(c.alive||c.strike)){const h=net.hist.get(c.slot),e=h&&h[h.length-1];if(!e)continue;
         i.push([c.slot,e[1],e[2],e[3],c.itemQ>0||e[4]?1:0,e[0]]);if(c.itemQ>0)c.itemQ--}
       if(i.length)netSend(net.host,{t:'in',i},false);
     }
