@@ -66,8 +66,11 @@ Either way the devices try to open a direct connection to each other (WebRTC), w
 
 Things to know:
 
-- The host device runs the race. If the host leaves, the game ends for everyone. If another device leaves mid-race, a CPU driver takes over its cars.
+- The host device runs the race. If the host leaves, closes the page or loses its connection for good, the game ends for everyone and each device says so in its lobby.
+- A dropped connection does not end the match. A device that stops hearing from the host for 5 seconds (or whose connection closes) keeps trying to get back into the same game for 30 seconds, under the same room code, and shows **Reconnecting…** meanwhile. On the host a CPU driver takes over its cars, and hands them back when the device returns. In the lobby it gets its seats back. A host that loses the game server takes its room back within 20 seconds (the server holds it that long, `HOST_GRACE_MS`), and devices with a direct connection keep playing in the meantime. On static hosting a host that loses the pairing service registers its room code again; devices that are already connected do not need it.
+- Every device must run the same version of the game. The version is a short hash of the game's code, shown in the network box. A device with a different version is turned away with a message to reload the page on every device. (A page opened as a local file cannot read its own scripts and skips the check.)
 - A device that joins while a race is running watches until the next match.
+- Other cars are drawn about two host messages in the past, sliding between messages, so they move evenly even when messages arrive unevenly. Your own car does not wait for the host: it drives on your input at once with the same handling code, and each message from the host corrects it (replaying the input the host had not used yet), eased over a few frames. Bumps and items still come from the host, so a hit from another car shows up one round trip late. The ping to the host shows in the network box.
 - In classic the host's screen decides who is off screen. A device with a very different screen shape can see a car slightly inside or outside its own edge when that happens.
 - Network play does not work when the page is opened as a local file with no server, or inside a sandboxed preview that blocks WebSockets and WebRTC.
 
@@ -77,6 +80,7 @@ The settings are in `NETCFG` in `js/net.js`:
 - `broker`: the pairing server used on static hosting. It speaks the PeerJS server protocol, so you can point it at your own PeerJS server.
 - `ice`: the STUN servers used to open direct connections. The default is a public Google STUN server.
 - `direct`: set to `false` to always send the race through the game's own server.
+- `lost`, `drop`, `retry`: how long (ms) a guest waits before it reconnects, how long the host waits before a CPU takes over a silent device's cars, and how long a guest keeps trying to get back in.
 
 On your own machine, `npm start` and `http://localhost:3000` on the host device plus `http://<that machine's address>:3000` on the others is enough for a test on your home network.
 
@@ -262,6 +266,8 @@ npm install
 npm test
 ```
 
+The test files run one at a time (`--test-concurrency=1`, Node 20.10 or newer), because the network checks keep several live browser pages busy and would slow the timing-sensitive checks next to them.
+
 `test/tracks.test.js` runs in Node with no browser. It checks that `analyzeLoop` passes for every hand-made track and for 38 random seeds; that each hand-made track keeps the bridges, drops and humps it was designed around, starts on a gentle stretch clear of crossings and has no drop off an open edge that skips close to `SKIP` from 1 to 99999, that no stretch is steeper than 0.4, that bridges clear the road below, that random starts sit away from crossings, and that a seed (or a recipe sent over the network) always rebuilds the same track.
 
 `test/game.test.js` runs the game in headless Chromium through Playwright, which is not a dependency of the game. Install it once with `npm i --no-save playwright && npx playwright install chromium`; without it these checks are skipped. They start `server.js`, also open `index.html` as a local file and as the single-file bundle, and serve Three.js from the `three` npm package so no internet is needed. `Math.random` is seeded and the frame loop is held, so every run is the same. They check:
@@ -275,8 +281,17 @@ npm test
 - every weapon has a name, icon, sound, Help entry and CPU rule; a Rattler burst knocks the car ahead sideways and a shield stops it; rounds set off a mine and shoot down a missile; a Seeker hits the leader and one that has flown past burns out; a Mortar shows its ring while in the air, hits the car it aimed at and misses one that drove out; an Oil slick spins four cars and wears out; on Classic and Pretzel a blast under a bridge leaves the car on the deck alone and rounds stay on their level; on Leap rounds fly level over the canyon; a network guest draws the host's missiles, rounds, shells, rings, oil and mines; old saved power-up use carries over; and hard CPU drivers use every weapon in a battle;
 - sound waits for a key press, then a whole match plays engines, countdown, stings, hits and item sounds; the Sound button setting survives a reload; and in split-screen each player's car is panned to their side.
 
+`test/net.test.js` plays network games with two and three browser pages at once, each its own browser context, with the frame loop running for real. Static hosting is checked against a small stand-in for the PeerJS pairing server that follows the PeerJS protocol (the public one cannot be reached from the test). It checks:
+
+- server.js, a static host and the single-file build all report the same game version;
+- Classic through the game server over a direct connection: the Join button finds the game, the guest's own car moves before the host has seen the key press, the host's car moves evenly on the guest even with host messages arriving 0 to 40 ms late and out of order, both devices agree where the guest's car stopped, and a guest whose connection drops mid-race is replaced by a CPU, gets back into the same match and drives its car again;
+- Battle with three devices through the relay only: each guest drives its own car with its own view, sees the other guest's car where the host has it, and after the host's link to the game server drops, the host takes its room back and the battle goes on with matching scores;
+- leaving the host page tells the guest at once, and a host that goes silent mid-match ends the game with a message after the server's grace time;
+- a device with a different game version is turned away with a message on both sides;
+- static hosting: a wrong room code, joining by code, a match, the host losing and regaining the pairing service, the guest's direct connection dropping and coming back with its car, and the host disappearing for good.
+
 To use a Chromium that Playwright did not install, set `CHROMIUM_PATH`.
 
 ## Status
 
-Prototype. Six hand-made tracks plus generated ones in day, night and winter themes, sound and music made in the browser. Automated checks cover tracks and physics (`npm test`). Network play has been tested with two browsers on one machine, not yet on separate devices or against the public pairing server.
+Prototype. Six hand-made tracks plus generated ones in day, night and winter themes, sound and music made in the browser. Automated checks cover tracks and physics (`npm test`). Network play is tested automatically with two and three browsers on one machine (see Tests), not yet on separate devices, over real wifi or mobile networks, or against the public PeerJS pairing server itself.

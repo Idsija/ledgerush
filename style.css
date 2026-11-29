@@ -99,7 +99,7 @@ button:disabled{opacity:.45;cursor:default}
 button[hidden]{display:none}
 .row.net{margin-top:10px}#lobby .row.net button{min-height:36px;font-size:14px;padding:0 12px;background:#5b5045}
 .row.net[hidden]{display:none}
-#nstat{font-size:13px;color:var(--soft);flex:1 1 260px;line-height:1.5}#nstat b{font:15px Bungee,sans-serif;color:var(--ink);letter-spacing:.08em}
+#nstat{font-size:13px;color:var(--soft);flex:1 1 260px;line-height:1.5}#nstat.warn{color:#b3261e;font-weight:700}#nstat small{opacity:.7;margin-left:6px;white-space:nowrap}#nstat b{font:15px Bungee,sans-serif;color:var(--ink);letter-spacing:.08em}
 #nrooms{display:flex;gap:8px;flex-wrap:wrap}#nrooms:empty{display:none}
 .row.net label{font-size:13px;color:var(--soft)}
 #ncode{font:800 18px Rubik,sans-serif;letter-spacing:.2em;text-transform:uppercase;width:6.2em;min-height:36px;padding:0 8px;border:2px solid var(--ink);border-radius:4px;background:#fff;color:var(--ink)}
