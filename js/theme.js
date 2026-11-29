@@ -236,7 +236,7 @@ function applyTheme(id){
 // new meshes for the crates and gems on the road, and for the lobby car previews, after a switch to or from the playroom
 function refreshLooks(){
   for(const b of crates){const v=b.mesh.root.visible;scene.remove(b.mesh.root);b.mesh=crateMesh();b.mesh.root.visible=v;b.mesh.root.position.set(b.x,b.y,b.z);b.mesh.root.rotation.y=b.h}
-  for(const p of pickups){const v=p.mesh.visible;scene.remove(p.mesh);p.mesh=gemMesh();p.mesh.visible=v;p.mesh.position.set(p.x,p.y+1.6,p.z)}
+  for(const p of pickups){const v=p.mesh.visible;scene.remove(p.mesh);p.mesh=pickupMesh(p.k);p.mesh.visible=v;p.mesh.position.set(p.x,p.y+1.6,p.z)}
   for(const k in PV.cars){PV.scene.remove(PV.cars[k].root);disposeCar(PV.cars[k]);delete PV.cars[k]}
   for(const k in PV.thumbs)delete PV.thumbs[k];
   PV.last=[-1,-1,-1,-1];
