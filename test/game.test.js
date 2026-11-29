@@ -305,15 +305,15 @@ test.describe('browser', { skip }, () => {
   });
 
   // ---------- themes ----------
-  test('the lobby Theme button cycles day, night and winter, and the choice is remembered', async () => {
+  test('the lobby Theme button cycles day, night, winter and playroom, and the choice is remembered', async () => {
     let page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day' } });
     const names = await page.evaluate(() => {
       const out = [];
-      for (let k = 0; k < 4; k++) { out.push(document.querySelector('#theme span').textContent + ':' + __game.theme); document.getElementById('theme').click(); }
+      for (let k = 0; k < 5; k++) { out.push(document.querySelector('#theme span').textContent + ':' + __game.theme); document.getElementById('theme').click(); }
       return out;
     });
-    assert.deepEqual(names, ['Day:day', 'Night:night', 'Winter:winter', 'Day:day']);
-    assert.equal(await page.evaluate(() => localStorage.getItem('lr2-theme')), '"night"'); // four clicks: back round to night
+    assert.deepEqual(names, ['Day:day', 'Night:night', 'Winter:winter', 'Playroom:playroom', 'Day:day']);
+    assert.equal(await page.evaluate(() => localStorage.getItem('lr2-theme')), '"night"'); // five clicks: back round to night
     assert.deepEqual(page.errors, []);
     await page.close();
     page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'night' } });
@@ -321,13 +321,15 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  for (const theme of ['night', 'winter']) {
+  for (const theme of ['night', 'winter', 'playroom']) {
     test(`a ${theme} match draws in classic and in four-way split-screen battle, with handling unchanged`, async () => {
       const run = async (th, mode, srcs) => {
         const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': mode, 'lr2-track': 'ridge', 'lr2-theme': th } });
         const out = await page.evaluate(srcs => {
-          // three.js spends Math.random on ids for every new object, and each theme builds different ones, so seed afresh here
-          let a = 99; Math.random = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+          // three.js spends Math.random on ids for every new object, and each theme builds different ones (the playroom's
+          // toy cars have many more parts), so seed afresh here and give three.js its own stream for those ids
+          const gen = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+          const game = gen(99), ids = gen(7); Math.random = () => (/three(\.min)?\.js/.test(new Error().stack) ? ids : game)();
           slots = srcs.map((src, k) => ({ src, car: k, mode: 'turn' })); startMatch(); __game.sim(6);
           for (let k = 0; k < 10; k++) sync(1 / 60);
           const lit = cars.filter(c => c.mesh.night && c.mesh.night.beam.visible).length;
@@ -345,6 +347,25 @@ test.describe('browser', { skip }, () => {
       assert.equal(c.views, 4);
     });
   }
+
+  test('the playroom: toy cars from Blender, block and book stacks under the road, a flat floor, and back again', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-look': 'ps1' } });
+    const r = await page.evaluate(() => {
+      const before = trackGroup.children.length;
+      document.getElementById('theme').click(); document.getElementById('theme').click(); document.getElementById('theme').click(); // day, night, winter, playroom
+      const inst = trackGroup.children.filter(o => o.isInstancedMesh).length;
+      slots = [0, 1, 2, 3].map(car => ({ src: 'cpu' + car, car, mode: 'turn' })); startMatch(); __game.sim(2); sync(1 / 60);
+      const toyCars = cars.every(c => c.mesh.panels.some(p => p.material.isMeshStandardMaterial));
+      const floor = groundAt(300, 300).y, wet = groundAt(riverX(40), 40).water;
+      const out = { theme: __game.theme, look: __game.look, toy: document.body.classList.contains('toy'), inst: inst > 2, toyCars, floor, wet, chips: document.querySelectorAll('#chips .chip').length };
+      toLobby(); setTheme('day');
+      out.back = !document.body.classList.contains('toy') && ground.visible && trackGroup.children.length === before;
+      return out;
+    });
+    assert.deepEqual(r, { theme: 'playroom', look: 'clean', toy: true, inst: true, toyCars: true, floor: -22 + 1.1, wet: true, chips: 4, back: true });
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
 
   test('a network guest takes the host\'s theme without saving it as its own', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day' } });

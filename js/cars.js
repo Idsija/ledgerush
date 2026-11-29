@@ -65,7 +65,13 @@ function flamesMesh(){
   g.visible=false;return{group:g,layers};
 }
 const headLightM=new THREE.MeshBasicMaterial({color:srgb(0xfff5d4)});
-const tailIdleM=lam(0xa62620),tailBrakeM=new THREE.MeshBasicMaterial({color:srgb(0xff3e2e)});
+const tailIdleM=lam(0xa62620),tailBrakeM=new THREE.MeshBasicMaterial({color:srgb(0xff3e2e)}),toyTailIdleM=toyMat('tail');
+// the toy cars' wheels [x, z, radius, width], exhaust pipe ends, contact shadow size and dent size; the wheels match WHEELS in blender/build_assets.py
+const TOY_CARS={
+  rally:{wp:[[-1.02,1.2,.52,.46],[1.02,1.2,.52,.46],[-1.02,-1.2,.52,.46],[1.02,-1.2,.52,.46]],pipes:[[.62,.38,-2.2]],cw:3.2,cd:5.1,size:[1.05,1.9]},
+  hauler:{wp:[[-1.2,1.45,.72,.6],[1.2,1.45,.72,.6],[-1.2,-1.45,.72,.6],[1.2,-1.45,.72,.6]],pipes:[[.92,3.2,-.5]],cw:3.8,cd:6.2,size:[1.25,2.35]},
+  dart:{wp:[[-.98,.95,.5,.42],[.98,.95,.5,.42],[-1.02,-.95,.66,.6],[1.02,-.95,.66,.6]],pipes:[[-.3,1.5,-2.1],[.3,1.5,-2.1]],cw:2.8,cd:4.2,size:[.85,1.6]},
+  slider:{wp:[[-1.05,1.3,.48,.42],[1.05,1.3,.48,.42],[-1.08,-1.3,.54,.6],[1.08,-1.3,.54,.6]],pipes:[[-.22,.4,-2.25],[.22,.4,-2.25]],cw:3.4,cd:5.4,size:[1.15,2.05]}};
 // ---- car parts shared by every car: a ten-sided paper tyre and a three-spoke rim on both faces, so the spin reads from above
 const SHARED=new Set(),shared=g=>{SHARED.add(g);return g};
 const tireG=shared((()=>{const g=new THREE.CylinderGeometry(1,1,1,10);g.rotateZ(Math.PI/2);return g})());
@@ -117,7 +123,12 @@ function carMesh(id,color){
   const disc=(r,x,y,z,c)=>{const m=new THREE.Mesh(discG,lam(c));m.scale.set(1,r,r);m.position.set(x,y,z);body.add(m);return m};
   // wheels: [x, z, radius, width]; rim colour per car
   let wp,rim=0xe3d5b8,cw=3.2,cd=5.1,pipes,size=[1.05,1.9];
-  if(id==='dart'){ // open dune buggy: roll cage, driver in a helmet, big rear tyres and an engine out back
+  const toy=TH.toy&&typeof MODELS!=='undefined'&&MODELS[id];
+  if(toy){ // the glossy toy car from Blender (js/toy.js); same size, wheels and collider as the paper one
+    for(const p of toyModel(id)){SHARED.add(p.g);const m=new THREE.Mesh(p.g,p.m==='paint'?toyPaint(color):p.m==='tail'?toyTailIdleM:toyMat(p.m));
+      if(p.m==='tail'){brakes.push(m);body.add(m)}else body.add(m)}
+    const T=TOY_CARS[id];wp=T.wp;pipes=T.pipes;cw=T.cw;cd=T.cd;size=T.size;
+  }else if(id==='dart'){ // open dune buggy: roll cage, driver in a helmet, big rear tyres and an engine out back
     hull(1.5,.5,2.6,0,.72,-.1);
     tilt(P(1.36,.14,1.05,0,.9,1.42),.32);P(1.2,.3,.5,0,.62,1.62);
     bx(.36,.03,2.62,WHITE,0,.975,-.1,body);tilt(bx(.3,.03,1.06,WHITE,0,.98,1.42,body),.32);
@@ -177,11 +188,13 @@ function carMesh(id,color){
     wp=[[-1.02,1.2,.52,.46],[1.02,1.2,.52,.46],[-1.02,-1.2,.52,.46],[1.02,-1.2,.52,.46]];
   }
   const keep=brakes.slice(),panels=foldBody(body,keep);
-  const wheels=[],front=[],rimM=id==='dart'?paint:lam(rim);
+  const wheels=[],front=[],rimM=toy?(id==='dart'?toyPaint(color):toyMat('rim')):id==='dart'?paint:lam(rim);
   for(const[x,z,r,wd]of wp){
     const piv=new THREE.Group();piv.position.set(x,r,z);rig.add(piv);
-    const w=new THREE.Mesh(tireG,lam(INK));w.scale.set(wd,r,r);piv.add(w);
-    const hub=new THREE.Mesh(rimG,rimM);w.add(hub);const nut=new THREE.Mesh(nutG,lam(INK));w.add(nut);
+    let w;
+    if(toy){w=new THREE.Group();for(const p of toyModel('wheel')){SHARED.add(p.g);w.add(new THREE.Mesh(p.g,p.m==='rim'?rimM:toyMat(p.m)))}}
+    else{w=new THREE.Mesh(tireG,lam(INK));const hub=new THREE.Mesh(rimG,rimM);w.add(hub);const nut=new THREE.Mesh(nutG,lam(INK));w.add(nut)}
+    w.scale.set(wd,r,r);piv.add(w);
     w.userData.r=r;wheels.push(w);if(z>0)front.push(piv);
   }
   // every car gets its own copies of its materials that also mark the car's visible pixels in the stencil
@@ -198,7 +211,7 @@ function carMesh(id,color){
   const ripple=new THREE.Mesh(splashRingGeo,splashRingM);ripple.position.y=.06;ripple.visible=false;root.add(ripple);
   scene.add(root);
   return{root,rig,body,wheels,front,brakes,shield,spring,contact,scorch,flames,ripple,
-    panels,pipes,size,hits:0,crumple:0,acc:0,pvf:0,jolt:0,puffT:0,sil,silOn:false,mats:[...own.values()],tailIdle:mine(tailIdleM),tailBrake:mine(tailBrakeM)};
+    panels,pipes,size,hits:0,crumple:0,acc:0,pvf:0,jolt:0,puffT:0,sil,silOn:false,mats:[...own.values()],tailIdle:mine(toy?toyTailIdleM:tailIdleM),tailBrake:mine(tailBrakeM)};
 }
 function disposeCar(m){if(!m||!m.panels)return;for(const mt of m.mats)mt.dispose();for(const p of m.panels)p.geometry.dispose();m.contact.geometry.dispose()}
 // crumple the folded paper body in toward a hit that came from local direction angle a (0 = nose), strength k 0..1

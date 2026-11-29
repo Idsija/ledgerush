@@ -35,7 +35,7 @@ function buildTrack(T){
     return false;
   };
   for(const o of[...trackGroup.children]){trackGroup.remove(o);if(o.geometry)o.geometry.dispose()}
-  const pos=[],col=[],uv=[],c=new THREE.Color();
+  let pos=[],col=[],uv=[];const c=new THREE.Color();
   const tri=(a,b,d,color,dir)=>{
     const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=d[0]-a[0],vy=d[1]-a[1],vz=d[2]-a[2];
     const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
@@ -46,6 +46,7 @@ function buildTrack(T){
   const quad=(a,b,d,e,color,dir)=>{tri(a,b,d,color,dir);tri(a,d,e,color,dir)};
   const pt=(i,o,y=0)=>[PX[i]+NX[i]*o,y+PY[i]+yDeck[i],PZ[i]+NZ[i]*o];
   const UP=[0,1,0],DOWN=[0,-1,0],CARD=0x3c4149,TAPE=0xeae2d2;
+  if(TH.toy){toyRoad({tri,quad,pt,insideOther,UP,DOWN,swap(){const o=[pos,col,uv];pos=[];col=[];uv=[];return o}});buildScenery(T);return}
   for(let i=0;i<N;i++){
     const j=(i+1)%N,hi=HW[i],hj=HW[j];
     if(i<3){ // crisp checkered start line
@@ -150,6 +151,61 @@ function buildTrack(T){
     const tip=new THREE.Mesh(delTipG,delTipM);tip.position.set(ox,PY[i]+1.02,oz);trackGroup.add(tip);
   }
   buildScenery(T);
+}
+// The playroom road: smooth dark track with red and white kerbs, glossy orange sides, blue guard rails on posts,
+// a chequered gantry, and stacks of toy blocks and books under it instead of trestles.
+const toyRoadMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.78,metalness:0,envMapIntensity:.35}),
+  toyGlossMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.3,metalness:0});
+function toyRoad({tri,quad,pt,insideOther,UP,DOWN,swap}){
+  const DECK=0x3a3d44,EDGE=0xf07c24,RAILC=0x2f6fe0,UNDER=0x2a2c31,KW=1.05,LIP=.5;
+  const gloss=[];
+  for(let i=0;i<N;i++){
+    const j=(i+1)%N,hi=HW[i],hj=HW[j];
+    if(i<3){for(let k=0;k<8;k++){const a=-1+k/4,b=-1+(k+1)/4; // chequered start line
+        quad(pt(i,a*(hi-KW)),pt(i,b*(hi-KW)),pt(j,b*(hj-KW)),pt(j,a*(hj-KW)),(k+i)%2?0xf6f2e8:0x1f2126,UP)}}
+    else quad(pt(i,-hi+KW),pt(i,hi-KW),pt(j,hj-KW),pt(j,-hj+KW),DECK,UP);
+    quad(pt(i,-hi-LIP,-1.7),pt(i,hi+LIP,-1.7),pt(j,hj+LIP,-1.7),pt(j,-hj-LIP,-1.7),UNDER,DOWN);
+  }
+  for(let i=0;i<N;i++){const j=(i+1)%N,hi=HW[i],hj=HW[j];
+    for(const s of[-1,1]){
+      const out=[NX[i]*s,0,NZ[i]*s],p0=pt(i,s*hi,0),p1=pt(j,s*hj,0),inX=insideOther((p0[0]+p1[0])*.5,(p0[2]+p1[2])*.5,i);
+      if(inX){quad(pt(i,s*hi),pt(i,s*(hi-KW)),pt(j,s*(hj-KW)),pt(j,s*hj),DECK,UP);continue}
+      gloss.push(()=>{
+        quad(pt(i,s*hi,.04),pt(i,s*(hi-KW),.04),pt(j,s*(hj-KW),.04),pt(j,s*hj,.04),i%2?0xd8302a:0xf6f2ea,UP);   // kerb
+        quad(pt(i,s*hi,.04),pt(j,s*hj,.04),pt(j,s*(hj+LIP*.5),.32),pt(i,s*(hi+LIP*.5),.32),EDGE,[out[0],1,out[2]]); // orange lip, rounded over
+        quad(pt(i,s*(hi+LIP*.5),.32),pt(j,s*(hj+LIP*.5),.32),pt(j,s*(hj+LIP),.1),pt(i,s*(hi+LIP),.1),EDGE,[out[0],1,out[2]]);
+        quad(pt(i,s*(hi+LIP),.1),pt(j,s*(hj+LIP),.1),pt(j,s*(hj+LIP),-1.55),pt(i,s*(hi+LIP),-1.55),EDGE,out);           // orange side
+        quad(pt(i,s*(hi+LIP),-1.55),pt(j,s*(hj+LIP),-1.55),pt(j,s*(hj+LIP*.6),-1.7),pt(i,s*(hi+LIP*.6),-1.7),EDGE,[out[0],-1,out[2]]);
+        if(RAIL[i]){ // blue guard rail: a rounded band on posts
+          const a=hi-.3,b=hj-.3,in_=[-out[0],0,-out[2]];
+          quad(pt(i,s*a,.55),pt(j,s*b,.55),pt(j,s*b,1.35),pt(i,s*a,1.35),RAILC,in_);
+          quad(pt(i,s*a,1.35),pt(j,s*b,1.35),pt(j,s*(b+.2),1.55),pt(i,s*(a+.2),1.55),RAILC,[-out[0],1,-out[2]]);
+          quad(pt(i,s*(a+.2),1.55),pt(j,s*(b+.2),1.55),pt(j,s*(b+.4),1.35),pt(i,s*(a+.4),1.35),RAILC,[out[0],1,out[2]]);
+          quad(pt(i,s*(a+.4),1.35),pt(j,s*(b+.4),1.35),pt(j,s*(b+.4),.55),pt(i,s*(a+.4),.55),RAILC,out);
+          quad(pt(i,s*a,.55),pt(j,s*b,.55),pt(j,s*(b+.2),.4),pt(i,s*(a+.2),.4),RAILC,[-out[0],-1,-out[2]]);
+          quad(pt(i,s*(a+.2),.4),pt(j,s*(b+.2),.4),pt(j,s*(b+.4),.55),pt(i,s*(a+.4),.55),RAILC,[out[0],-1,out[2]]);
+        }
+      });
+    }}
+  const mk=(arr,mat)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(arr[0],3));
+    g.setAttribute('color',new THREE.Float32BufferAttribute(arr[1],3));g.computeVertexNormals();const m=new THREE.Mesh(g,mat);m.receiveShadow=m.castShadow=true;trackGroup.add(m)};
+  mk(swap(),toyRoadMat);
+  for(const f of gloss)f();
+  mk(swap(),toyGlossMat);
+  // rail posts
+  const posts=[];for(let i=0;i<N;i+=3)if(RAIL[i])for(const s of[-1,1])posts.push([PX[i]+NX[i]*s*(HW[i]-.1),PY[i],PZ[i]+NZ[i]*s*(HW[i]-.1)]);
+  if(posts.length){const im=new THREE.InstancedMesh(new THREE.CylinderGeometry(.16,.16,1.3,8).translate(0,.65,0),toyMat('rim'),posts.length),mx=new THREE.Matrix4();
+    posts.forEach((p,k)=>{mx.makeTranslation(p[0],p[1],p[2]);im.setMatrixAt(k,mx)});im.castShadow=true;trackGroup.add(im)}
+  toyGantry(trackGroup);
+  // stacks of blocks and books under the road, where the trestles would stand
+  const onLower=(x,z,i)=>{for(let j=0;j<N;j+=2){if(circDist(N,i,j)<30||PY[j]>PY[i]-1)continue;
+    const dx=x-PX[j],dz=z-PZ[j];if(dx*dx+dz*dz<(HW[j]+5)**2)return true}return false};
+  const r=mulberry(97+(curTrack&&curTrack.seed||0)*7),blocks=toyBatch('block','block'),books=toyBatch('book','cover'),cyls=toyBatch('cylblock','block');
+  for(let i=8;i<N;i+=21){
+    if(CROSS[i]||toyRiver(PX[i],PZ[i])||onLower(PX[i],PZ[i],i))continue;
+    toyStack(i,blocks,books,cyls,r);
+  }
+  for(const b of[blocks,books,cyls])b.flush(trackGroup);
 }
 const roadMat=new THREE.MeshPhongMaterial({vertexColors:true,map:grain,shininess:0,specular:0});
 function nearest(x,z,start,win){
