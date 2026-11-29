@@ -68,10 +68,10 @@ const headLightM=new THREE.MeshBasicMaterial({color:srgb(0xfff5d4)});
 const tailIdleM=lam(0xa62620),tailBrakeM=new THREE.MeshBasicMaterial({color:srgb(0xff3e2e)}),toyTailIdleM=toyMat('tail');
 // the toy cars' wheels [x, z, radius, width], exhaust pipe ends, contact shadow size and dent size; the wheels match WHEELS in blender/build_assets.py
 const TOY_CARS={
-  rally:{wp:[[-1.02,1.2,.52,.46],[1.02,1.2,.52,.46],[-1.02,-1.2,.52,.46],[1.02,-1.2,.52,.46]],pipes:[[.62,.38,-2.2]],cw:3.2,cd:5.1,size:[1.05,1.9]},
-  hauler:{wp:[[-1.2,1.45,.72,.6],[1.2,1.45,.72,.6],[-1.2,-1.45,.72,.6],[1.2,-1.45,.72,.6]],pipes:[[.92,3.2,-.5]],cw:3.8,cd:6.2,size:[1.25,2.35]},
-  dart:{wp:[[-.98,.95,.5,.42],[.98,.95,.5,.42],[-1.02,-.95,.66,.6],[1.02,-.95,.66,.6]],pipes:[[-.3,1.5,-2.1],[.3,1.5,-2.1]],cw:2.8,cd:4.2,size:[.85,1.6]},
-  slider:{wp:[[-1.05,1.3,.48,.42],[1.05,1.3,.48,.42],[-1.08,-1.3,.54,.6],[1.08,-1.3,.54,.6]],pipes:[[-.22,.4,-2.25],[.22,.4,-2.25]],cw:3.4,cd:5.4,size:[1.15,2.05]}};
+  rally:{wp:[[-1,1.22,.6,.5],[1,1.22,.6,.5],[-1,-1.22,.6,.5],[1,-1.22,.6,.5]],pipes:[[.62,.36,-2.2]],cw:3.2,cd:5.1,size:[1.05,1.9]},
+  hauler:{wp:[[-1.18,1.45,.78,.62],[1.18,1.45,.78,.62],[-1.18,-1.45,.78,.62],[1.18,-1.45,.78,.62]],pipes:[[.92,3.2,-.5]],cw:3.8,cd:6.2,size:[1.25,2.35]},
+  dart:{wp:[[-.98,.98,.54,.44],[.98,.98,.54,.44],[-1.02,-.95,.72,.62],[1.02,-.95,.72,.62]],pipes:[[-.3,1.5,-2.1],[.3,1.5,-2.1]],cw:2.8,cd:4.2,size:[.85,1.6]},
+  slider:{wp:[[-1.04,1.32,.52,.44],[1.04,1.32,.52,.44],[-1.06,-1.3,.58,.6],[1.06,-1.3,.58,.6]],pipes:[[-.22,.42,-2.27],[.22,.42,-2.27]],cw:3.4,cd:5.4,size:[1.15,2.05]}};
 // ---- car parts shared by every car: a ten-sided paper tyre and a three-spoke rim on both faces, so the spin reads from above
 const SHARED=new Set(),shared=g=>{SHARED.add(g);return g};
 const tireG=shared((()=>{const g=new THREE.CylinderGeometry(1,1,1,10);g.rotateZ(Math.PI/2);return g})());
