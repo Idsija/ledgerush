@@ -1,6 +1,6 @@
 // Ledge Rush · Game state, the lobby (seats, modes, tracks), the help dialog and the power-up table (ITEMS).
 // ================= game state & lobby =================
-let state='lobby',timer=0,roundTime=0,slots=[],cars=[],crates=[],dropCrates=[],pickups=[],hazards=[],planes=[],erasers=[],swaps=[],leader=null,lastBase=0,roundWinner=null;
+let state='lobby',timer=0,roundTime=0,slots=[],cars=[],crates=[],pickups=[],hazards=[],missiles=[],shots=[],mortars=[],leader=null,lastBase=0,roundWinner=null;
 // modes: race = classic (one shared screen, off screen and you are out), battle = own view per player,
 // cup = grand prix (classic knockout rounds over a cup of tracks, js/cup.js), trial = time trial (one driver and a ghost, js/trial.js),
 // practice = no eliminations
@@ -22,28 +22,28 @@ const netNo=src=>src[0]==='n'?parseInt(src.slice(1))||0:0;
 const srcLabel=src=>isCpu(src)?'CPU driver':src[0]==='n'?'Device '+(netNo(src)+1)+(src.includes(':gp')?' · gamepad':src.includes(':tc')?' · touch':' · keyboard'):src[0]==='x'?(src==='x0'?'On the host device':'Device '+((+src.slice(1)||0)+1)):src[0]==='k'?'Keys: '+kbKeys(KB[+src[2]],' '):src[0]==='t'?'Touch screen':'Gamepad '+(+src[2]+1);
 const ctl=c=>c.bot?'CPU':isNet(c.src)?'Net':c.src[0]==='k'?kbShort(KB[+c.src[2]]):c.src[0]==='t'?'Touch':'Pad '+(+c.src[2]+1);
 
-function newBody(o){return Object.assign({x:0,z:0,y:0,gy:0,vx:0,vz:0,vy:0,h:0,w:0,idx:0,rel:0,lap:0,prog:0,falling:false,fallT:0,crashed:false,crashT:0,alive:true,spin:[0,0,0],knockT:0,shieldT:0,phaseT:0,springT:0,rampCd:0,overRoad:true},o)}
+function newBody(o){return Object.assign({x:0,z:0,y:0,gy:0,vx:0,vz:0,vy:0,h:0,w:0,idx:0,rel:0,lap:0,prog:0,falling:false,fallT:0,crashed:false,crashT:0,alive:true,spin:[0,0,0],knockT:0,shieldT:0,springT:0,gunN:0,gunT:0,overRoad:true},o)}
 function place(b,i,f,lap){
   i=((i%N)+N)%N;
   Object.assign(b,{x:PX[i]+NX[i]*f*HW[i],z:PZ[i]+NZ[i]*f*HW[i],y:PY[i],gy:PY[i],vx:0,vz:0,vy:0,w:0,h:Math.atan2(TX[i],TZ[i]),idx:i,safe:i,falling:false,fallT:0,crashed:false,crashT:0,scored:false,alive:true,overRoad:true,
-    steer:0,slip:0,vf:0,vr:0,stuck:0,rev:0,charge:0,chargeHold:0,boostT:0,slickT:0,shieldT:0,phaseT:0,springT:0,rampCd:0,knockT:0,skL:null,skR:null,offT:0,off:false,hitBy:null,hitAt:0,fellBy:null});
+    steer:0,slip:0,vf:0,vr:0,stuck:0,rev:0,charge:0,chargeHold:0,boostT:0,slickT:0,shieldT:0,springT:0,gunN:0,gunT:0,knockT:0,skL:null,skR:null,offT:0,off:false,hitBy:null,hitAt:0,fellBy:null});
   b.rel=((i-lastBase)%N+N)%N;b.lap=lap!==undefined?lap:(b.rel>N/2?-1:0);b.prog=b.lap*N+b.rel;
   b.mesh.root.visible=true;b.mesh.root.rotation.set(0,b.h,0);resetLook(b);
 }
+// the see-through look of the time trial ghost car
 function setPhased(b,on){
   const m=b.mesh;if(!m||!m.rig||m.phased===on)return;
   m.phased=on;const gm=ghostMats[b.slot|0]||ghostMats[0];
   m.rig.traverse(o=>{if(o.isMesh&&o.userData.mat){o.material=on?gm:o.userData.mat;o.castShadow=!on}});
-  if(m.phaseWire)m.phaseWire.visible=on;
 }
 // the look of a car on the road (upright, full size, no scorch or flames) and of a wreck on the mat
 function resetLook(b){
   const m=b.mesh;m.root.scale.set(1,1,1);b.inWater=false;if(m.panels){undentCar(m);m.jolt=0}
-  if(m.rig){setPhased(b,false);m.rig.rotation.set(0,0,0);m.rig.scale.set(1,1,1);m.contact.visible=true;m.contact.position.y=.055;m.contact.scale.setScalar(1);m.scorch.visible=false;m.flames.group.visible=false;m.ripple.visible=false;m.spring.visible=false;m.swapRing.visible=false}
+  if(m.rig){m.rig.rotation.set(0,0,0);m.rig.scale.set(1,1,1);m.contact.visible=true;m.contact.position.y=.055;m.contact.scale.setScalar(1);m.scorch.visible=false;m.flames.group.visible=false;m.ripple.visible=false;m.spring.visible=false}
 }
 function wreckLook(b){
   const m=b.mesh,wet=groundAt(b.x,b.z).water;b.inWater=wet;
-  if(m.rig){setPhased(b,false);m.rig.rotation.set(0,0,0);m.contact.visible=false;m.spring.visible=false;m.swapRing.visible=false;m.scorch.visible=!wet;m.flames.group.visible=!wet;m.ripple.visible=wet}
+  if(m.rig){m.rig.rotation.set(0,0,0);m.contact.visible=false;m.spring.visible=false;m.scorch.visible=!wet;m.flames.group.visible=!wet;m.ripple.visible=wet}
 }
 // crates and pickups are laid out again whenever the track changes (kept clear of crossings)
 const nearCrossing=(x,z,r=14)=>CROSSINGS.some(cx=>Math.hypot(x-cx.x,z-cx.z)<r);
@@ -67,10 +67,10 @@ function setupProps(){
   for(const b of crates)place(b,b.home[0],b.home[1]);
 }
 function clearItems(){
-  for(const h of hazards)scene.remove(h.mesh);for(const p of planes)scene.remove(p.mesh);
-  for(const b of dropCrates)scene.remove(b.mesh.root);for(const e of erasers)scene.remove(e.mesh);
-  for(const c of cars)if(c.mesh&&c.mesh.swapRing)c.mesh.swapRing.visible=false;
-  hazards=[];planes=[];dropCrates=[];erasers=[];swaps=[];
+  for(const h of hazards)scene.remove(h.mesh);for(const p of missiles)scene.remove(p.mesh);
+  for(const s of shots)scene.remove(s.mesh);for(const m of mortars){scene.remove(m.mesh);scene.remove(m.mark)}
+  for(const c of cars)c.gunN=0;
+  hazards=[];missiles=[];shots=[];mortars=[];
 }
 let curTrack=null;
 function setTrack(T){curTrack=T;buildTrack(T);lastBase=0;setupProps();clearItems();clearSkids();netTrackChanged()}
@@ -112,7 +112,7 @@ function renderSlots(){
   renderCpuLevel(guest);$('cpulvl').hidden=solo;
   // one short line about the mode in the lobby; the full how-to lives behind "Help & keys"
   $('lobbyNote').textContent=gameMode==='practice'?'Practice: drive freely, falling off just puts you back.':
-    solo?'Time trial: just you, the clock and a ghost of your best lap. No power-ups. Your item key restarts the lap.':
+    solo?'Time trial: just you, the clock and a ghost of your best lap. No weapons. Your item key restarts the lap.':
     gp?cupDef().name+': '+cupTrackNames(cupDef())+'. '+GP_ROUNDS+' knockout rounds on each track, a point for every car you outlast.':
     gameMode==='battle'?(battleWin==='lives'?'Battle: own screen each. Knock rivals off. '+LIVES+' crashes and you are out.':'Battle: own screen each. +1 per knock-off, −1 per fall. Best score at the bell wins.'):
     'Classic: one shared screen. Stay on the road and on screen. First to '+WIN+' points wins.';
@@ -122,7 +122,7 @@ function renderSlots(){
     `<p><b>Modes:</b> Classic is one shared screen: fall off the road or stay off screen for 2 seconds and you are out; first to ${WIN} points wins. Battle gives everyone their own view: knock the others off the road, `+(battleWin==='lives'?LIVES+' crashes and you are out.':'and when the clock runs out the best score wins (+1 for a knock-off, −1 each time you fall).')+` Grand Prix is a cup of three or four tracks with ${GP_ROUNDS} classic knockout rounds on each: every round you score a point for each car you outlast, and the most points after the last track wins the cup. Time trial is you alone against the clock and a ghost of your best lap in that car on that track; your item key starts the lap again. Practice has no eliminations.</p>`+
     `<p><b>Themes:</b> Day, Night or Winter change the look of any track, never how the cars handle. At night, watch for red brake lights ahead.</p>`+
     (TOUCH.on?`<p><b>Touch:</b> tap <b>Tap to join</b> on an empty card. Your left thumb steers: put it down anywhere on the left half and push toward where you want to go. On the right, <b>Drift</b> and <b>Item</b>; with classic steering you also get <b>Gas</b> and <b>Brake</b>. <b>☰</b> top left, tapped twice, goes back to the lobby. Turn the phone sideways.</p>`:'')+
-    `<p><b>Power-ups:</b> purple gems hold a power-up. Grab one, then press your item key.</p>`;
+    `<p><b>Weapons:</b> purple gems hold a weapon or gadget. Grab one, then press your item key. A red ring on the road is a mortar about to land: get out of it.</p>`;
   netBar();netLobbyChanged();
 }
 function join(src,pref){
@@ -253,22 +253,20 @@ function startRound(base){
   for(const v of views)if(v.car){v.t.set(v.car.x,v.car.gy,v.car.z);v.yaw=v.car.h}
   roundTime=0;timer=3;state='countdown';renderChips();
 }
-// every power-up has its own icon and colour, used in the lobby legend, the score chips and the tag above the car
+// every power-up has its own icon and colour, used in the Help legend, the score chips and the tag above the car.
+// The order is the order the network sends them in.
 const ITEMS={
-  boost:{name:'Boost',short:'speed burst',does:'a burst of speed',col:'#f07800',svg:'<path d="M13.5 1.5 4.5 13.5h6l-2.5 9 11-13.5h-6.5z"/>'},
-  shock:{name:'Shockwave',short:'blasts nearby cars',does:'blasts away cars near you',col:'#0b93a8',svg:'<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.500" fill="none" stroke-width="2.400"/><circle cx="12" cy="12" r="10.300" fill="none" stroke-width="2"/>'},
-  ink:{name:'Ink blot',short:'drops behind you',does:'drops behind you; cars that hit it spin',col:'#1b1830',svg:'<path d="M12 2.500c2 3.500 6 6 6 10.500a6 6 0 0 1-12 0c0-4.500 4-7 6-10.500z"/><circle cx="4.500" cy="19.500" r="2"/><circle cx="20" cy="5.500" r="1.600"/>'},
-  plane:{name:'Paper plane',short:'hunts a rival',does:'chases the leader (in battle, the nearest rival) and knocks them sideways',col:'#2b2622',svg:'<path d="M2 11 22 2.500 14.500 21.500l-3.500-7z" fill="#fff" stroke-width="1.800" stroke-linejoin="round"/><path d="M11 14.500 22 2.500" fill="none" stroke-width="1.800"/>'},
-  shield:{name:'Shield',short:'blocks hits',does:'blocks hits for 5 seconds and shoves harder',col:'#2f6fe0',svg:'<path d="M12 2 20 5v6c0 5-3.500 9-8 11-4.500-2-8-6-8-11V5z"/><path d="M12 6.500v11M7.500 11.500h9" stroke="#fff" stroke-width="2.200" fill="none"/>'},
-  ramp:{name:'Cardboard ramp',short:'drops a jump ramp',does:'drops a cardboard ramp behind you that launches cars into the air',col:'#c98330',svg:'<path d="M2 19 21 9v10z"/><path d="M8 11 14 5m0 0h-4m4 0v4" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'},
-  crates:{name:'Crate spill',short:'drops 3 crates',does:'dumps three pushable cardboard crates behind you',col:'#9e6830',svg:'<rect x="7" y="3" width="10" height="8" rx="1"/><rect x="2" y="13" width="9" height="8" rx="1"/><rect x="13" y="13" width="9" height="8" rx="1"/><path d="M12 3v4M6.5 13v4M17.5 13v4" stroke="#f7f0df" stroke-width="2" fill="none"/>'},
-  eraser:{name:'Pink eraser',short:'bouncing forward shot',does:'fires a bouncy eraser ahead that ricochets off walls and shoves rivals',col:'#d94f70',svg:'<path d="M14.5 3.5 21 10l-9 9H6.5L3 15.5z"/><path d="M14.5 3.5 21 10l-3.5 3.5L11 7z" fill="#4c82c4"/><path d="M9.5 8.5 16 15" stroke="#fff" stroke-width="2.2" fill="none"/>'},
-  swap:{name:'Cut & paste',short:'swaps places',does:'warns a rival, then swaps places with them',col:'#a82c8b',svg:'<path d="M4 8h13m-3.5-4L17.5 8l-4 4M20 16H7m3.5-4L6.5 16l4 4" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>'},
-  spring:{name:'Folded spring',short:'hop or ledge save',does:'hops over hazards and corners, or bounces back right after sliding off',col:'#1b9e77',svg:'<path d="M5 4h14M6 20h12M7 6l10 3.5L7 13l10 3.5L7 20" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'},
-  phase:{name:'Tracing paper',short:'phase through hits',does:'turn translucent for 3.5s and glide straight through cars, crates and items',col:'#5c6b7a',svg:'<rect x="4" y="4" width="16" height="16" rx="3" fill-opacity=".22" stroke-width="2.2" stroke-dasharray="3.5 2.5"/><path d="M8 12h8" fill="none" stroke-width="2" stroke-linecap="round"/>'},
-  mine:{name:'Mine',short:'blast trap',does:'drops a mine behind you; explodes and blasts nearby cars and crates',col:'#c92a2a',svg:'<circle cx="12" cy="12" r="6.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2" fill="none" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.2" fill="#ffe033"/>'}};
+  boost:{name:'Nitro',short:'speed burst',does:'a burst of speed. Mind the next corner',col:'#f07800',svg:'<rect x="7.5" y="6" width="9" height="15.5" rx="3"/><rect x="10" y="2.5" width="4" height="4" rx="1"/><path d="M13 9.5 10 14h3.2l-2 4.5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'},
+  gun:{name:'Rattler',short:'forward gun burst',does:'fires a burst of rounds straight ahead; each hit shoves a car sideways, and the rounds set off mines and shoot down missiles',col:'#b8860b',svg:'<rect x="1.5" y="8.5" width="11" height="7" rx="1.6"/><rect x="11.5" y="9.6" width="6.5" height="1.8"/><rect x="11.5" y="12.6" width="6.5" height="1.8"/><circle cx="20.6" cy="10.5" r="1.3"/><circle cx="20.6" cy="13.5" r="1.3"/>'},
+  missile:{name:'Seeker',short:'homing missile',does:'a missile that follows the road to the leader (in battle, the nearest rival) and blows up on the first car it touches. Swerve late, or shoot it down',col:'#47607a',svg:'<path d="M20.5 3.5c-4.5.3-8 2.6-11 6.5l4.5 4.5c3.9-3 6.2-6.5 6.5-11z"/><path d="M9.5 10 5 10.5 3 13l4 .5zM14 14.5l-.5 4.5-2.5 2-.5-4z"/><path d="M7.6 16.4 3.5 20.5" stroke="#ff8a1f" stroke-width="2.6" stroke-linecap="round" fill="none"/>'},
+  mortar:{name:'Mortar',short:'lobbed shell',does:'lobs a shell at the car ahead (or down the road); a red ring shows where it will land a second later',col:'#5f7f1f',svg:'<path d="M3 19.5C5 10.5 11 6 19 6" fill="none" stroke-width="2" stroke-dasharray="2.6 2.2" stroke-linecap="round"/><circle cx="18.5" cy="6.5" r="3.6"/><rect x="1.5" y="17" width="8" height="4.5" rx="1.2"/>'},
+  shock:{name:'Shock pulse',short:'blasts nearby cars',does:'blasts away every car close to you',col:'#0b93a8',svg:'<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.500" fill="none" stroke-width="2.400"/><circle cx="12" cy="12" r="10.300" fill="none" stroke-width="2"/>'},
+  mine:{name:'Mine',short:'blast trap',does:'drops a mine behind you; once armed it blows up under the next car and throws everything near it',col:'#c92a2a',svg:'<circle cx="12" cy="12" r="6.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2" fill="none" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.2" fill="#ffe033"/>'},
+  oil:{name:'Oil slick',short:'drops behind you',does:'pours a wide slick behind you; cars that hit it lose their grip and spin',col:'#1b1830',svg:'<path d="M12 2.5c2 3.5 5.5 6 5.5 10a5.5 5.5 0 0 1-11 0c0-4 3.5-6.5 5.5-10z"/><ellipse cx="12" cy="21" rx="9" ry="1.8"/><path d="M9.4 13.2a2.9 2.9 0 0 0 2.6 3" stroke="#9b8cff" stroke-width="1.6" fill="none" stroke-linecap="round"/>'},
+  shield:{name:'Shield',short:'blocks hits',does:'blocks every weapon for 5 seconds and makes you hard to shove',col:'#2f6fe0',svg:'<path d="M12 2 20 5v6c0 5-3.500 9-8 11-4.500-2-8-6-8-11V5z"/><path d="M12 6.500v11M7.500 11.500h9" stroke="#fff" stroke-width="2.200" fill="none"/>'},
+  spring:{name:'Pogo spring',short:'hop or ledge save',does:'hops over oil, mines and corners, or bounces you back right after sliding off',col:'#1b9e77',svg:'<path d="M5 4h14M6 20h12M7 6l10 3.5L7 13l10 3.5L7 20" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'}};
 const icon=(k,size)=>`<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${ITEMS[k].col}" stroke="${ITEMS[k].col}" stroke-width="0" aria-hidden="true">${ITEMS[k].svg}</svg>`;
-$('legend').innerHTML='<h3 style="grid-column:1/-1">Power-ups</h3>'+Object.keys(ITEMS).map(k=>`<div>${icon(k,20)}<span><b>${ITEMS[k].name}</b>: ${ITEMS[k].does}</span></div>`).join('');
+$('legend').innerHTML='<h3 style="grid-column:1/-1">Weapons and gadgets</h3>'+Object.keys(ITEMS).map(k=>`<div>${icon(k,20)}<span><b>${ITEMS[k].name}</b>: ${ITEMS[k].does}</span></div>`).join('');
 const itemKey=c=>c.bot?'':c.src[0]==='k'?keyName(KB[+c.src[2]].keys.item):'X';
 function showItem(c,k){
   c.tagT=3;
@@ -280,8 +278,7 @@ function makeTags(){
   $('tags').innerHTML='';
   for(const c of cars){
     const mk=cls=>{const e=document.createElement('div');e.className='tag '+cls;e.style.setProperty('--c',CSS[c.slot]);$('tags').appendChild(e);return e};
-    c.tag=mk('');c.warn=mk('warn');c.warn.innerHTML=icon('plane',16)+'<b>Incoming!</b>';
-    c.swapWarn=mk('swap');c.swapWarn.innerHTML=icon('swap',16)+'<b>Swap!</b>';
+    c.tag=mk('');c.warn=mk('warn');c.warn.innerHTML=icon('missile',16)+'<b>Incoming!</b>';
     c.edge=mk('edge');
   }
 }

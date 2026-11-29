@@ -27,7 +27,7 @@ function trialSetup(){
   const c=cars[0];if(!c)return;
   ghost=ghostGet(c.spec.id);
   const m=carMesh(c.spec.id,COLORS[c.slot]);ghostCar={mesh:m,slot:c.slot};
-  setPhased(ghostCar,true);m.phaseWire.visible=false;m.contact.visible=false;showSil(m,false);m.root.visible=false;
+  setPhased(ghostCar,true);m.contact.visible=false;showSil(m,false);m.root.visible=false;
   c.tr={rec:[],split:0,sp:[],msgT:0,last:0,gap:null};
 }
 function trialClear(){

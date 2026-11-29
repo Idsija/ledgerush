@@ -95,12 +95,11 @@ function update(dt){
     if(state==='race'&&inp.item&&!c.itemPrev){if(trial)trialReset(c,'Lap restarted');else useItem(c)}
     c.itemPrev=inp.item;
   }
-  const allCrates=crates.concat(dropCrates);
-  for(const b of allCrates)if(b.alive&&!b.falling){b.vx*=1-2.5*dt;b.vz*=1-2.5*dt}
-  const active=cars.filter(c=>c.alive).concat(allCrates.filter(b=>b.alive));
+  for(const b of crates)if(b.alive&&!b.falling){b.vx*=1-2.5*dt;b.vz*=1-2.5*dt}
+  const active=cars.filter(c=>c.alive).concat(crates.filter(b=>b.alive));
   for(let a=0;a<active.length;a++)for(let b=a+1;b<active.length;b++)if(!active[a].falling&&!active[b].falling)collide(active[a],active[b]);
   // Keep stepping falling/crashed cars too so off-screen falls still pancake & burn on the mat
-  for(const b of cars.concat(allCrates))if(b.alive||b.falling)track(b,dt);
+  for(const b of cars.concat(crates))if(b.alive||b.falling)track(b,dt);
   if(live&&!trial)updateItems(dt);
   // leader & camera
   let best=null;for(const c of cars)if(c.alive&&!c.falling&&(!best||c.prog>best.prog))best=c;

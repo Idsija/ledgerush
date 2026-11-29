@@ -110,23 +110,20 @@ const SFX={
   out:h=>{[67,62,55].forEach((n,i)=>tone({g:h.g*.8,p:0},{type:'square',f0:midi(n),dur:.16,vol:.09,at:i*.12}))},
   mine:h=>{hiss(h,{f0:3000,f1:80,dur:.9,vol:.7,a:.002});tone(h,{type:'sine',f0:110,f1:30,dur:.7,vol:.7});tone(h,{type:'sawtooth',f0:220,f1:40,dur:.3,vol:.15})},
   splat:h=>{hiss(h,{f0:700,f1:150,dur:.25,vol:.35});tone(h,{type:'sine',f0:260,f1:80,dur:.2,vol:.25})},
-  warp:h=>{tone(h,{type:'sine',f0:300,f1:1400,dur:.3,vol:.18});tone(h,{type:'sine',f0:1400,f1:300,dur:.3,vol:.14,at:.25});hiss(h,{kind:'bandpass',f0:3000,f1:600,q:4,dur:.4,vol:.1})},
+  tink:(h,v)=>{tone(h,{type:'triangle',f0:2600+Math.random()*900,f1:1500,dur:.05,vol:.09*v});hiss(h,{kind:'highpass',f0:3000,dur:.04,vol:.08*v})},
   count:(h,v)=>{tone(H1,{type:'square',f0:v?midi(84):midi(72),dur:v?.5:.16,vol:v?.18:.15});if(v)tone(H1,{type:'square',f0:midi(91),dur:.5,vol:.07})},
   win:()=>{[72,76,79,84].forEach((n,i)=>{tone(H1,{type:'square',f0:midi(n),dur:i===3?.5:.14,vol:.12,at:i*.1});tone(H1,{type:'triangle',f0:midi(n-12),dur:i===3?.5:.14,vol:.14,at:i*.1})});AU.duck=.25},
   nobody:()=>{[64,63,62,61].forEach((n,i)=>tone(H1,{type:'sawtooth',f0:midi(n),f1:midi(n)*(i===3?.94:1),dur:i===3?.7:.25,vol:.08,at:i*.28}));AU.duck=.2},
   match:()=>{[[60,64,67],[65,69,72],[67,71,74],[72,76,79,84]].forEach((ch,i)=>ch.forEach(n=>{tone(H1,{type:'square',f0:midi(n),dur:i===3?1.1:.2,vol:.06,at:i*.2});tone(H1,{type:'triangle',f0:midi(n-12),dur:i===3?1.1:.2,vol:.06,at:i*.2})}));AU.duck=.15},
   // using an item: one sound for each
   use:{
-    plane:h=>{hiss(h,{kind:'bandpass',f0:800,f1:2400,q:2,dur:.35,vol:.18});tone(h,{type:'triangle',f0:600,f1:1000,dur:.25,vol:.06})},
+    gun:h=>{for(let k=0;k<10;k++){hiss(h,{kind:'bandpass',f0:2400,f1:700,q:1.2,dur:.05,vol:.26,at:k*.065});tone(h,{type:'square',f0:150,f1:60,dur:.04,vol:.12,at:k*.065})}},
+    missile:h=>{hiss(h,{kind:'bandpass',f0:600,f1:2600,q:1.5,dur:.7,vol:.28,a:.02});tone(h,{type:'sawtooth',f0:90,f1:220,dur:.5,vol:.08})},
+    mortar:h=>{tone(h,{type:'sine',f0:140,f1:40,dur:.3,vol:.55});hiss(h,{f0:1500,f1:200,dur:.25,vol:.3});tone(h,{type:'sine',f0:1400,f1:500,dur:1,vol:.05,at:.2})},
     shock:h=>{tone(h,{type:'square',f0:1600,f1:60,dur:.4,vol:.18});hiss(h,{kind:'highpass',f0:2000,f1:400,dur:.4,vol:.25});tone(h,{type:'sine',f0:80,f1:40,dur:.35,vol:.35})},
-    ink:h=>{hiss(h,{f0:500,f1:120,dur:.3,vol:.3});tone(h,{type:'sine',f0:180,f1:60,dur:.25,vol:.25})},
+    oil:h=>{for(let k=0;k<3;k++)tone(h,{type:'sine',f0:220-k*30,f1:90,dur:.14,vol:.22,at:k*.09});hiss(h,{f0:500,f1:120,dur:.35,vol:.2})},
     shield:h=>{[72,76,79,83].forEach((n,i)=>tone(h,{type:'sine',f0:midi(n),dur:.4,vol:.08,at:i*.04}));hiss(h,{kind:'highpass',f0:4000,dur:.4,vol:.06})},
-    ramp:h=>{tone(h,{type:'sine',f0:150,f1:70,dur:.15,vol:.35});hiss(h,{f0:800,f1:200,dur:.12,vol:.18})},
-    crates:h=>{for(let k=0;k<3;k++){tone(h,{type:'sine',f0:170-k*15,f1:70,dur:.14,vol:.28,at:k*.08});hiss(h,{f0:700,f1:200,dur:.1,vol:.12,at:k*.08})}},
-    eraser:h=>{tone(h,{type:'square',f0:300,f1:900,dur:.12,vol:.12});tone(h,{type:'triangle',f0:900,f1:500,dur:.18,vol:.1,at:.1})},
-    swap:h=>{tone(h,{type:'sine',f0:500,f1:900,dur:.6,vol:.12});tone(h,{type:'sine',f0:510,f1:920,dur:.6,vol:.1})},
     spring:h=>{tone(h,{type:'sine',f0:180,f1:900,dur:.3,vol:.25});tone(h,{type:'triangle',f0:360,f1:1500,dur:.25,vol:.08,at:.04})},
-    phase:h=>{tone(h,{type:'sine',f0:900,f1:300,dur:.6,vol:.12,a:.08});tone(h,{type:'sine',f0:905,f1:302,dur:.6,vol:.1,a:.08})},
     mine:h=>{tone(h,{type:'square',f0:midi(88),dur:.06,vol:.1});tone(h,{type:'square',f0:midi(88),dur:.06,vol:.1,at:.12});tone(h,{type:'sine',f0:140,f1:70,dur:.12,vol:.25})},
     other:h=>{tone(h,{type:'triangle',f0:400,f1:800,dur:.15,vol:.15})}}};
 // play a sound by name (an item use is 'use:<item>'): counted always, heard only once audio has started
@@ -140,13 +137,12 @@ function sfx(name,h=H1,v=1){
 }
 
 // One-off hits the host passes on to guests: emit('snd',kind,x,z,strength). The FX effects that already
-// travel the same way (sparks, mines, ink, swaps, eliminations) get their sound added here.
+// travel the same way (sparks, rounds hitting, explosions, oil, eliminations) get their sound added here.
 const SNDK=['bonk','rail'];
 FX.snd=(k,x,z,v)=>{const n=SNDK[k|0];if(n)sfx(n,hear(x,z),v||1)};
-for(const[name,snd]of[['sparks','hit'],['mine','mine'],['splat','splat'],['swap','warp'],['out','out']]){
+for(const[name,snd]of[['sparks','hit'],['tink','tink'],['mine','mine'],['splat','splat'],['out','out']]){
   const f=FX[name];if(!f)continue;
   FX[name]=(...a)=>{f(...a);
-    if(name==='swap'){if(AU.swapAt===roundTime)return;AU.swapAt=roundTime} // two swap rings, one sound
     sfx(snd,name==='out'?H1:hear(a[0],a[1]),.7+Math.random()*.3)};
 }
 

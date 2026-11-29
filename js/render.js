@@ -41,16 +41,14 @@ function aimCamera(dt,v){
   camera.updateMatrixWorld();
   return dist;
 }
-// paper tags that float over the cars: held item, plane/swap warning, off-screen countdown
+// tags that float over the cars: held item, missile warning, off-screen countdown
 function placeTags(dt,list){
   for(const c of list){
-    const on=state!=='lobby'&&c.alive&&!c.falling&&!c.off,hasItem=on&&!!c.item,hunted=on&&planes.some(p=>p.t===c),
-      swapping=on&&swaps.some(s=>s.a===c||s.b===c),edge=state==='race'&&c.alive&&c.off;
-    show(c.tag,hasItem);show(c.warn,hunted);show(c.swapWarn,swapping);show(c.edge,edge);
+    const on=state!=='lobby'&&c.alive&&!c.falling&&!c.off,hasItem=on&&!!c.item,hunted=on&&missiles.some(p=>p.t===c&&!p.missed),edge=state==='race'&&c.alive&&c.off;
+    show(c.tag,hasItem);show(c.warn,hunted);show(c.edge,edge);
     let dy=0;
     if(hasItem){tagAt(c.tag,c,dy);dy-=34;if(c.tagT>0&&(c.tagT-=dt)<=0)c.tag.classList.remove('open')}
     if(hunted){tagAt(c.warn,c,dy);dy-=30}
-    if(swapping)tagAt(c.swapWarn,c,dy);
     if(edge){c.edge.textContent=NAMES[c.slot]+' '+Math.max(0,CAM.grace-c.offT).toFixed(1);
       c.edge.style.transform=`translate(${((clamp(c.edgeX,-.92,.92)*.5+.5)*innerWidth).toFixed(1)}px,${((-clamp(c.edgeY,-.86,.86)*.5+.5)*innerHeight).toFixed(1)}px) translate(-50%,-50%) translateY(${(c.slot-1.5)*24}px)`}
   }
@@ -75,7 +73,7 @@ function drawView(dt,v,multi){
     renderer.setRenderTarget(rt);renderer.render(scene,camera)}
 }
 function sync(dt){
-  for(const c of cars.concat(crates,dropCrates)){
+  for(const c of cars.concat(crates)){
     const m=c.mesh,r=m.root;if(m.sil)showSil(m,r.visible&&state!=='lobby'&&c.alive&&!c.falling&&!c.crashed);if(!r.visible)continue;
     r.position.set(c.x,c.y,c.z);
     if(m.panels&&(c.hits|0)!==m.hits){if((c.hits|0)>m.hits&&!c.crashed)dentCar(m,c.hitA||0,c.hitK||0);m.hits=c.hits|0} // crumple after a hard knock
@@ -85,7 +83,7 @@ function sync(dt){
         r.rotation.set(0,c.h,0);m.rig.rotation.set(0,0,0);
         // pancake-flatten the folded paper car onto the cardboard terrace or glossy river
         m.rig.scale.set(1+.52*sq,1-.89*k,1+.42*sq);
-        m.body.rotation.z=m.body.rotation.x=m.body.position.y=0;m.shield.visible=false;m.spring.visible=false;m.swapRing.visible=false;setPhased(c,false);
+        m.body.rotation.z=m.body.rotation.x=m.body.position.y=0;m.shield.visible=false;m.spring.visible=false;
         if(c.inWater){
           r.position.y=c.y+.1+Math.sin(c.crashT*5+c.slot)*.14;
           const rp=1+((c.crashT*.9)%1)*.9;
@@ -132,11 +130,7 @@ function sync(dt){
     for(const f of m.front)f.rotation.y=-c.steer*.45;
     m.shield.visible=c.shieldT>0&&(c.shieldT>1||Math.floor(c.shieldT*10)%2===0);
     if(m.shield.visible){m.shield.rotation.y+=dt*2;m.shield.rotation.x+=dt*1.3}
-    setPhased(c,c.phaseT>0&&(c.phaseT>.8||Math.floor(c.phaseT*10)%2===0));
     if(m.spring){m.spring.visible=c.springT>0;if(c.springT>0){const p=1-c.springT/.38;m.spring.scale.set(1,.4+Math.sin(p*Math.PI)*1.5,1)}}
-    const sw=swaps.find(s=>s.a===c||s.b===c);
-    if(m.swapRing){m.swapRing.visible=!!sw&&c.alive&&!c.crashed;
-      if(m.swapRing.visible){m.swapRing.rotation.y+=dt*5;m.swapRing.scale.setScalar(.72+clamp(sw.t/.75,0,1)*.45)}}
     if(!c.alive||c.falling||c.y-c.gy>.15){c.skL=c.skR=null;continue}
     const fx=Math.sin(c.h),fz=Math.cos(c.h),rx=-fz,rz=fx,S=c.spec,bk=S.len+.45,sd=S.rad-.05;
     if(m.pipes&&!m.phased&&state!=='lobby'){ // exhaust: lazy puffs at idle, a dark stream on the throttle
@@ -157,7 +151,8 @@ function sync(dt){
     if(c.boostT>0&&state!=='lobby')for(let n=dt*55;n>=1||Math.random()<n;n--)speedLine(c);
     if(c.boostT>0&&Math.random()<dt*60)puff(c.x-fx*(bk+.6),c.gy+.7,c.z-fz*(bk+.6),Math.random()<.5?0xff8a1f:0xf7d21c,-fx*6+(Math.random()-.5)*3,1+Math.random()*2,-fz*6+(Math.random()-.5)*3,.3,.45,0);
   }
-  for(const h of hazards)if(h.k===2&&h.mesh.userData&&h.mesh.userData.cap){
+  for(const m of mortars){const f=clamp(m.t/m.T,0,1);m.mark.scale.setScalar(MORTAR_R*(1+.06*Math.sin(roundTime*(12+f*36))));m.mark.rotation.y+=dt*2}
+  for(const h of hazards)if(h.k===1&&h.mesh.userData&&h.mesh.userData.cap){
     const armed=net.role==='guest'?!!h.armed:h.arm<=0;
     const {cap,zone}=h.mesh.userData,blink=armed&&Math.floor(roundTime*6)%2===0;
     zone.material=armed?mineZoneHotM:mineZoneArmM;
@@ -172,7 +167,7 @@ function sync(dt){
   if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity=0}
   if(state!=='lobby'&&views.length){
     layoutViews();const multi=views.length>1;
-    if(multi)for(const c of cars)if(!c.mine){show(c.tag,false);show(c.warn,false);show(c.swapWarn,false);show(c.edge,false)} // in split screen only your own car carries tags
+    if(multi)for(const c of cars)if(!c.mine){show(c.tag,false);show(c.warn,false);show(c.edge,false)} // in split screen only your own car carries tags
     for(const v of views)drawView(dt,v,multi);
   }else drawView(dt,null,false);
   if(look!=='clean'){renderer.setRenderTarget(null);renderer.render(postScene,postCam)}
