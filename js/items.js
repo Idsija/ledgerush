@@ -65,6 +65,19 @@ const ROLL={
   battle:{gun:3,mine:2,scatter:3,mortar:2,missile:2,oil:2,hook:1,shield:2,spring:1,flame:2,drum:2,flash:1},
   lead:  {oil:3,mine:3,drum:3,flame:2,shield:2,gun:1,scatter:2,flash:2,spring:1},
   chase: {hook:2,missile:3,gun:3,mortar:3,spring:1,scatter:2,shield:1,flash:2,flame:1,mine:1,oil:1}};
+// what a pickup on the road holds is settled when it appears, so you can see it and choose: in battle the battle odds,
+// in a race the leader's and the chasers' odds together (anyone may reach it first). Of a pair side by side, the two differ.
+function rollPickup(p){
+  const live=cars.filter(k=>k.alive&&!k.falling),w=live.length<2&&cars.length<2?ROLL.solo:battle?ROLL.battle:{};
+  if(!battle&&!(live.length<2&&cars.length<2))for(const t of[ROLL.lead,ROLL.chase])for(const k in t)w[k]=(w[k]||0)+t[k];
+  const other=p&&p.twin&&p.twin.k;let tot=0;for(const k in w)if(k!==other&&ITEMS[k])tot+=w[k];let r=Math.random()*tot;
+  for(const k in w){if(k===other||!ITEMS[k])continue;r-=w[k];if(r<=0)return k}return Object.keys(w).find(k=>k!==other&&ITEMS[k])||'gun';
+}
+// give pickup p power-up k, with that power-up's badge
+function setPickup(p,k){
+  if(p.mesh&&p.k===k)return;const v=p.mesh?p.mesh.visible:true;p.k=k;
+  if(p.mesh)scene.remove(p.mesh);p.mesh=pickupMesh(k);p.mesh.visible=v;p.mesh.position.set(p.x,p.y+1.6,p.z);
+}
 function rollItem(c){
   const live=cars.filter(k=>k.alive&&!k.falling);
   const w=ROLL[live.length<2?'solo':battle?'battle':leader===c?'lead':'chase'];
@@ -230,17 +243,17 @@ function updateShot(s,dt){
   if(s.dead){scene.remove(s.mesh);return}
   s.mesh.position.set(s.x,s.y,s.z);s.mesh.rotation.y=Math.atan2(s.vx,s.vz);
 }
-// Gems: a car with empty hands takes one within `take` metres, and one within `pull` metres drifts toward it, so
+// Pickups: a car with empty hands takes one within `take` metres, and one within `pull` metres drifts toward it, so
 // you need not drive right over it; a gem comes back `respawn` seconds after it is taken
 const GEM={take:3.5,pull:7,speed:16,respawn:5,every:32}; // every: road samples (SPACING m each) per gem spot
 function updateItems(dt){
-  for(const p of pickups){ // gems respawn a few seconds after being taken
-    if(p.t>0){p.t-=dt;if(p.t<=0){p.x=p.hx;p.z=p.hz}p.mesh.visible=p.t<=0;continue}
+  for(const p of pickups){ // pickups come back a few seconds after being taken, with a new power-up
+    if(p.t>0){p.t-=dt;if(p.t<=0){p.x=p.hx;p.z=p.hz;setPickup(p,rollPickup(p))}p.mesh.visible=p.t<=0;continue}
     p.mesh.visible=true;p.mesh.rotation.y+=dt*2.2;
     let near=null,nd=GEM.pull;
     for(const c of cars)if(c.alive&&!c.falling&&!c.item&&!(c.gunN>0)&&c.y-p.y<2.8&&c.y-p.y>-1.5){const d=Math.hypot(c.x-p.x,c.z-p.z);if(d<nd){nd=d;near=c}}
     if(near&&nd<GEM.take){const c=near;
-      giveItem(c,rollItem(c));sev(c,'gem');p.t=GEM.respawn;p.mesh.visible=false;emit('burst',p.x,p.z,0xb04be0,8,9);rumble(c,.25,90)}
+      giveItem(c,p.k);sev(c,'gem');p.t=GEM.respawn;p.mesh.visible=false;emit('burst',p.x,p.z,parseInt(ITEMS[p.k].col.slice(1),16),8,9);rumble(c,.25,90)}
     else if(near){const k=Math.min(nd,GEM.speed*dt)/nd;p.x+=(near.x-p.x)*k;p.z+=(near.z-p.z)*k} // drawn to the car
     else{p.x+=(p.hx-p.x)*Math.min(1,dt*2);p.z+=(p.hz-p.z)*Math.min(1,dt*2)} // and back to its spot
     p.mesh.position.set(p.x,p.y+1.6+Math.sin(roundTime*3+p.i)*.25,p.z);

@@ -16,7 +16,7 @@ const NETCFG={
   lost:5000,                                     // a guest that hears nothing from the host this long (ms) starts getting back in
   drop:10000,                                    // the host hands the cars of a device it has not heard from this long to CPU drivers
   retry:30000};                                  // how long a guest keeps trying to get back into the game
-const NETV=9,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
+const NETV=10,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
 const LOBBYKINDS=['open','password','local'];
 const net={role:null,kind:'',sig:null,pending:null,pick:null,form:false,code:'',name:'',lk:'open',pw:'',status:'',warn:false,busy:false,peers:new Map(),host:null,
   me:0,mid:0,seq:0,lastSeq:0,sendT:0,snapT:0,fxq:[],fresh:false,lobbyOk:false,joinT:0,ui:['','',''],
@@ -317,7 +317,7 @@ function netSnapshot(){
       r2(c.charge||0),r2(c.boostT||0),r2(c.shieldT||0),r2(c.slickT||0),c.item?ITEMKEYS.indexOf(c.item)+1:0,c.points,r2(c.offT||0),c.idx,c.crashes,c.score,c.gunN|0,r2(c.springT||0),r1(c.vy||0),r2(c.hitA||0),r2(c.hitK||0),c.hits|0,
       c.netIn&&c.netIn.q>=0?c.netIn.q+c.netIn.used-1:-1,r3(c.knockT||0),r2(c.flameT||0),r2(c.blindT||0)]),
     b:crates.map(b=>[r2(b.x),r2(b.y),r2(b.z),r2(b.h),(b.alive?1:0)|(b.falling?2:0)|(b.crashed?8:0)|(b.mesh.root.visible?16:0)]),
-    p:pickups.map(p=>p.t>0?0:1).join(''),
+    p:pickups.map(p=>p.t>0?0:(ITEMKEYS.indexOf(p.k)+1).toString(36)).join(''), // 0: taken, else which power-up it holds
     hz:hazards.map(h=>[h.id,h.k,r1(h.x),r1(h.z),r2(h.rot),h.arm<=0?1:0,r2(h.y),r2(h.sc||1)]),
     ms:missiles.map(p=>[p.id,r2(p.x),r2(p.z),r2(p.h),p.missed?-1:p.t.slot,r2(p.y)]),
     sh:shots.map(s=>[s.id,r2(s.x),r2(s.z),r1(s.vx),r1(s.vz),r2(s.y)]),
@@ -582,7 +582,7 @@ function netSnap(m){
     if(b.falling&&!fell)b.spin=spinOf();
     if(b.crashed&&!wreck)b.crashT=0;
     if((wreck&&!b.crashed)||(fell&&!b.falling))resetLook(b)});
-  if(typeof m.p==='string')pickups.forEach((p,i)=>p.t=m.p[i]==='1'?0:1);
+  if(typeof m.p==='string')pickups.forEach((p,i)=>{const k=ITEMKEYS[parseInt(m.p[i]||'0',36)-1];p.t=k?0:1;if(k)setPickup(p,k)});
   const hz=(Array.isArray(m.hz)?m.hz:[]).filter(a=>Array.isArray(a)&&a.length>=6&&a.every(Number.isFinite)).slice(0,90);
   hazards=hazards.filter(h=>{if(hz.some(a=>a[0]===h.id))return true;scene.remove(h.mesh);return false});
   for(const a of hz){let h=hazards.find(k=>k.id===a[0]);

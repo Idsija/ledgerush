@@ -1,13 +1,34 @@
 // Ledge Rush · Meshes for pickups, weapons and hazards on the road, particles and tyre marks.
-// pickup: a folded paper gem that spins above the road
-const gemG=new THREE.OctahedronGeometry(1,0);
-const gemMat=new THREE.MeshPhongMaterial({color:srgb(0xb84cf2),emissive:srgb(0x4e1482),shininess:95,specular:srgb(0xffe4ff),flatShading:true});
-function gemMesh(){
-  if(TH.toy){const root=new THREE.Group(),g=new THREE.Mesh(toyModel('gem')[0].g,toyMat('gem'));g.castShadow=true;g.scale.set(.95,1.1,.95);root.add(g);
-    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:srgb(0xc277ff),transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false}));
-    glow.scale.setScalar(5.2);root.add(glow);root.scale.setScalar(1.15);scene.add(root);return root}
-  const root=new THREE.Group(),g=new THREE.Mesh(gemG,gemMat);g.castShadow=true;root.add(g);root.scale.setScalar(1.25);
-  bx(1.55,.16,.16,WHITE,0,0,0,root,brassMat);bx(.16,.16,1.55,WHITE,0,0,0,root,brassMat);scene.add(root);return root}
+// pickup: a floating badge that shows the power-up it holds, in that power-up's own icon and colour (ITEMS in js/game.js),
+// over a glow and a ring of that colour on the road, so you can tell from afar what you are about to grab
+const pickTex={},pickMats={},pickRingG=new THREE.RingGeometry(1.05,1.45,32);pickRingG.rotateX(-Math.PI/2);
+function badgeTex(k){
+  if(pickTex[k])return pickTex[k];
+  const it=ITEMS[k]||ITEMS.gun,S=128,cv=document.createElement('canvas');cv.width=cv.height=S;const g=cv.getContext('2d');
+  const disc=()=>{g.clearRect(0,0,S,S);
+    g.beginPath();g.arc(S/2,S/2,S/2-3,0,7);g.fillStyle='#2b2622';g.fill();             // a dark paper edge
+    g.beginPath();g.arc(S/2,S/2,S/2-7,0,7);g.fillStyle=it.col;g.fill();                // the power-up's colour
+    g.beginPath();g.arc(S/2,S/2,S/2-19,0,7);g.fillStyle='#fffaf0';g.fill()};           // and a cream face for the icon
+  disc();
+  const t=new THREE.CanvasTexture(cv);t.encoding=THREE.sRGBEncoding;pickTex[k]=t;
+  const img=new Image();
+  img.onload=()=>{disc();g.drawImage(img,S*.2,S*.2,S*.6,S*.6);t.needsUpdate=true};
+  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96" fill="${it.col}" stroke="${it.col}" stroke-width="0">${it.svg}</svg>`);
+  return t;
+}
+function pickMat(k){
+  if(pickMats[k])return pickMats[k];const col=srgb(parseInt((ITEMS[k]||ITEMS.gun).col.slice(1),16));
+  return pickMats[k]={
+    badge:new THREE.SpriteMaterial({map:badgeTex(k),transparent:true,depthWrite:false}),
+    glow:new THREE.SpriteMaterial({map:glowTex,color:col,transparent:true,opacity:.6,blending:THREE.AdditiveBlending,depthWrite:false}),
+    ring:new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.7,side:THREE.DoubleSide,depthWrite:false})};
+}
+function pickupMesh(k){
+  const m=pickMat(k),root=new THREE.Group();
+  const glow=new THREE.Sprite(m.glow);glow.scale.setScalar(5.4);root.add(glow);
+  const b=new THREE.Sprite(m.badge);b.scale.setScalar(2.9);b.renderOrder=2;root.add(b);
+  const ring=new THREE.Mesh(pickRingG,m.ring);ring.position.y=-1.3;root.add(ring); // on the road under it
+  root.userData.k=k;scene.add(root);return root}
 // Seeker missile: slate body, red nose, four fins and a glowing tail; it flies nose first along +z
 const misBodyG=new THREE.CylinderGeometry(.32,.36,2.3,8),misNoseG=new THREE.ConeGeometry(.32,.8,8),misFinG=new THREE.BoxGeometry(1.25,.08,.5),
   misGlowG=new THREE.SphereGeometry(.34,8,6),misGlowM=new THREE.MeshBasicMaterial({color:srgb(0xffb13b)});

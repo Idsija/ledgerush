@@ -230,13 +230,23 @@ const postMat=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniform
 postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMat));
 const LOOKS=['clean','ps1'],LOOKNAME={ps1:'Look: PS1',clean:'Look: Clean'};
 let look=store.get('lr2-look','clean');if(!LOOKS.includes(look))look='clean';
+// PS1 pixel size: how many rows of pixels the small picture has (the slider next to the Look button).
+// 180 is the chunkiest; the old fixed look was 300 rows on most screens. A window shorter than the setting
+// simply draws at its own height, so it never gets blown up from more rows than it has.
+const PXROWS={min:180,max:720,step:20,def:360};
+let pxRows=+store.get('lr2-pxrows',PXROWS.def);
+if(!(pxRows>=PXROWS.min&&pxRows<=PXROWS.max))pxRows=PXROWS.def;
+function setPxRows(n){pxRows=Math.max(PXROWS.min,Math.min(PXROWS.max,Math.round(n/PXROWS.step)*PXROWS.step));store.set('lr2-pxrows',pxRows);resize()}
 function resize(){
   renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-  const h=Math.max(180,Math.min(300,Math.round(innerHeight*.6))),w=Math.max(1,Math.round(h*camera.aspect));
+  const h=Math.max(1,Math.min(pxRows,Math.round(innerHeight))),w=Math.max(1,Math.round(h*camera.aspect));
   rt.setSize(w,h);postMat.uniforms.res.value.set(w,h);
   $('fx').textContent=LOOKNAME[look];$('stage').classList.toggle('px',look!=='clean');
+  const ps=$('pxs');ps.hidden=look==='clean';const r=$('pxr');if(+r.value!==pxRows)r.value=pxRows;
 }
 $('fx').onclick=()=>{look=LOOKS[(LOOKS.indexOf(look)+1)%LOOKS.length];store.set('lr2-look',look);resize()};
+{const r=$('pxr');r.min=PXROWS.min;r.max=PXROWS.max;r.step=PXROWS.step;r.value=pxRows;
+  r.oninput=()=>setPxRows(+r.value);r.onchange=()=>r.blur()} // let go: the keyboard goes back to the cars
 addEventListener('resize',resize);resize();
 // Slow motion for the knock-off that wins a round: for a moment the game runs at a quarter speed, then eases back.
 // It only changes how much game time passes per frame on screen. The game still steps in fixed STEPs and every
