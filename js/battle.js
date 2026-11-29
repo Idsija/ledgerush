@@ -93,7 +93,7 @@ function frameViews(dt){
       v.t.x+=(c.x+c.vx*.3-v.t.x)*k;v.t.z+=(c.z+c.vz*.3-v.t.z)*k; // look a little ahead of where the car is heading
       v.t.y+=((c.falling?v.t.y:c.gy)-v.t.y)*Math.min(1,dt*2);
       if(state==='countdown')v.yaw+=wrapA(c.h-v.yaw)*Math.min(1,dt*8); // line up behind the car on the grid, then hold
-      v.D=CAM.base;
+      v.D=v.car?CAM.chase.dist:CAM.base; // as close and low as the chase view; only a spectator's view of the leader sits back
     }
   }
 }
