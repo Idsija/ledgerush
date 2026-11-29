@@ -31,7 +31,7 @@ ROOT = os.path.dirname(HERE)
 # preview colours only: the game sets its own (TOY_MATS in js/toy.js)
 MAT_COLORS = {
     'paint': (0.75, 0.05, 0.04, 1), 'white': (0.92, 0.9, 0.86, 1), 'trim': (0.03, 0.03, 0.035, 1),
-    'glass': (0.02, 0.03, 0.05, 1), 'chrome': (0.7, 0.7, 0.72, 1), 'lamp': (1, 0.92, 0.6, 1),
+    'glass': (0.04, 0.08, 0.14, 1), 'chrome': (0.7, 0.7, 0.72, 1), 'lamp': (1, 0.92, 0.6, 1),
     'tail': (0.7, 0.03, 0.02, 1), 'tyre': (0.02, 0.02, 0.022, 1), 'rim': (0.6, 0.6, 0.62, 1),
     'wood': (0.62, 0.38, 0.17, 1), 'woodDark': (0.33, 0.18, 0.07, 1), 'helmet': (0.9, 0.9, 0.88, 1),
     'visor': (0.03, 0.06, 0.09, 1), 'suit': (0.08, 0.2, 0.55, 1), 'engine': (0.25, 0.25, 0.27, 1),
@@ -432,6 +432,7 @@ def rally():
     for k in range(4):
         parts.append(cyl('roofl', .11, .1, (-.42 + k * .28, .1, 2.0), 'lamp', 'Y', .03, verts=16))
     parts.append(cyl('pipe', .09, .4, (-.62, -2.0, .36), 'chrome', 'Y', .02, verts=12))
+    parts.append(box('spoiler', (1.7, .36, .07), (0, -1.0, 1.8), 'paint', .03, rot=(.22, 0, 0)))
     return join('rally', parts)
 
 
@@ -501,7 +502,7 @@ def fender(name, x, y, r, width, mat='paint', arc=150):
 
 
 def dart():
-    """An open dune buggy: a rounded tub, roll cage, driver in a helmet, big rear tyres, mudguards and a wing."""
+    """An open dune buggy: a rounded tub, roll cage, an empty seat, big rear tyres, mudguards and a wing."""
     W = WHEELS['dart']
     body = loft('dart_body', [
         (1.92, .5, .42, .62, .48, .74, .42),
@@ -513,15 +514,9 @@ def dart():
     parts = [body]
     parts.append(box('seat', (.9, .9, .1), (0, -.35, .96), 'trim', .04))
     parts.append(box('seatback', (.8, .16, .62), (0, -.78, 1.28), 'trim', .07, rot=(.2, 0, 0)))
-    parts.append(box('torso', (.6, .4, .6), (0, -.48, 1.34), 'suit', .16, 3))
-    parts.append(tube('arms', [(-.3, -.4, 1.5), (-.24, .05, 1.28), (0, .28, 1.32), (.24, .05, 1.28), (.3, -.4, 1.5)], .09, 'suit'))
     parts.append(cyl('wheel', .2, .05, (0, .3, 1.36), 'trim', rot=(math.radians(60), 0, 0), bev=.01, verts=16))
-    helmet = ball('helmet', .34, (0, -.4, 1.86), 'helmet', seg=20)
-    helmet.data.transform(Matrix.Translation(helmet.location))
-    helmet.location = (0, 0, 0)
-    paint_faces(helmet, [((0, 0, 1.76), (0, 0, 1)), ((0, 0, 1.96), (0, 0, 1))],
-                lambda c, n: 'visor' if 1.76 < c.z < 1.96 and n.y > .25 else ('paint' if c.z > 2.08 else None))
-    parts.append(helmet)
+    parts.append(cyl('column', .04, .4, (0, .5, 1.22), 'trim', rot=(math.radians(60), 0, 0), bev=0, verts=8))
+    parts.append(box('dash', (1.0, .22, .2), (0, .62, 1.14), 'trim', .06))
     for s in (-1, 1):
         parts.append(tube('cage', [(s * .62, .62, .98), (s * .56, -.1, 2.14), (s * .56, -.8, 2.14), (s * .6, -.8, 1.0)], .07, 'trim'))
         parts.append(tube('cageb', [(s * .56, -.8, 2.14), (s * .45, -1.42, 1.2)], .06, 'trim'))
@@ -564,10 +559,10 @@ def slider():
     for s in (-1, 1):
         parts.append(box('head', (.52, .1, .12), (s * .6, 2.02, .56), 'lamp', .04, rot=(-.4, 0, 0)))
         parts.append(box('tail', (.56, .08, .12), (s * .58, -2.07, .82), 'tail', .04))
-        parts.append(box('intake', (.06, .6, .24), (s * 1.06, -.75, .66), 'trim', .04))
         parts.append(box('mirror', (.2, .14, .12), (s * .98, .2, 1.06), 'paint', .05))
     for s in (-.22, .22):
         parts.append(cyl('pipe', .09, .3, (s, -2.1, .42), 'chrome', 'Y', .02, verts=12))
+    parts.append(box('ducktail', (1.9, .42, .08), (0, -1.84, 1.0), 'paint', .03, rot=(.3, 0, 0)))
     return join('slider', parts)
 
 
