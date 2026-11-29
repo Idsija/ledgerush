@@ -108,6 +108,11 @@ button[hidden]{display:none}
 #nstat{font-size:13px;color:var(--soft);flex:1 1 260px;line-height:1.5}#nstat.warn{color:#b3261e;font-weight:700}#nstat small{opacity:.7;margin-left:6px;white-space:nowrap}#nstat b{font:15px Bungee,sans-serif;color:var(--ink);letter-spacing:.08em}
 #nrooms{display:flex;gap:8px;flex-wrap:wrap}#nrooms:empty{display:none}
 .row.net label{font-size:13px;color:var(--soft)}
+#nform [hidden],#npick [hidden]{display:none}
+#nkind{display:inline-flex;gap:4px}#lobby #nkind button{background:#fff;color:var(--ink);border:2px solid var(--ink);box-shadow:none}#lobby #nkind button[aria-checked=true]{background:var(--ink);color:#fff}
+#nkindnote{font-size:13px;color:var(--soft);flex:1 1 100%;line-height:1.5}
+#nrooms button .rtag{font-size:11px;padding:1px 5px;border-radius:3px;background:rgba(255,255,255,.22);margin-left:4px}
+.ntext{font:600 15px Rubik,sans-serif;min-height:36px;padding:0 8px;border:2px solid var(--ink);border-radius:4px;background:#fff;color:var(--ink)}
 #ncode{font:800 18px Rubik,sans-serif;letter-spacing:.2em;text-transform:uppercase;width:6.2em;min-height:36px;padding:0 8px;border:2px solid var(--ink);border-radius:4px;background:#fff;color:var(--ink)}
 button.mini{min-height:32px;padding:0 9px;font-size:13px;box-shadow:0 2px 0 rgba(0,0,0,.3)}
 button.x{background:transparent;color:var(--ink);box-shadow:none;font-size:20px;line-height:1;padding:0 6px;min-height:28px}
