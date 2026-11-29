@@ -73,7 +73,7 @@ function clearItems(){
   hazards=[];missiles=[];shots=[];mortars=[];arsenalClear();
 }
 let curTrack=null;
-function setTrack(T){curTrack=T;seaY=(META[trackId]||{}).sea??null;setSurface((META[trackId]||{}).surface);water.position.y=waterLevel();buildTrack(T);lastBase=0;setupProps();clearItems();clearSkids();netTrackChanged()}
+function setTrack(T){curTrack=T;seaY=(META[trackId]||{}).sea??null;refreshSurface();water.position.y=waterLevel();buildTrack(T);lastBase=0;setupProps();clearItems();clearSkids();netTrackChanged()}
 function rollTrack(){
   trackId=trackMode;
   if(trackMode==='random'){trackSeed=1+Math.floor(Math.random()*99999);const T=randomTrack(trackSeed);if(T){setTrack(T);return}}
@@ -172,10 +172,12 @@ function renderSlots(){
   $('bwin').innerHTML='<small>Win by</small><span>'+winName(battleWin)+'</span>';$('bwin').hidden=gameMode!=='battle';
   $('tmode').innerHTML='<small>Track</small><span>'+TRACKNAME[trackMode]+(trackMode==='random'&&trackSeed?' #'+trackSeed:'')+'</span>';$('tmode').hidden=gp;
   $('cupb').innerHTML='<small>Cup</small><span>'+cupDef().name+'</span>';$('cupb').hidden=!gp;$('cupb').title=cupTrackNames(cupDef());
-  $('theme').innerHTML='<small>Theme</small><span>'+TH.name+'</span>';
+  $('theme').innerHTML='<small>Scenery</small><span>'+SCENERY[sceneryId].name+'</span>';
+  $('tod').innerHTML='<small>Time</small><span>'+TIMES[timeId].name+'</span>';$('tod').hidden=timesOf(sceneryId).length<2;
+  $('weather').innerHTML='<small>Weather</small><span>'+WEATHERS[weatherId].name+'</span>';$('weather').hidden=weathersOf(sceneryId).length<2;
   $('reroll').hidden=trackMode!=='random'||guest||gp;
   $('start').textContent=guest?'Host starts':'Start '+(gameMode==='race'?'race':MODENAME[gameMode]);
-  for(const id of['start','gmode','bwin','tmode','cupb','theme'])$(id).disabled=guest;
+  for(const id of['start','gmode','bwin','tmode','cupb','theme','tod','weather'])$(id).disabled=guest;
   renderCpuLevel(guest);$('cpulvl').hidden=solo;
   // one short line about the mode in the lobby; the full how-to lives behind "Keys"
   $('lobbyNote').textContent=gameMode==='practice'?'Practice: drive freely, falling off just puts you back.':
@@ -222,7 +224,10 @@ $('start').onclick=()=>quickStart();
 $('gmode').onclick=()=>{do gameMode=MODES[(MODES.indexOf(gameMode)+1)%MODES.length];while(net.role&&gameMode==='trial');store.set('lr2-mode',gameMode);renderSlots()};
 $('bwin').onclick=()=>{battleWin=WINS[(WINS.indexOf(battleWin)+1)%WINS.length];store.set('lr2-battle',battleWin);renderSlots()};
 $('tmode').onclick=()=>{trackMode=TRACKMODES[(TRACKMODES.indexOf(trackMode)+1)%TRACKMODES.length];store.set('lr2-track',trackMode);rollTrack();renderSlots()};
-$('theme').onclick=()=>{setTheme(THEMEORDER[(THEMEORDER.indexOf(themeId)+1)%THEMEORDER.length]);renderSlots()};
+const nextOf=(list,v)=>list[(list.indexOf(v)+1)%list.length];
+$('theme').onclick=()=>{setLook(0,nextOf(SCENERYORDER,sceneryId));renderSlots()};
+$('tod').onclick=()=>{setLook(1,nextOf(timesOf(sceneryId),timeId));renderSlots()};
+$('weather').onclick=()=>{setLook(2,nextOf(weathersOf(sceneryId),weatherId));renderSlots()};
 $('reroll').onclick=()=>{rollTrack();renderSlots()};
 $('fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}};
 // controls dialog

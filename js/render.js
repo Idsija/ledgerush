@@ -159,6 +159,8 @@ function sync(dt){
       const s=Math.random()<.5?-1:1,col=c.slickT>0?0x1b1830:c.charge>=1.1?0xff8a1f:c.charge>=FEEL.driftMin?0xf7d21c:0xf6ead4;
       puff(c.x-fx*bk+rx*s*sd,c.gy+.4,c.z-fz*bk+rz*s*sd,col,(Math.random()-.5)*2,1.5,(Math.random()-.5)*2,.7,.7,0);
     }
+    if(surfId==='wet'&&Math.abs(c.vf)>14&&Math.random()<dt*Math.abs(c.vf)*.9){ // spray off the rear wheels on a wet road
+      const s=Math.random()<.5?-1:1;puff(c.x-fx*bk+rx*s*sd,c.gy+.35,c.z-fz*bk+rz*s*sd,0xd6e3ea,-fx*3+(Math.random()-.5)*2,2+Math.random()*1.5,-fz*3+(Math.random()-.5)*2,.4,.5,0)}
     if(c.boostT>0&&state!=='lobby'&&!calmView)for(let n=dt*55;n>=1||Math.random()<n;n--)speedLine(c);
     if(c.boostT>0&&Math.random()<dt*60)puff(c.x-fx*(bk+.6),c.gy+.7,c.z-fz*(bk+.6),Math.random()<.5?0xff8a1f:0xf7d21c,-fx*6+(Math.random()-.5)*3,1+Math.random()*2,-fz*6+(Math.random()-.5)*3,.3,.45,0);
   }

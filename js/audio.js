@@ -193,7 +193,17 @@ function engines(){
 }
 
 // ---------- watching the game: one call per drawn frame ----------
+// rain: a soft hiss of looped noise while it rains, a little quieter in the lobby
+function rainSound(){
+  const x=AU.ctx,on=!!TH.rain;
+  if(on&&!AU.rain){const n=x.createBufferSource(),lp=x.createBiquadFilter(),hp=x.createBiquadFilter(),g=x.createGain();
+    n.buffer=AU.noise;n.loop=true;lp.type='lowpass';lp.frequency.value=5200;hp.type='highpass';hp.frequency.value=700;g.gain.value=0;
+    n.connect(hp);hp.connect(lp);lp.connect(g);g.connect(AU.sfx);n.start();AU.rain={n,g}}
+  if(AU.rain){AU.rain.g.gain.setTargetAtTime(on?(state==='lobby'?.035:.06):0,x.currentTime,.4);
+    if(!on&&AU.rain.g.gain.value<.002){try{AU.rain.n.stop()}catch(e){}AU.rain.g.disconnect();AU.rain=null}}
+}
 function audioTick(dt){
+  if(ready())rainSound();else if(AU.rain&&AU.mode==='off'){try{AU.rain.n.stop()}catch(e){}AU.rain=null}
   if(ready())engines();else if(AU.eng.length&&AU.mode==='off'){for(const e of AU.eng)e.stop();AU.eng=[];AU.engCars=null}
   // the countdown, GO, and the end of a round or match
   const st=state;
