@@ -42,7 +42,7 @@ function detonateMine(h){
 }
 // the chances of each power-up from a gem: what helps depends on where you are
 const ROLL={
-  solo:  {hook:2,spring:3,gun:2,mortar:2,mine:2,oil:1,shield:1,scatter:2,flame:2,drum:1},
+  solo:  {hook:2,spring:3,gun:2,mortar:2,mine:2,oil:1,shield:1,scatter:2},
   battle:{gun:3,mine:2,scatter:3,mortar:2,missile:2,oil:2,hook:1,shield:2,spring:1,flame:2,drum:2,flash:1},
   lead:  {oil:3,mine:3,drum:3,flame:2,shield:2,gun:1,scatter:2,flash:2,spring:1},
   chase: {hook:2,missile:3,gun:3,mortar:3,spring:1,scatter:2,shield:1,flash:2,flame:1,mine:1,oil:1}};
