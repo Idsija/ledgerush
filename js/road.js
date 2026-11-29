@@ -3,6 +3,15 @@
 // the current track, filled in by buildTrack
 let N=0,PX,PZ,PY,TX,TZ,NX,NZ,HW,RAIL,CROSS,CROSSINGS=[],BRIDGE;
 const trackGroup=new THREE.Group();scene.add(trackGroup);
+const TR_LEG_G=new THREE.CylinderGeometry(.62,.78,1,8);
+const TR_COL_G=new THREE.CylinderGeometry(.86,.86,.32,8);
+const TR_FT_G=new THREE.CylinderGeometry(1.2,1.38,1,8);
+const TR_TIE_G=new THREE.CylinderGeometry(.36,.36,1,6);TR_TIE_G.rotateX(Math.PI/2);
+const TR_PIN_G=new THREE.IcosahedronGeometry(.42,0);
+const TR_CAP_G=new THREE.BoxGeometry(1.3,.85,1);
+const DEL_POST_G=new THREE.BoxGeometry(.22,1.15,.22);
+const DEL_TIP_G=new THREE.BoxGeometry(.28,.32,.28);
+for(const g of[TR_LEG_G,TR_COL_G,TR_FT_G,TR_TIE_G,TR_PIN_G,TR_CAP_G,DEL_POST_G,DEL_TIP_G])SHARED_ARENA_GEOS.add(g);
 function buildTrack(T){
   N=T.n;PX=T.px;PZ=T.pz;PY=T.py;TX=T.tx;TZ=T.tz;NX=T.nx;NZ=T.nz;HW=T.hw;RAIL=T.rail;
   const info=analyzeLoop(T,true);CROSSINGS=info.crossings;
@@ -34,46 +43,53 @@ function buildTrack(T){
     }
     return false;
   };
-  for(const o of[...trackGroup.children]){trackGroup.remove(o);if(o.geometry)o.geometry.dispose()}
+  disposeGroup(trackGroup);
   let pos=[],col=[],uv=[];const c=new THREE.Color();
   const tri=(a,b,d,color,dir)=>{
     const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=d[0]-a[0],vy=d[1]-a[1],vz=d[2]-a[2];
     const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
     if(nx*dir[0]+ny*dir[1]+nz*dir[2]<0){const t=b;b=d;d=t}
-    for(const p of[a,b,d]){pos.push(p[0],p[1],p[2]);uv.push((p[0]+p[1])/26,(p[2]-p[1])/26)}
+    for(const p of[a,b,d]){pos.push(p[0],p[1],p[2]);uv.push((p[0]+p[1])/24,(p[2]-p[1])/24)}
     c.set(color).convertSRGBToLinear();for(let k=0;k<3;k++)col.push(c.r,c.g,c.b);
   };
   const quad=(a,b,d,e,color,dir)=>{tri(a,b,d,color,dir);tri(a,d,e,color,dir)};
   const pt=(i,o,y=0)=>[PX[i]+NX[i]*o,y+PY[i]+yDeck[i],PZ[i]+NZ[i]*o];
-  const UP=[0,1,0],DOWN=[0,-1,0],CARD=0x3c4149,TAPE=0xeae2d2;
+  const UP=[0,1,0],DOWN=[0,-1,0];
   if(TH.wood){woodRoad({pt,insideOther});buildScenery(T);return}
   if(TH.toy){toyRoad({tri,quad,pt,insideOther,UP,DOWN,swap(){const o=[pos,col,uv];pos=[];col=[];uv=[];return o}});buildScenery(T);return}
+  const DECK_A=0x343a41,DECK_B=0x2e343b,TRIM_TOP=0xdcb47e,TRIM_SIDE=0xc79960,TRIM_BOT=0x966d3d,RAIL_SIDE=0xc89b62,RAIL_TOP=0xe4c28f,CURB_R=0xd93c2e,CURB_W=0xf6efe0;
   for(let i=0;i<N;i++){
     const j=(i+1)%N,hi=HW[i],hj=HW[j];
     if(i<3){ // crisp checkered start line
       for(let k=0;k<8;k++){const a=-1+k/4,b=-1+(k+1)/4;
-        quad(pt(i,a*(hi-1)),pt(i,b*(hi-1)),pt(j,b*(hj-1)),pt(j,a*(hj-1)),(k+i)%2?0xf6f2e8:0x23272d,UP)}
-    }else quad(pt(i,-hi+1),pt(i,hi-1),pt(j,hj-1),pt(j,-hj+1),Math.floor(i/40)%2?CARD:0x373c44,UP);
+        quad(pt(i,a*(hi-1.15)),pt(i,b*(hi-1.15)),pt(j,b*(hj-1.15)),pt(j,a*(hj-1.15)),(k+i)%2?0xf6f2e8:0x1e2228,UP)}
+    }else quad(pt(i,-hi+1.15),pt(i,hi-1.15),pt(j,hj-1.15),pt(j,-hj+1.15),Math.floor(i/24)%2?DECK_A:DECK_B,UP);
     // Solid underside at y=-2.05 closes the deck so it casts a solid shadow
-    quad(pt(i,-hi,-2.05),pt(i,hi,-2.05),pt(j,hj,-2.05),pt(j,-hj,-2.05),0x252930,DOWN);
+    quad(pt(i,-hi,-2.05),pt(i,hi,-2.05),pt(j,hj,-2.05),pt(j,-hj,-2.05),TRIM_BOT,DOWN);
     // Crisp warm off-white center dashes (pause cleanly inside the crossroads)
-    if(i%10<5&&i>3&&!insideOther(PX[i],PZ[i],i))quad(pt(i,-.16,.03),pt(i,.16,.03),pt(j,.16,.03),pt(j,-.16,.03),0xeee7d8,UP);
-    const cc=Math.floor(i/3)%2?0xde4537:0xf4efe4;
+    if(i%10<5&&i>3&&!insideOther(PX[i],PZ[i],i))quad(pt(i,-.17,.03),pt(i,.17,.03),pt(j,.17,.03),pt(j,-.17,.03),0xf0e9d8,UP);
+    const cc=Math.floor(i/3)%2?CURB_R:CURB_W;
     for(const s of[-1,1]){
       const out=[NX[i]*s,0,NZ[i]*s];
       const p0=pt(i,s*hi,0),p1=pt(j,s*hj,0),inX=insideOther((p0[0]+p1[0])*.5,(p0[2]+p1[2])*.5,i);
-      if(RAIL[i]||inX)quad(pt(i,s*hi),pt(i,s*(hi-1)),pt(j,s*(hj-1)),pt(j,s*hj),CARD,UP);
-      else quad(pt(i,s*hi,.02),pt(i,s*(hi-1),.02),pt(j,s*(hj-1),.02),pt(j,s*hj,.02),cc,UP);          // crisp red/white racing curbs
-      if(!inX){
-        quad(pt(i,s*hi,0),pt(j,s*hj,0),pt(j,s*hj,-.38),pt(i,s*hi,-.38),0x2c3037,out);              // slate rim
-        quad(pt(i,s*hi,-.38),pt(j,s*hj,-.38),pt(j,s*hj,-1.72),pt(i,s*hi,-1.72),0x5e4937,out);      // warm Nordic timber fascia
-        quad(pt(i,s*hi,-1.72),pt(j,s*hj,-1.72),pt(j,s*hj,-2.05),pt(i,s*hi,-2.05),0x3b3129,out);    // dark bottom beam
+      if(inX){
+        quad(pt(i,s*hi),pt(i,s*(hi-1.15)),pt(j,s*(hj-1.15)),pt(j,s*hj),DECK_A,UP);
+      }else if(RAIL[i]){
+        quad(pt(i,s*hi),pt(i,s*(hi-1.15)),pt(j,s*(hj-1.15)),pt(j,s*hj),TRIM_TOP,UP);
+      }else{
+        quad(pt(i,s*hi,.01),pt(i,s*(hi-.36),.01),pt(j,s*(hj-.36),.01),pt(j,s*hj,.01),TRIM_TOP,UP);
+        quad(pt(i,s*(hi-.36),.028),pt(i,s*(hi-1.15),.028),pt(j,s*(hj-1.15),.028),pt(j,s*(hj-.36),.028),cc,UP);
       }
-      if(RAIL[i]){ // clean Nordic timber/steel guardrail
-        const r1=hi-.35,r2=hj-.35,H=1.45,wc=i%6<1?0x584434:0x785e47;
-        quad(pt(i,s*r1,0),pt(j,s*r2,0),pt(j,s*r2,H),pt(i,s*r1,H),wc,[-out[0],0,-out[2]]);
-        quad(pt(i,s*r1,H),pt(j,s*r2,H),pt(j,s*hj,H),pt(i,s*hi,H),0xd8cab4,UP);
-        quad(pt(i,s*hi,0),pt(j,s*hj,0),pt(j,s*hj,H),pt(i,s*hi,H),wc,out);
+      if(!inX){
+        quad(pt(i,s*hi,0),pt(j,s*hj,0),pt(j,s*hj,-.36),pt(i,s*hi,-.36),TRIM_TOP,out);
+        quad(pt(i,s*hi,-.36),pt(j,s*hj,-.36),pt(j,s*hj,-1.72),pt(i,s*hi,-1.72),TRIM_SIDE,out);
+        quad(pt(i,s*hi,-1.72),pt(j,s*hj,-1.72),pt(j,s*hj,-2.05),pt(i,s*hi,-2.05),TRIM_BOT,out);
+      }
+      if(RAIL[i]&&!inX){ // wooden toy track rail
+        const r1=hi-.42,r2=hj-.42,H=1.25;
+        quad(pt(i,s*r1,0),pt(j,s*r2,0),pt(j,s*r2,H),pt(i,s*r1,H),RAIL_SIDE,[-out[0],0,-out[2]]);
+        quad(pt(i,s*r1,H),pt(j,s*r2,H),pt(j,s*hj,H),pt(i,s*hi,H),RAIL_TOP,UP);
+        quad(pt(i,s*hi,0),pt(j,s*hj,0),pt(j,s*hj,H),pt(i,s*hi,H),RAIL_SIDE,out);
       }
     }
   }
@@ -83,8 +99,8 @@ function buildTrack(T){
     const local=(lx,lz,y)=>[cx.x+lx*ca+lz*sa,y+y0,cx.z-lx*sa+lz*ca];
     const hw=Math.min(cx.hwA,cx.hwB);
     for(const[sx,sz]of[[-1,-1],[1,-1],[1,1],[-1,1]]){
-      const mx=sx*(hw-.6),mz=sz*(hw-.6),ux=-sz*2.0,uz=sx*2.0,vx=sx*.9,vz=sz*.9;
-      quad(local(mx-ux-vx,mz-uz-vz,.04),local(mx+ux-vx,mz+uz-vz,.04),local(mx+ux+vx,mz+uz+vz,.04),local(mx-ux+vx,mz-uz+vz,.04),TAPE,UP);
+      const mx=sx*(hw-.65),mz=sz*(hw-.65),ux=-sz*2.0,uz=sx*2.0,vx=sx*.8,vz=sz*.8;
+      quad(local(mx-ux-vx,mz-uz-vz,.04),local(mx+ux-vx,mz+uz-vz,.04),local(mx+ux+vx,mz+uz+vz,.04),local(mx-ux+vx,mz-uz+vz,.04),TRIM_TOP,UP);
     }
     for(const sg of[-1,1]){
       const L=hw*.48,W=.22;
@@ -97,59 +113,83 @@ function buildTrack(T){
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geo.computeVertexNormals();
   const road=new THREE.Mesh(geo,roadMat);road.receiveShadow=true;road.castShadow=true;trackGroup.add(road);
-  const pierMat=lam(0x525860),legMat=lam(0x6b523c),beamMat=lam(0x584331);
-  // Minimalist Nordic timber-and-steel Start/Finish gantry right over the checkered line
+  // Turned beechwood Start/Finish gantry with brass finials over the checkered line
   {
     const hw0=HW[0]+.65,rot0=Math.atan2(TX[0],TZ[0]),gG=new THREE.Group();
     gG.position.set(PX[0],PY[0],PZ[0]);gG.rotation.y=rot0;
+    const bWood=woodMat(0xdcb47e,.35),wWood=woodMat(0x8e6438,.40);
     for(const s of[-1,1]){
-      const post=new THREE.Mesh(new THREE.BoxGeometry(.75,8.6,.75),legMat);
-      post.position.set(s*hw0,4.1,0);post.castShadow=true;post.receiveShadow=true;gG.add(post);
-      const foot=new THREE.Mesh(new THREE.BoxGeometry(1.3,.5,1.3),pierMat);
-      foot.position.set(s*hw0,.15,0);gG.add(foot);
+      const post=new THREE.Mesh(new THREE.CylinderGeometry(.42,.48,8.6,10),bWood);
+      post.position.set(s*hw0,4.1,0);post.castShadow=true;gG.add(post);
+      const cap=new THREE.Mesh(new THREE.IcosahedronGeometry(.56,1),brassMat);
+      cap.position.set(s*hw0,8.65,0);gG.add(cap);
+      const foot=new THREE.Mesh(new THREE.CylinderGeometry(.95,1.1,.55,10),wWood);
+      foot.position.set(s*hw0,.2,0);gG.add(foot);
     }
-    const topB=new THREE.Mesh(new THREE.BoxGeometry(hw0*2+1.2,.85,.85),lam(0x2d323a));
-    topB.position.set(0,8.35,0);topB.castShadow=true;gG.add(topB);
-    const strip=new THREE.Mesh(new THREE.BoxGeometry(hw0*1.4,.28,.92),lam(0xf5f0e6));
-    strip.position.set(0,8.35,0);gG.add(strip);
-    const accent=new THREE.Mesh(new THREE.BoxGeometry(hw0*.38,.28,.96),lam(0xde4537));
-    accent.position.set(0,8.35,0);gG.add(accent);
+    const beam=new THREE.Mesh(new THREE.BoxGeometry(hw0*2+1.2,.95,.75),bWood);
+    beam.position.set(0,8.1,0);beam.castShadow=true;gG.add(beam);
+    const nSq=10,sqW=(hw0*1.7)/nSq;
+    for(let k=0;k<nSq;k++){
+      const sq=new THREE.Mesh(new THREE.BoxGeometry(sqW,.48,.82),lam(k%2?0xf6efe0:0x22262c));
+      sq.position.set(-hw0*.85+(k+.5)*sqW,8.1,0);gG.add(sq);
+    }
     trackGroup.add(gG);
   }
-  // Engineered twin-leg Nordic timber trestles with horizontal cross-ties
+  // Turned beechwood dowel trestles with walnut collars & gleaming brass pins (6 instanced draw calls total)
   // a leg must not stand on a lower stretch of road (under a bridge, or below a ridge)
   const onLower=(x,z,i)=>{for(let j=0;j<N;j+=2){if(circDist(N,i,j)<30||PY[j]>PY[i]-1)continue;
     const dx=x-PX[j],dz=z-PZ[j];if(dx*dx+dz*dz<(HW[j]+2.5)**2)return true}return false};
+  const bLegM=woodMat(0xdcb47e,.36),wTieM=woodMat(0x8e6438,.42),woodTr=[];
   for(let i=0;i<N;i+=18){
     if(CROSS[i])continue;
     const span=HW[i]*.56;
     if([-1,1].some(s=>onLower(PX[i]+NX[i]*s*span,PZ[i]+NZ[i]*s*span,i)))continue;
-    const g=groundAt(PX[i],PZ[i]),h=Math.max(4,PY[i]-g.y-2),rot=Math.atan2(TX[i],TZ[i])+Math.PI/2;
-    const tr=new THREE.Group();tr.position.set(PX[i],PY[i],PZ[i]);tr.rotation.y=rot;
-    for(const s of[-1,1]){
-      const leg=new THREE.Mesh(new THREE.BoxGeometry(.7,h,.7),legMat);
-      leg.position.set(0,g.y-PY[i]+h/2,s*span);leg.castShadow=true;leg.receiveShadow=true;tr.add(leg);
-      const pier=new THREE.Mesh(new THREE.BoxGeometry(1.7,g.water?1.8:.9,1.7),pierMat);
-      pier.position.set(0,g.y-PY[i]+(g.water?.6:.3),s*span);pier.castShadow=true;pier.receiveShadow=true;tr.add(pier);
-    }
-    const tieY=g.y-PY[i]+h*.52;
-    const tie=new THREE.Mesh(new THREE.BoxGeometry(.48,.55,span*2+.5),beamMat);
-    tie.position.set(0,tieY,0);tie.castShadow=true;tr.add(tie);
-    const cap=new THREE.Mesh(new THREE.BoxGeometry(.85,.65,span*2+1.2),beamMat);
-    cap.position.set(0,-2.35,0);cap.castShadow=true;tr.add(cap);
-    trackGroup.add(tr);
+    const g=groundAt(PX[i],PZ[i]),gyRel=g.y-PY[i],h=Math.max(4,PY[i]-g.y-2),rot=Math.atan2(TX[i],TZ[i])+Math.PI/2;
+    woodTr.push({i,span,g,gyRel,h,rot});
   }
-  // Subtle roadside delineator posts along sharp unrailed corner drop-offs
-  const delPostG=new THREE.BoxGeometry(.22,1.15,.22),delTipG=new THREE.BoxGeometry(.26,.32,.26);
-  const delPostM=lam(0x2b3036),delTipM=new THREE.MeshBasicMaterial({color:srgb(0xef5344)});
+  if(woodTr.length){
+    const nW=woodTr.length,m4=new THREE.Matrix4(),p4=new THREE.Vector3(),q4=new THREE.Quaternion(),s4=new THREE.Vector3(),eu=new THREE.Euler();
+    const legIM=new THREE.InstancedMesh(TR_LEG_G,bLegM,nW*2);legIM.castShadow=true;legIM.receiveShadow=true;
+    const colIM=new THREE.InstancedMesh(TR_COL_G,wTieM,nW*2);
+    const ftIM=new THREE.InstancedMesh(TR_FT_G,wTieM,nW*2);
+    const tieIM=new THREE.InstancedMesh(TR_TIE_G,bLegM,nW);
+    const pinIM=new THREE.InstancedMesh(TR_PIN_G,brassMat,nW*2);
+    const capIM=new THREE.InstancedMesh(TR_CAP_G,wTieM,nW);capIM.castShadow=true;
+    let k2=0;
+    woodTr.forEach(({i,span,g,gyRel,h,rot},k)=>{
+      q4.setFromEuler(eu.set(0,rot,0));
+      const bx0=PX[i],by0=PY[i],bz0=PZ[i],nx=NX[i],nz=NZ[i],tieY=by0+gyRel+h*.52,ftH=g.water?1.8:1.1;
+      for(const s of[-1,1]){
+        const lx=bx0+nx*s*span,lz=bz0+nz*s*span;
+        m4.compose(p4.set(lx,by0+gyRel+h/2,lz),q4,s4.set(1,h,1));legIM.setMatrixAt(k2,m4);
+        m4.compose(p4.set(lx,tieY,lz),q4,s4.set(1,1,1));colIM.setMatrixAt(k2,m4);
+        m4.compose(p4.set(lx,by0+gyRel+(g.water?.6:.4),lz),q4,s4.set(1,ftH,1));ftIM.setMatrixAt(k2,m4);
+        m4.compose(p4.set(bx0+nx*s*(span+.65),tieY,bz0+nz*s*(span+.65)),q4,s4.set(1,1,1));pinIM.setMatrixAt(k2,m4);
+        k2++;
+      }
+      m4.compose(p4.set(bx0,tieY,bz0),q4,s4.set(1,1,span*2+1.2));tieIM.setMatrixAt(k,m4);
+      m4.compose(p4.set(bx0,by0-2.4,bz0),q4,s4.set(1,1,span*2+2.2));capIM.setMatrixAt(k,m4);
+    });
+    trackGroup.add(legIM,colIM,ftIM,tieIM,pinIM,capIM);
+  }
+  // Subtle roadside delineator posts along sharp unrailed corner drop-offs (2 instanced draw calls)
+  const delPts=[];
   for(let i=6;i<N-4;i+=5){
     if(RAIL[i]||CROSS[i])continue;
     const j=(i+6)%N,cross=TX[i]*TZ[j]-TZ[i]*TX[j],ang=Math.abs(Math.atan2(cross,TX[i]*TX[j]+TZ[i]*TZ[j]));
     if(ang<.32)continue;
     const outSide=cross>0?-1:1,ox=PX[i]+NX[i]*outSide*(HW[i]-.25),oz=PZ[i]+NZ[i]*outSide*(HW[i]-.25);
     if(insideOther(ox,oz,i))continue;
-    const p=new THREE.Mesh(delPostG,delPostM);p.position.set(ox,PY[i]+.58,oz);p.castShadow=true;trackGroup.add(p);
-    const tip=new THREE.Mesh(delTipG,delTipM);tip.position.set(ox,PY[i]+1.02,oz);trackGroup.add(tip);
+    delPts.push([ox,PY[i],oz]);
+  }
+  if(delPts.length){
+    const m4=new THREE.Matrix4(),dp=new THREE.InstancedMesh(DEL_POST_G,lam(0x282d34),delPts.length),
+      dt=new THREE.InstancedMesh(DEL_TIP_G,new THREE.MeshBasicMaterial({color:srgb(0xf0483a)}),delPts.length);
+    delPts.forEach(([ox,oy,oz],k)=>{
+      m4.makeTranslation(ox,oy+.58,oz);dp.setMatrixAt(k,m4);
+      m4.makeTranslation(ox,oy+1.02,oz);dt.setMatrixAt(k,m4);
+    });
+    trackGroup.add(dp,dt);
   }
   buildScenery(T);
 }
@@ -208,7 +248,7 @@ function toyRoad({tri,quad,pt,insideOther,UP,DOWN,swap}){
   }
   for(const b of[blocks,books,cyls])b.flush(trackGroup);
 }
-const roadMat=new THREE.MeshPhongMaterial({vertexColors:true,map:grain,shininess:0,specular:0});
+const roadMat=new THREE.MeshLambertMaterial({vertexColors:true,map:grain});
 function nearest(x,z,start,win){
   let best=start,bd=1e18;
   for(let k=-win;k<=win;k++){const i=((start+k)%N+N)%N,dx=x-PX[i],dz=z-PZ[i],d=dx*dx+dz*dz;if(d<bd){bd=d;best=i}}

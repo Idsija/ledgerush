@@ -188,12 +188,12 @@ function carMesh(id,color){
     wp=[[-1.02,1.2,.52,.46],[1.02,1.2,.52,.46],[-1.02,-1.2,.52,.46],[1.02,-1.2,.52,.46]];
   }
   const keep=brakes.slice(),panels=foldBody(body,keep);
-  const wheels=[],front=[],rimM=toy?(id==='dart'?toyPaint(color):toyMat('rim')):id==='dart'?paint:lam(rim);
+  const wheels=[],front=[],rimM=toy?(id==='dart'?toyPaint(color):toyMat('rim')):id==='dart'?paint:woodMat(rim,.35);
   for(const[x,z,r,wd]of wp){
     const piv=new THREE.Group();piv.position.set(x,r,z);rig.add(piv);
     let w;
     if(toy){w=new THREE.Group();for(const p of toyModel('wheel')){SHARED.add(p.g);w.add(new THREE.Mesh(p.g,p.m==='rim'?rimM:toyMat(p.m)))}}
-    else{w=new THREE.Mesh(tireG,lam(INK));const hub=new THREE.Mesh(rimG,rimM);w.add(hub);const nut=new THREE.Mesh(nutG,lam(INK));w.add(nut)}
+    else{w=new THREE.Mesh(tireG,lam(INK));const hub=new THREE.Mesh(rimG,rimM);w.add(hub);const nut=new THREE.Mesh(nutG,brassMat);w.add(nut)}
     w.scale.set(wd,r,r);piv.add(w);
     w.userData.r=r;wheels.push(w);if(z>0)front.push(piv);
   }
@@ -203,7 +203,7 @@ function carMesh(id,color){
   const sil=[],silM=silMat(color);
   rig.traverse(o=>{if(o.isMesh&&!o.userData.sil){o.castShadow=true;o.material=mine(o.material);o.userData.mat=o.material;
     const g=new THREE.Mesh(o.geometry,silM);g.userData.sil=true;g.renderOrder=10;g.visible=false;g.frustumCulled=false;o.add(g);sil.push(g)}});
-  const shield=new THREE.Group();shield.add(new THREE.Mesh(shieldG,shellM),new THREE.Mesh(shieldG,shieldM));shield.position.y=1;shield.visible=false;rig.add(shield);
+  const shield=new THREE.Group();shield.add(new THREE.Mesh(shieldG,shellM),new THREE.Mesh(shieldG,shellM));shield.position.y=1;shield.visible=false;rig.add(shield);
   const spring=springMesh();spring.position.y=.22;rig.add(spring);
   const contact=new THREE.Mesh(new THREE.PlaneGeometry(cw,cd),contactM);contact.rotation.x=-Math.PI/2;contact.position.y=.055;root.add(contact);
   const scorch=new THREE.Mesh(scorchGeo,scorchM);scorch.position.y=.04;scorch.visible=false;root.add(scorch);
@@ -239,14 +239,15 @@ const PV={r:null,scene:new THREE.Scene(),cam:new THREE.PerspectiveCamera(28,1.6,
 function pvInit(){
   if(PV.r)return PV.r;
   const r=PV.r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
-  r.setPixelRatio(1);r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;
+  r.setPixelRatio(1);r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.06;
   r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.setClearColor(0,0);
-  PV.scene.add(new THREE.HemisphereLight(srgb(0xfff4e0),srgb(0x6b5a44),.75));
-  const l=new THREE.DirectionalLight(srgb(0xffe6bd),1.05);l.position.set(5,9,6);l.castShadow=true;l.shadow.mapSize.set(512,512);
+  PV.scene.add(new THREE.HemisphereLight(srgb(0xfff6e5),srgb(0x6e5a42),.82));
+  const l=new THREE.DirectionalLight(srgb(0xffebc8),1.25);l.position.set(5,9,6);l.castShadow=true;l.shadow.mapSize.set(512,512);
   Object.assign(l.shadow.camera,{left:-5,right:5,top:5,bottom:-5,near:1,far:30});l.shadow.bias=-.001;PV.scene.add(l);
-  // a kraft paper turntable for the car to sit on
-  const disc=PV.disc=new THREE.Mesh(new THREE.CylinderGeometry(3.6,3.6,.22,20),lam(0xd9b77e));disc.position.y=-.11;disc.receiveShadow=true;PV.scene.add(disc);
-  const rim=PV.rim=new THREE.Mesh(new THREE.CylinderGeometry(3.75,3.75,.16,20),lam(0x2b2622));rim.position.y=-.2;PV.scene.add(rim);
+  const rimL=new THREE.DirectionalLight(srgb(0xb8dcff),.42);rimL.position.set(-6,5,-6);PV.scene.add(rimL);
+  // a turned beechwood turntable pedestal for the car to sit on
+  const disc=PV.disc=new THREE.Mesh(new THREE.CylinderGeometry(3.6,3.6,.22,20),woodMat(0xdcb47e,.38));disc.position.y=-.11;disc.receiveShadow=true;PV.scene.add(disc);
+  const rim=PV.rim=new THREE.Mesh(new THREE.CylinderGeometry(3.75,3.75,.16,20),woodMat(0x523b26,.42));rim.position.y=-.2;PV.scene.add(rim);
   // in the toy themes the car stands on a round wooden plinth with a softly rounded top edge
   const prof=[[0,-.75],[3.3,-.75],[3.38,-.68],[3.38,-.24],[3.34,-.09],[3.22,-.01],[3.05,0],[0,0]].map(([x,y])=>new THREE.Vector2(x,y));
   const pl=PV.plinth=new THREE.Mesh(new THREE.LatheGeometry(prof,48),new THREE.MeshStandardMaterial({map:woodGrainTex(),color:srgb(0xf3d6a6),roughness:.5,metalness:0}));

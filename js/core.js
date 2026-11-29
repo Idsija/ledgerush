@@ -41,12 +41,15 @@ const FEEL={
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
 const CAM={
-  grid:44,     // camera distance on the starting grid: close and low, then it pulls up on GO
-  base:71,     // camera distance when the pack is tight
-  wide:94,     // furthest it pulls back to keep spread-out cars in view
-  tilt:[40,50,66], // degrees below the horizon at grid, base and wide distance: tight packs get a lower view, spread packs look down
+  grid:36,     // camera distance on the starting grid: close and low, then it pulls up on GO
+  base:66,     // camera distance when the pack is tight
+  wide:108,    // furthest it pulls back to keep spread-out cars in view (the road runs up the screen, the short way on a
+               // wide screen, so it needs more room than a view that never turns)
+  tilt:[44,52,72], // degrees below the horizon at grid, base and wide distance: tight packs get a lower view, spread packs look nearly straight down
   margin:.78,  // share of the screen the pack may fill before the view widens
-  leadKeep:.5, // how far toward the screen edge the leader may drift when the view pans back to the pack
+  leadKeep:.75,// how far toward the screen edge the leader may drift when the view pans back to the pack
+  turn:{on:true,ahead:34,behind:10,rate:1.3}, // the view turns so the road runs up the screen: road heading averaged from
+               // `behind` to `ahead` metres around the leader, followed at `rate` (1/s). off: north always at the top
   grace:2,     // seconds a car may stay off screen before it is out
   win:{dist:24,tilt:16},          // low chase shot on the round winner
   chase:{on:true,dist:34,tilt:30,ahead:7}}; // battle: each player's own view sits behind their car

@@ -11,35 +11,35 @@ const WOOD_FLOOR=FLOOR+1.1, // the top of the board, where the playroom floor is
 const woodGroup=new THREE.Group();woodGroup.visible=false;scene.add(woodGroup);
 const woodTrackGroup=new THREE.Group();woodGroup.add(woodTrackGroup);
 // ---------- textures and materials ----------
-const woodTex={};
+const pwTex={};
 // pale wood grain running along u, light enough to be tinted by the material colour
 function woodGrainTex(){
-  if(woodTex.grain)return woodTex.grain;
+  if(pwTex.grain)return pwTex.grain;
   const r=mulberry(4711),cv=document.createElement('canvas');cv.width=512;cv.height=128;const g=cv.getContext('2d');
   g.fillStyle='#f7e7cc';g.fillRect(0,0,512,128);
   for(let k=0;k<70;k++){const y=r()*128,a=.05+r()*.12,w=.6+r()*2.2,ph=r()*7,amp=1+r()*3;
     g.strokeStyle=r()<.7?`rgba(150,92,40,${a})`:`rgba(255,246,226,${a*1.4})`;g.lineWidth=w;g.beginPath();
     for(let x=-8;x<=520;x+=8){const yy=y+Math.sin(x*.012+ph)*amp+Math.sin(x*.041+ph*2)*amp*.3;x<0?g.moveTo(x,yy):g.lineTo(x,yy)}g.stroke()}
   for(let k=0;k<3;k++){const x=r()*512,y=r()*128;g.strokeStyle='rgba(140,82,36,.18)';g.lineWidth=1.2;g.beginPath();g.ellipse(x,y,9+r()*6,3+r()*2,0,0,7);g.stroke()} // a knot or two
-  const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.encoding=THREE.sRGBEncoding;t.anisotropy=8;return woodTex.grain=t;
+  const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.encoding=THREE.sRGBEncoding;t.anisotropy=8;return pwTex.grain=t;
 }
 // soft speckle for the grass and the road; tinted by the material colour
 function woodSpeckTex(seed,amt){
-  const k='sp'+seed;if(woodTex[k])return woodTex[k];
+  const k='sp'+seed;if(pwTex[k])return pwTex[k];
   const r=mulberry(seed),t=canvasTex(256,(g,S)=>{g.fillStyle='#f2f2f2';g.fillRect(0,0,S,S);
     for(let n=0;n<amt;n++){const v=r()<.5?40:255;g.fillStyle=`rgba(${v},${v},${v},${.025+r()*.05})`;g.beginPath();g.arc(r()*S,r()*S,.6+r()*2.4,0,7);g.fill()}});
-  t.anisotropy=8;return woodTex[k]=t;
+  t.anisotropy=8;return pwTex[k]=t;
 }
 function woodRiverTex(){
-  if(woodTex.river)return woodTex.river;
+  if(pwTex.river)return pwTex.river;
   const r=mulberry(812),t=canvasTex(256,(g,S)=>{g.fillStyle='#ffffff';g.fillRect(0,0,S,S);
     for(let k=0;k<34;k++){g.strokeStyle=`rgba(255,255,255,${.5+r()*.5})`;g.fillStyle='rgba(205,232,250,.55)';const x=r()*S,y=r()*S,l=18+r()*44;
       g.lineWidth=2+r()*2.5;g.lineCap='round';g.strokeStyle=`rgba(190,225,248,${.6+r()*.4})`;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+4,y+l/2,x,y+l);g.stroke()}});
-  t.anisotropy=4;return woodTex.river=t;
+  t.anisotropy=4;return pwTex.river=t;
 }
-const woodMats={};
-function woodMat(name){
-  if(woodMats[name])return woodMats[name];
+const pwMats={};
+function pwMat(name){
+  if(pwMats[name])return pwMats[name];
   const std=(o)=>new THREE.MeshStandardMaterial(Object.assign({metalness:0,envMapIntensity:.55},o));
   const grain=woodGrainTex();
   const M={
@@ -58,7 +58,7 @@ function woodMat(name){
     door:()=>std({color:srgb(0x3a2418),roughness:.6}),
     bush:()=>std({color:srgb(0xffffff),roughness:.6}),
     check:()=>std({map:checkerTex().clone(),roughness:.6})};
-  return woodMats[name]=M[name]();
+  return pwMats[name]=M[name]();
 }
 // ---------- the board's height field: terraced hills fitted to the track ----------
 // h is the height above the board top, in grid cells of WF.c; the terraces are its contours every WOOD_STEP
@@ -163,7 +163,7 @@ function woodRoad({pt,insideOther}){
       }
     }
   }
-  road.mesh(woodMat('road'),trackGroup);rail.mesh(woodMat('rail'),trackGroup);under.mesh(woodMat('under'),trackGroup);
+  road.mesh(pwMat('road'),trackGroup);rail.mesh(pwMat('rail'),trackGroup);under.mesh(pwMat('under'),trackGroup);
   woodGantry(trackGroup);
   woodPillars(T);
 }
@@ -179,7 +179,7 @@ function woodPillars(T){
   }
   if(!list.length)return;
   const shaft=new THREE.CylinderGeometry(1,1,1,24).translate(0,.5,0),cap=new THREE.CylinderGeometry(1,1,1,24).translate(0,.5,0);
-  const ims=[[shaft,woodMat('pillar')],[cap,woodMat('rail')],[cap,woodMat('rail')]].map(([g,m])=>{const im=new THREE.InstancedMesh(g,m,list.length);im.castShadow=im.receiveShadow=true;trackGroup.add(im);return im});
+  const ims=[[shaft,pwMat('pillar')],[cap,pwMat('rail')],[cap,pwMat('rail')]].map(([g,m])=>{const im=new THREE.InstancedMesh(g,m,list.length);im.castShadow=im.receiveShadow=true;trackGroup.add(im);return im});
   const mx=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),sv=new THREE.Vector3();
   list.forEach(([x,y,z,H,R],k)=>{
     mx.compose(v.set(x,y,z),q,sv.set(R,H,R));ims[0].setMatrixAt(k,mx);
@@ -190,11 +190,11 @@ function woodPillars(T){
 function woodGantry(parent){
   const hw0=HW[0]+.4,g=new THREE.Group();g.position.set(PX[0],PY[0],PZ[0]);g.rotation.y=Math.atan2(TX[0],TZ[0]);
   const postG=new THREE.CylinderGeometry(.42,.42,10,18);
-  for(const s of[-1,1]){const p=new THREE.Mesh(postG,woodMat('pillar'));p.position.set(s*hw0,5,0);p.castShadow=true;g.add(p);
-    const k=new THREE.Mesh(new THREE.SphereGeometry(.62,18,12),woodMat('rail'));k.position.set(s*hw0,10.1,0);k.castShadow=true;g.add(k)}
-  const t=woodMat('check').map;t.needsUpdate=true;t.repeat.set(hw0*2/2.2,1);
-  const ban=new THREE.Mesh(new THREE.BoxGeometry(hw0*2,1.9,.3),woodMat('check'));ban.position.y=8.6;ban.castShadow=true;g.add(ban);
-  const beam=new THREE.Mesh(new THREE.CylinderGeometry(.3,.3,hw0*2,14).rotateZ(Math.PI/2),woodMat('rail'));beam.position.y=9.75;g.add(beam);
+  for(const s of[-1,1]){const p=new THREE.Mesh(postG,pwMat('pillar'));p.position.set(s*hw0,5,0);p.castShadow=true;g.add(p);
+    const k=new THREE.Mesh(new THREE.SphereGeometry(.62,18,12),pwMat('rail'));k.position.set(s*hw0,10.1,0);k.castShadow=true;g.add(k)}
+  const t=pwMat('check').map;t.needsUpdate=true;t.repeat.set(hw0*2/2.2,1);
+  const ban=new THREE.Mesh(new THREE.BoxGeometry(hw0*2,1.9,.3),pwMat('check'));ban.position.y=8.6;ban.castShadow=true;g.add(ban);
+  const beam=new THREE.Mesh(new THREE.CylinderGeometry(.3,.3,hw0*2,14).rotateZ(Math.PI/2),pwMat('rail'));beam.position.y=9.75;g.add(beam);
   parent.add(g);
 }
 // ---------- the board around a track ----------
@@ -209,7 +209,7 @@ function buildWoodScenery(T){
   for(const[a,b,n]of[[[x0,z0],[x1,z0],[0,0,-1]],[[x1,z0],[x1,z1],[1,0,0]],[[x1,z1],[x0,z1],[0,0,1]],[[x0,z1],[x0,z0],[-1,0,0]]]){
     const L=Math.hypot(b[0]-a[0],b[1]-a[1])/10;
     edge.quad([a[0],WOOD_FLOOR,a[1]],[b[0],WOOD_FLOOR,b[1]],[b[0],yb,b[1]],[a[0],yb,a[1]],n,n,n,n,[0,0],[L,0],[L,WOOD_BOARD/10],[0,WOOD_BOARD/10])}
-  const table=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000).rotateX(-Math.PI/2),woodMat('table'));table.position.set(cx,yb,cz);table.receiveShadow=true;woodTrackGroup.add(table);
+  const table=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000).rotateX(-Math.PI/2),pwMat('table'));table.position.set(cx,yb,cz);table.receiveShadow=true;woodTrackGroup.add(table);
   // terraces: for each layer, the cells where the height field reaches it (marching squares), with plywood sides
   const K=Math.floor(Math.max(...h)/WOOD_STEP);
   const at=(i,j)=>h[j*nx+i],gx=(i,j)=>(at(Math.min(nx-1,i+1),j)-at(Math.max(0,i-1),j)),gz=(i,j)=>(at(i,Math.min(nz-1,j+1))-at(i,Math.max(0,j-1)));
@@ -233,7 +233,7 @@ function buildWoodScenery(T){
         edge.quad([a.x,y,a.z],[b.x,y,b.z],[b.x,yl,b.z],[a.x,yl,a.z],[na[0],0,na[1]],[nb[0],0,nb[1]],[nb[0],0,nb[1]],[na[0],0,na[1]],[ua,y/10],[ub,y/10],[ub,yl/10],[ua,yl/10],face)}
     }
   }
-  top.mesh(woodMat('grass'),woodTrackGroup);edge.mesh(woodMat('ply'),woodTrackGroup);
+  top.mesh(pwMat('grass'),woodTrackGroup);edge.mesh(pwMat('ply'),woodTrackGroup);
   // the river: a flat blue ribbon with paler edges, laid on the board
   {const g=woodGeo(),steps=Math.ceil(BD/3),cols=[0x9ad3f2,0x56aee6,0x3f9adf,0x3f9adf,0x56aee6,0x9ad3f2],offs=[-1,-.86,-.45,.45,.86,1];let prev=null;
     for(let k=0;k<=steps;k++){const z=z0+BD*k/steps,x=riverX(z),dx=(riverX(z+1)-riverX(z-1))/2,l=Math.hypot(dx,1),nxr=1/l,nzr=-dx/l;
@@ -243,7 +243,7 @@ function buildWoodScenery(T){
         g.color(cols[q]);g.v(prev.row[q],U,[(q)/5,prev.z/22]);g.color(cols[q]);g.v(row[q],U,[q/5,z/22]);g.color(cols[q+1]);g.v(row[q+1],U,[(q+1)/5,z/22]);
         g.color(cols[q]);g.v(prev.row[q],U,[q/5,prev.z/22]);g.color(cols[q+1]);g.v(row[q+1],U,[(q+1)/5,z/22]);g.color(cols[q+1]);g.v(prev.row[q+1],U,[(q+1)/5,prev.z/22])}
       prev={row,z,inB}}
-    const m=g.mesh(woodMat('river'),woodTrackGroup);if(m){m.castShadow=false;woodTrackGroup.userData.river=woodMat('river').map}}
+    const m=g.mesh(pwMat('river'),woodTrackGroup);if(m){m.castShadow=false;woodTrackGroup.userData.river=pwMat('river').map}}
   // what stands on the board: trees in groves, little houses and round bushes, clear of the road and the river
   const near=(x,z,pad)=>{for(let i=0;i<N;i+=3){const dx=x-PX[i],dz=z-PZ[i],l=HW[i]+pad;if(dx*dx+dz*dz<l*l)return true}return false};
   const flat=(x,z,R)=>{const y=woodGround(x,z).y;for(let k=0;k<6;k++){const a=k/6*Math.PI*2,g=woodGround(x+Math.cos(a)*R,z+Math.sin(a)*R);if(g.water||!g.onBoard||Math.abs(g.y-y)>.01)return false}return true};
@@ -271,7 +271,7 @@ const woodTrunkG=(()=>{const g=new THREE.CylinderGeometry(.42,.55,1.6,12).transl
 function woodTrees(list,r){
   if(!list.length)return;
   const mx=new THREE.Matrix4(),q=new THREE.Quaternion(),eu=new THREE.Euler(),v=new THREE.Vector3(),sv=new THREE.Vector3(),c=new THREE.Color();
-  const crowns=new THREE.InstancedMesh(woodTreeG,woodMat('tree'),list.length),trunks=new THREE.InstancedMesh(woodTrunkG,woodMat('trunk'),list.length);
+  const crowns=new THREE.InstancedMesh(woodTreeG,pwMat('tree'),list.length),trunks=new THREE.InstancedMesh(woodTrunkG,pwMat('trunk'),list.length);
   const GREENS=[0x2f6b3a,0x3a7a40,0x2b6236,0x447f45];
   list.forEach(([x,y,z,s,t],k)=>{q.setFromEuler(eu.set(0,t*7,0));const sy=s*(.9+t*.35);
     mx.compose(v.set(x,y,z),q,sv.set(s,sy,s));crowns.setMatrixAt(k,mx);trunks.setMatrixAt(k,mx);
@@ -292,14 +292,14 @@ const woodHouseG=(()=>{
 function woodHouses(list){
   if(!list.length)return;
   const mx=new THREE.Matrix4(),q=new THREE.Quaternion(),eu=new THREE.Euler(),v=new THREE.Vector3(),sv=new THREE.Vector3();
-  const H=woodHouseG,parts=[[H.walls,'house'],[H.gable,'house'],[H.roof,'roof'],[H.door,'door']].map(([g,m])=>{const im=new THREE.InstancedMesh(g,woodMat(m),list.length);im.castShadow=im.receiveShadow=true;woodTrackGroup.add(im);return im});
+  const H=woodHouseG,parts=[[H.walls,'house'],[H.gable,'house'],[H.roof,'roof'],[H.door,'door']].map(([g,m])=>{const im=new THREE.InstancedMesh(g,pwMat(m),list.length);im.castShadow=im.receiveShadow=true;woodTrackGroup.add(im);return im});
   list.forEach(([x,y,z,a,s],k)=>{q.setFromEuler(eu.set(0,a,0));mx.compose(v.set(x,y,z),q,sv.set(s,s,s));for(const p of parts)p.setMatrixAt(k,mx)});
 }
 const woodBushG=(()=>{const g=new THREE.IcosahedronGeometry(1.25,3).translate(0,.95,0);g.userData.keep=true;return g})();
 function woodBushes(list,r){
   if(!list.length)return;
   const mx=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),sv=new THREE.Vector3(),c=new THREE.Color();
-  const im=new THREE.InstancedMesh(woodBushG,woodMat('bush'),list.length);
+  const im=new THREE.InstancedMesh(woodBushG,pwMat('bush'),list.length);
   list.forEach(([x,y,z,s],k)=>{mx.compose(v.set(x,y,z),q,sv.set(s,s*.9,s));im.setMatrixAt(k,mx);im.setColorAt(k,c.set(k%3?0x5fa346:0x4e9440).convertSRGBToLinear())});
   im.castShadow=im.receiveShadow=true;woodTrackGroup.add(im);
 }

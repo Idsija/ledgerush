@@ -83,9 +83,9 @@ function ghostSync(){
 // the chips in a trial: the car with the running lap time, then the best lap of this car on this track
 function trialChips(){
   const c=cars[0];if(!c)return'';
-  return`<div class="chip" style="--c:${CSS[c.slot]}"><img class="car" alt="${c.spec.name}" src="${carThumb(c.spec.id,c.slot)}"><b>${NAMES[c.slot]}</b><span class="pts" id="tlap">0:00.00</span></div>`+
-    `<div class="chip clock" title="Best lap in the ${c.spec.name} on this track">${ghost?'Best '+fmtLap(ghost.t):'No lap yet'}</div>`+
-    (c.tr&&c.tr.last?`<div class="chip clock ${c.tr.gap==null?'':c.tr.gap<0?'good':'low'}">Last ${fmtLap(c.tr.last)}</div>`:'');
+  return`<div class="chip" style="--c:${CSS[c.slot]}"><div class="chip-in"><span class="num">0${c.slot+1}</span><img class="car" alt="${c.spec.name}" src="${carThumb(c.spec.id,c.slot)}">${shapeIcon(c.slot,12)}<div class="meta"><div class="head"><b>${NAMES[c.slot]}</b></div><span class="pts" id="tlap">0:00.00</span></div></div></div>`+
+    `<div class="chip clock" title="Best lap in the ${c.spec.name} on this track"><span class="chip-in">${ghost?'Best '+fmtLap(ghost.t):'No lap yet'}</span></div>`+
+    (c.tr&&c.tr.last?`<div class="chip clock ${c.tr.gap==null?'':c.tr.gap<0?'good':'low'}"><span class="chip-in">Last ${fmtLap(c.tr.last)}</span></div>`:'');
 }
 function trialHud(){
   const e=trial&&$('tlap'),c=cars[0];if(!e||!c)return;

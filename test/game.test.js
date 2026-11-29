@@ -296,10 +296,10 @@ test.describe('browser', { skip }, () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-track': 'classic' } });
     const names = await page.evaluate(() => {
       const out = [];
-      for (let k = 0; k < 7; k++) { out.push(document.querySelector('#tmode span').textContent.replace(/ #\d+$/, '')); document.getElementById('tmode').click(); }
+      for (let k = 0; k < 8; k++) { out.push(document.querySelector('#tmode span').textContent.replace(/ #\d+$/, '')); document.getElementById('tmode').click(); }
       return out;
     });
-    assert.deepEqual(names, ['Classic', 'Ridge', 'Corkscrew', 'Pretzel', 'Leap', 'Switchback', 'Random']);
+    assert.deepEqual(names, ['Classic', 'Ridge', 'Corkscrew', 'Pretzel', 'Leap', 'Switchback', 'Frost Pier', 'Random']);
     assert.deepEqual(page.errors, []);
     await page.close();
   });
@@ -348,15 +348,14 @@ test.describe('browser', { skip }, () => {
     });
   }
 
-  test('the wooden playset: a wooden road on pillars over a terraced board with a river, toy cars, and the picker in the lobby', async () => {
+  test('the wooden playset: a wooden road on pillars over a terraced board with a river, toy cars, and the Wooden Playset button in the lobby', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-look': 'clean', 'lr2-track': 'classic' } });
     const r = await page.evaluate(() => {
       const before = trackGroup.children.length;
       setTheme('playroom'); join('kb0'); renderSlots(); pvTick(1 / 60);
-      const picks = [...document.querySelectorAll('#themes button')].map(b => b.dataset.th).join(',');
-      const plinths = document.querySelectorAll('#slots .slot.empty canvas.plinth').length;
-      document.querySelector('#themes button[data-th="wood"]').click();
-      const picked = __game.theme + ':' + document.querySelector('#themes button[aria-checked="true"]').dataset.th;
+      const picks = [...document.querySelectorAll('#arenaBtns button')].map(b => b.dataset.arena).join(',');
+      document.querySelector('#arenaBtns button[data-arena="wood"]').click();
+      const picked = __game.theme + ':' + document.querySelector('#arenaBtns button.on').dataset.arena;
       const pillars = trackGroup.children.some(o => o.isInstancedMesh && o.count > 8);
       // the ground: terraces above the board top somewhere, the river is wet, the table past the board's edge is low
       let terrace = false;
@@ -367,12 +366,12 @@ test.describe('browser', { skip }, () => {
       for (let i = 0; i < N; i += 4) if (!groundAt(PX[i], PZ[i]).water && groundAt(PX[i], PZ[i]).y > PY[i] - 1.7) clear = false;
       slots = [0, 1, 2, 3].map(car => ({ src: 'cpu' + car, car, mode: 'turn' })); startMatch(); __game.sim(2); sync(1 / 60);
       const toyCars = cars.every(c => c.mesh.panels.some(p => p.material.isMeshStandardMaterial));
-      const out = { picks, plinths, picked, pillars, terrace, wet, table: table < WOOD_FLOOR - 1, clear, toyCars, toy: document.body.classList.contains('toy'), room: toyGroup.visible, board: woodGroup.visible };
+      const out = { picks, picked, pillars, terrace, wet, table: table < WOOD_FLOOR - 1, clear, toyCars, toy: document.body.classList.contains('toy'), room: toyGroup.visible, board: woodGroup.visible };
       toLobby(); setTheme('day');
       out.back = !document.body.classList.contains('toy') && ground.visible && !woodGroup.visible && trackGroup.children.length === before;
       return out;
     });
-    assert.deepEqual(r, { picks: 'playroom,wood,day,night,winter', plinths: 3, picked: 'wood:wood', pillars: true, terrace: true, wet: true, table: true, clear: true, toyCars: true, toy: true, room: false, board: true, back: true });
+    assert.deepEqual(r, { picks: 'playroom,wood', picked: 'wood:wood', pillars: true, terrace: true, wet: true, table: true, clear: true, toyCars: true, toy: true, room: false, board: true, back: true });
     assert.deepEqual(page.errors, []);
     await page.close();
   });
@@ -386,10 +385,10 @@ test.describe('browser', { skip }, () => {
       slots = [0, 1, 2, 3].map(car => ({ src: 'cpu' + car, car, mode: 'turn' })); startMatch(); __game.sim(2); sync(1 / 60);
       const toyCars = cars.every(c => c.mesh.panels.some(p => p.material.isMeshStandardMaterial));
       const floor = groundAt(300, 300).y, wet = groundAt(riverX(40), 40).water;
-      const camClose = CAM.base < 71 && CAM.grid < 44;
+      const camClose = CAM.base < CAM_BASE.base && CAM.grid < CAM_BASE.grid;
       const out = { camClose, theme: __game.theme, look: __game.look, toy: document.body.classList.contains('toy'), inst: inst > 2, toyCars, floor, wet, chips: document.querySelectorAll('#chips .chip').length };
       toLobby(); setTheme('day');
-      out.back = !document.body.classList.contains('toy') && ground.visible && trackGroup.children.length === before && CAM.base === 71 && CAM.chase.dist === 34;
+      out.back = !document.body.classList.contains('toy') && ground.visible && trackGroup.children.length === before && CAM.base === CAM_BASE.base && CAM.chase.dist === 34;
       return out;
     });
     assert.deepEqual(r, { camClose: true, theme: 'playroom', look: 'clean', toy: true, inst: true, toyCars: true, floor: -22 + 1.1, wet: true, chips: 4, back: true });
@@ -1114,7 +1113,7 @@ test.describe('browser', { skip }, () => {
     const r = await page.evaluate(() => {
       join('kb0'); join('cpu0'); join('cpu1');
       const cards = document.querySelectorAll('#slots .slot:not(.empty) svg.shape').length;
-      startMatch(); __game.sim(5); sync(1 / 60);
+      startMatch(); __game.sim(4); sync(1 / 60); // a second after GO, while the idle person's car is still in view
       const chips = document.querySelectorAll('#chips svg.shape').length;
       const pins = cars.map(c => c.pin.style.display === 'flex');
       notice('Achievement unlocked', 'Test', 'held'); noteTick();
@@ -1188,7 +1187,8 @@ test.describe('browser', { skip }, () => {
       const tap = document.querySelector('#slots button.tjoin'); tap.click();
       startMatch(); const c = cars.find(c => c.src === 'tc0'), out = { mode: c.mode, ctl: ctl(c), drive: false };
       document.body.classList.add('playing');
-      c.h = 0; TOUCH.x = 0; TOUCH.y = 1; out.ahead = readInput(c); // screen down is +z, the way the car faces
+      camYaw = Math.PI; c.h = 0; TOUCH.x = 0; TOUCH.y = 1; out.ahead = readInput(c); // view facing north: screen down is +z, the way the car faces
+      camYaw = Math.PI / 2; c.h = Math.PI / 2; TOUCH.x = 0; TOUCH.y = -1; out.turned = readInput(c); // the view turned to face +x: screen up is +x
       TOUCH.x = 0; TOUCH.y = 0; out.idle = readInput(c);
       TOUCH.btn.drift.add(1); TOUCH.btn.item.add(2); out.btns = readInput(c); touchRelease(); out.released = readInput(c);
       c.mode = 'turn'; TOUCH.x = 1; TOUCH.btn.gas.add(3); out.classic = readInput(c); touchRelease();
@@ -1196,6 +1196,7 @@ test.describe('browser', { skip }, () => {
     });
     assert.equal(r.mode, 'point'); assert.equal(r.ctl, 'Touch');
     assert.ok(r.ahead.thr > .9 && Math.abs(r.ahead.steer) < .01, JSON.stringify(r.ahead));
+    assert.ok(r.turned.thr > .9 && Math.abs(r.turned.steer) < .01, JSON.stringify(r.turned));
     assert.equal(r.idle.thr, 0);
     assert.ok(r.btns.hb && r.btns.item); assert.ok(!r.released.hb && !r.released.item);
     assert.equal(r.classic.thr, 1); assert.equal(r.classic.steer, 1);

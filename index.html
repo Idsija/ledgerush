@@ -2,10 +2,11 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#2b2622">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#161a20">
 <title>Ledge Rush</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23161a20'/><rect width='6' height='32' fill='%23e03b2e'/><path d='M11 8h5v11h8v5H11z' fill='%23f6efe0'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=JetBrains+Mono:wght@600;800&family=Rubik:wght@500;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head><body>
 <div id="stage"></div>
@@ -15,66 +16,84 @@
 <div id="msg"><div id="big"></div><div id="small"></div></div>
 <div id="toast"></div>
 <div id="hint"></div>
-<div id="lobby"><div class="panel"><div class="curb"></div><div class="inner">
-  <h1>Ledge Rush</h1>
-  <p class="tagline">Party racing on a cardboard road. Mind the edges.</p>
+<div id="lobby">
+  <div class="bc-top">
+    <div class="bc-brand">
+      <div class="bc-logo"><div class="bc-logo-in">
+        <h1>Ledge Rush</h1>
+        <p class="tagline">Toybox Party Racing · Mind the Edges</p>
+      </div></div>
+      <p id="lobbyNote"></p>
+    </div>
+    <div class="rc-card">
+      <div class="curb"></div>
+      <div class="rc-inner">
+        <div class="rc-head">
+          <span class="rc-lbl">Race Control</span>
+          <div class="rc-links">
+            <button id="ctrl">Keys</button>
+            <button id="recs">Records</button>
+            <button id="nopen" aria-expanded="false" aria-controls="netbox">Net</button>
+          </div>
+        </div>
+        <div class="arenas" id="arenaBtns" role="group" aria-label="Arena theme">
+          <button type="button" class="arena-btn" data-arena="playroom"><canvas width="180" height="76"></canvas><span>Playroom</span></button>
+          <button type="button" class="arena-btn" data-arena="wood"><canvas width="180" height="76"></canvas><span>Wooden Playset</span></button>
+        </div>
+        <div class="rc-opts">
+          <button class="opt" id="gmode"></button>
+          <button class="opt" id="tmode"></button>
+          <button class="opt" id="cupb" hidden></button>
+          <button class="opt" id="bwin" hidden></button>
+          <button class="opt" id="cpulvl"></button>
+          <button class="opt" id="theme"></button>
+          <button class="opt" id="reroll" hidden><small>Random</small><span>New track</span></button>
+        </div>
+        <button class="go" id="start">Start</button>
+        <div id="netbox" hidden>
+          <div class="row net">
+            <button id="nhost">Host network game</button>
+            <button id="njoin">Join network game</button>
+            <button id="nleave" hidden>Leave network game</button>
+            <span id="nstat" role="status"></span>
+          </div>
+          <div class="row net" id="nform" hidden>
+            <label for="nname">Game name</label>
+            <input id="nname" class="ntext" maxlength="24" size="14" autocomplete="off" spellcheck="false">
+            <span id="nkind" role="radiogroup" aria-label="Who can join">
+              <button class="mini" role="radio" data-kind="open">Open</button>
+              <button class="mini" role="radio" data-kind="password">Password</button>
+              <button class="mini" role="radio" data-kind="local">Local</button>
+            </span>
+            <span id="npwbox" hidden><label for="npw">Password</label>
+            <input id="npw" class="ntext" maxlength="32" size="10" autocomplete="off" spellcheck="false"></span>
+            <button id="nstart">Start hosting</button>
+            <button id="nback">Cancel</button>
+            <span id="nkindnote"></span>
+          </div>
+          <div class="row net" id="npick" hidden>
+            <span id="nrooms"></span>
+            <span id="ncodebox" hidden><label for="ncode">Game code</label>
+            <input id="ncode" maxlength="4" size="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <button id="ngo">Join</button></span>
+            <span id="npassbox" hidden><label for="npass">Password for <b id="npassname"></b></label>
+            <input id="npass" class="ntext" maxlength="32" size="10" autocomplete="off" spellcheck="false">
+            <button id="npgo">Join</button></span>
+            <button id="nlook">Look again</button>
+            <button id="ncancel">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="bc-spacer"></div>
   <div class="slots" id="slots"></div>
-  <div class="row main">
-    <button class="go" id="start">Start</button>
-    <button class="opt" id="gmode"></button>
-    <button class="opt" id="bwin" hidden></button>
-    <button class="opt" id="tmode"></button>
-    <button class="opt" id="cupb" hidden></button>
-    <button class="opt" id="cpulvl"></button>
-    <button class="opt" id="theme"></button>
-    <div id="themes" role="radiogroup" aria-label="Theme"></div>
-    <button class="opt" id="reroll" hidden><small>Random</small><span>New track</span></button>
-  </div>
-  <p id="lobbyNote"></p>
-  <div class="row sub">
-    <button id="ctrl">Help &amp; keys</button>
-    <button id="recs">Records</button>
-    <button id="nopen" aria-expanded="false" aria-controls="netbox">Network play</button>
-  </div>
-  <div id="netbox" hidden>
-  <div class="row net">
-    <button id="nhost">Host network game</button>
-    <button id="njoin">Join network game</button>
-    <button id="nleave" hidden>Leave network game</button>
-    <span id="nstat" role="status"></span>
-  </div>
-  <div class="row net" id="nform" hidden>
-    <label for="nname">Game name</label>
-    <input id="nname" class="ntext" maxlength="24" size="14" autocomplete="off" spellcheck="false">
-    <span id="nkind" role="radiogroup" aria-label="Who can join">
-      <button class="mini" role="radio" data-kind="open">Open</button>
-      <button class="mini" role="radio" data-kind="password">Password</button>
-      <button class="mini" role="radio" data-kind="local">Local</button>
-    </span>
-    <span id="npwbox" hidden><label for="npw">Password</label>
-    <input id="npw" class="ntext" maxlength="32" size="10" autocomplete="off" spellcheck="false"></span>
-    <button id="nstart">Start hosting</button>
-    <button id="nback">Cancel</button>
-    <span id="nkindnote"></span>
-  </div>
-  <div class="row net" id="npick" hidden>
-    <span id="nrooms"></span>
-    <span id="ncodebox" hidden><label for="ncode">Game code</label>
-    <input id="ncode" maxlength="4" size="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
-    <button id="ngo">Join</button></span>
-    <span id="npassbox" hidden><label for="npass">Password for <b id="npassname"></b></label>
-    <input id="npass" class="ntext" maxlength="32" size="10" autocomplete="off" spellcheck="false">
-    <button id="npgo">Join</button></span>
-    <button id="nlook">Look again</button>
-    <button id="ncancel">Cancel</button>
-  </div>
-  </div>
-</div></div></div>
+</div>
 <div id="dlg" hidden><div class="panel"><div class="curb"></div><div class="inner">
   <h2>Help &amp; keys</h2>
   <div class="howto" id="howto"></div>
   <div class="legend" id="legend"></div>
-  <h3 style="margin:14px 0 0;font:16px Bungee,sans-serif">Keys</h3>
+  <h3>Keys</h3>
   <p class="note" style="margin-top:2px">Click a key to change it, then press the new key. Esc cancels. If the key is already used, the two swap.</p>
   <div class="scroll" id="binds"></div>
   <p class="note">Gamepad: left stick or D-pad steers, <kbd>RT</kbd> or <kbd>A</kbd> is gas, <kbd>LT</kbd> brakes and reverses, <kbd>B</kbd> or <kbd>RB</kbd> drifts, <kbd>X</kbd>, <kbd>Y</kbd> or <kbd>LB</kbd> uses your item.</p>
