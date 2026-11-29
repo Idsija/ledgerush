@@ -99,7 +99,7 @@ function update(dt){
   if(state==='cuptable'||state==='podium')return; // a grand prix between tracks, or at its end: everything holds still
   const live=state==='race'||state==='roundover';
   if(state==='countdown'){timer-=dt;say(String(Math.ceil(timer)),cars.filter(c=>c.mine).map(c=>NAMES[c.slot]+': '+ctl(c)).join('   '));if(timer<=0){state='race';say('GO!','');timer=.8}}
-  else if(state==='race'){roundTime+=dt;if(timer>0){timer-=dt;if(timer<=0)say('','')}}
+  else if(state==='race'){roundTime+=dt;matchT+=dt;if(timer>0){timer-=dt;if(timer<=0)say('','')}}
   else if(state==='roundover'){roundTime+=dt;timer-=dt;if(timer<=0)endRound()}
   for(const c of cars){
     if(!c.alive)continue;
@@ -136,7 +136,7 @@ function update(dt){
   for(const c of cars){if(!c.alive)continue;
     ndc.set(c.x,c.y+.6,c.z).project(camera);
     // off screen starts a countdown instead of ending your round on the spot; get back in view and it runs back down
-    c.off=Math.abs(ndc.x)>1||Math.abs(ndc.y)>1;c.edgeX=ndc.x;c.edgeY=ndc.y;
+    const off=Math.abs(ndc.x)>1||Math.abs(ndc.y)>1;if(off&&c.offT<=0)c.offAt=roundTime;c.off=off;c.edgeX=ndc.x;c.edgeY=ndc.y;
     // while the start fence stands nobody is counted off screen either: the start is for getting away, not for dropping out
     c.offT=c.off&&!fenceUp()?c.offT+dt:Math.max(0,c.offT-dt*2);
     if(practice){
@@ -144,7 +144,7 @@ function update(dt){
       else if(c.offT>graceOf(c)&&!c.falling){statsDeath(c,'offscreen');respawn(c)}
     }else if(c.crashed)eliminate(c,false,true);       // hit the mat: out, and the wreck stays where it landed
     else if(c.offT>graceOf(c)){if(!c.falling)statsDeath(c,'offscreen');eliminate(c,!c.falling,c.falling)}
-    if(cupOn&&!c.alive)cupAward(c,outBefore);
+    if(cupOn&&!c.alive)cupAward(c,outBefore);else if(!c.alive)tugAward(c,outBefore);
   }
   if(practice)return;
   const alive=cars.filter(c=>c.alive);
@@ -153,15 +153,32 @@ function update(dt){
     if(cupOn){
       if(w){cupAward(w,cars.length-1);w.rWins++;renderChips();say(NAMES[w.slot]+' wins the round','+'+(cars.length-1)+' · '+w.score+' points in the cup');$('big').style.color=CSS[w.slot]}
       else say('Nobody survived','Round '+(cup.round+1)+' of '+GP_ROUNDS);
-    }else if(w){w.points++;renderChips();say(NAMES[w.slot]+' scores!',w.points>=WIN?'':`${w.points} of ${WIN} points`);$('big').style.color=CSS[w.slot]}
-    else say('Nobody survived','No point this round');
+    }else if(w){tugAward(w,cars.length-1);renderChips();say(NAMES[w.slot]+' scores!',tugLine());$('big').style.color=CSS[w.slot]}
+    else{renderChips();say('Nobody survived',tugLine())}
   }
+}
+// classic: the points for going out after `before` other cars (TUG), kept between 0 and WIN
+function tugAward(c,before){
+  if(c.tugDone)return;c.tugDone=true;
+  const t=TUG[clamp(cars.length,2,4)];let d=t[clamp(before,0,t.length-1)];if(d<0&&tugEnd())d=0;
+  const was=c.points;c.points=clamp(was+d,0,WIN);c.tugD=c.points-was;
+}
+const tugEnd=()=>matchT>=TUG.end; // the end game: no more points lost
+// the round-end line: what every car gained or lost, then the standings
+function tugLine(){
+  return cars.map(c=>NAMES[c.slot]+' '+(c.tugD>0?'+':c.tugD<0?'\u2212':'\u00b1')+Math.abs(c.tugD|0)+' ('+c.points+')').join(' · ')+(tugEnd()?' · End game: nobody loses points now':' · first to '+WIN);
+}
+// the car that has won the match: the most points of those at WIN, the round winner on a tie
+function matchWinner(){
+  const at=cars.filter(c=>c.points>=WIN);if(!at.length)return null;
+  return at.sort((a,b)=>b.points-a.points||(b===roundWinner)-(a===roundWinner))[0];
 }
 function endRound(){
   $('big').style.color='';
   const w=roundWinner;
   if(cupOn){cupRoundDone();return}
-  if(w&&w.points>=WIN){statsMatchEnd(w);state='matchover';say(NAMES[w.slot]+' wins!','Enter or Start for a rematch, Esc for the lobby');$('big').style.color=CSS[w.slot];return}
+  const mw=matchWinner();
+  if(mw){statsMatchEnd(mw);state='matchover';say(NAMES[mw.slot]+' wins!','Enter or Start for a rematch, Esc for the lobby');$('big').style.color=CSS[mw.slot];return}
   startRound(w&&!w.falling?w.idx:(leader?leader.safe:lastBase));
 }
 

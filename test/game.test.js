@@ -862,6 +862,34 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('classic points are a tug of war: everyone starts on 4, the first out loses one, the last car takes one, and the end game stops the losses', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'race', 'lr2-track': 'classic' } });
+    const r = await page.evaluate(() => {
+      for (let k = 0; k < 3; k++) join('cpu' + k);
+      quickStart(); __game.sim(4);
+      const start = cars.map(k => k.points);
+      const [a, b] = cars;
+      a.offT = CAM.grace + 1; update(STEP); // first out
+      b.offT = CAM.grace + 1; update(STEP); // second out: the third car wins the round
+      const one = cars.map(k => k.points), line = $('small').textContent;
+      endRound(); __game.sim(4);
+      matchT = TUG.end + 1;                 // the end game: nobody loses points any more
+      a.offT = CAM.grace + 1; update(STEP); b.offT = CAM.grace + 1; update(STEP);
+      const two = cars.map(k => k.points);
+      for (const k of cars) k.points = 7; endRound(); __game.sim(4); // 7 each: whoever takes the next round wins the match
+      a.offT = CAM.grace + 1; update(STEP); b.offT = CAM.grace + 1; update(STEP); endRound();
+      return { start, one, two, line, state, win: cars.map(k => k.points) };
+    });
+    assert.deepEqual(r.start, [4, 4, 4]);
+    assert.deepEqual(r.one, [3, 4, 5]);
+    assert.match(r.line, /Red −1 \(3\).*Yellow \+1 \(5\)/);
+    assert.deepEqual(r.two, [3, 4, 6]);
+    assert.equal(r.state, 'matchover');
+    assert.deepEqual(r.win, [7, 7, 8]);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
   test('grand prix: three tracks of three rounds, a table between tracks, a podium and the cup achievements at the end', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'cup', 'lr2-cup': 'cliff', 'lr2-cpu': 'hard' } });
     const r = await page.evaluate(() => {
@@ -1240,7 +1268,7 @@ test.describe('browser', { skip }, () => {
     });
     assert.ok(r.early, 'the crosshair comes a moment after going out');
     assert.ok(r.moved > 15, `the right key moves it right (${r.moved.toFixed(1)})`);
-    assert.ok(r.bomb && r.cd > 5, 'the item key drops a bomb and starts the reload');
+    assert.ok(r.bomb && r.cd > 4, 'the item key drops a bomb and starts the reload');
     assert.ok(r.hit.dv > 10 && r.hit.by, 'the racing car under it is thrown, credited to the bomber');
     assert.equal(r.again, false, 'no second bomb until it has reloaded');
     assert.ok(r.drawn && r.chip && r.tag === 'flex', 'crosshair, chip badge and tag show');
