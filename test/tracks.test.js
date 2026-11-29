@@ -102,8 +102,43 @@ test('a seed always gives the same track (network play rebuilds it from the seed
 });
 
 test('a random track rebuilt from its recipe matches (what a guest device does)', () => {
-  const T = randomTrack(31);
-  const R = sampleLoop(T.cp);
-  assert.equal(R.n, T.n);
-  for (let i = 0; i < T.n; i++) assert.ok(Math.abs(R.py[(i + T.shift) % T.n] - T.py[i]) < 1e-4);
+  for (const seed of [31, 2, 5]) {
+    const T = randomTrack(seed);
+    const R = sampleLoop(T.cp);
+    assert.equal(R.n, T.n);
+    for (let i = 0; i < T.n; i++) {
+      const k = (i + T.shift) % T.n;
+      assert.ok(Math.abs(R.py[k] - T.py[i]) < 1e-4);
+      assert.equal(R.el[k], T.el[i], `left edge at ${i} of seed ${seed}`); assert.equal(R.er[k], T.er[i], `right edge at ${i} of seed ${seed}`);
+      assert.equal(R.rail[k], T.rail[i]);
+    }
+  }
+});
+
+test('the generator makes both kinds of track: high ones on trestles and low ones at sea level, with walls, land and open edges', () => {
+  let low = 0, high = 0, land = 0, oneWall = 0, bothWalls = 0;
+  for (const seed of SEEDS) {
+    const T = randomTrack(seed), has = (l, r) => Array.from(T.el).some((e, i) => (e === l && T.er[i] === r) || (e === r && T.er[i] === l));
+    if (T.meta) {
+      low++;
+      assert.equal(JSON.stringify(T.meta), '{"sea":-2.7,"solid":true}');
+      assert.ok(Array.from(T.py).every(y => Math.abs(y) < 1e-6), `low track ${seed} is flat`);
+      assert.ok(Array.from(T.el).some((e, i) => !e && !T.er[i]), `low track ${seed} has open water on both sides somewhere`);
+      assert.ok(Array.from(T.el).some((e, i) => e || T.er[i]), `low track ${seed} has a wall or land somewhere`);
+    } else {
+      high++;
+      assert.ok(Math.max(...T.py) - Math.min(...T.py) > 1, `high track ${seed} has hills`);
+      assert.ok(!has(2, 2) && !has(2, 0) && !has(2, 1), `high track ${seed} has no land edges`);
+    }
+    if (has(2, 0) || has(2, 1) || has(2, 2)) land++;
+    if (has(1, 0)) oneWall++;
+    if (has(1, 1)) bothWalls++;
+    // land always has room: no other stretch of road inside the strip
+    for (let i = 0; i < T.n; i += 3) for (const [e, sg] of [[T.el[i], -1], [T.er[i], 1]]) if (e === 2) {
+      const x = T.px[i] + T.nx[i] * sg * (T.hw[i] + 6), z = T.pz[i] + T.nz[i] * sg * (T.hw[i] + 6);
+      for (let j = 0; j < T.n; j += 3) if (circDist(T.n, i, j) > 30) assert.ok(Math.hypot(x - T.px[j], z - T.pz[j]) > T.hw[j], `seed ${seed}: road runs through the land at ${i}`);
+    }
+  }
+  assert.ok(low >= 5 && high >= 15, `${low} low and ${high} high out of ${SEEDS.length}`);
+  assert.ok(land >= 4 && oneWall >= 5 && bothWalls >= 10, `${land} with land, ${oneWall} with a wall on one side, ${bothWalls} with walls both sides`);
 });

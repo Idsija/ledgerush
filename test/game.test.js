@@ -207,6 +207,26 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('a low random track sits at sea level on a quay, tells guests so, and a high one stands over the valley as before', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-track': 'random', 'lr2-mode': 'practice' } });
+    const r = await page.evaluate(() => {
+      let lo = 1, hi = 1; while (!randomTrack(lo).meta) lo++; while (randomTrack(hi).meta) hi++;
+      const see = s => { trackSeed = s; setTrack(randomTrack(s)); const m = netTrackMsg();
+        return { sea: seaY, solid: SOLID, water: +waterLevel().toFixed(1), meta: JSON.stringify(m.meta), edges: m.cp.every(p => /^[owl]{2}$/.test(p[6])), trestles: trackGroup.children.filter(o => o.isInstancedMesh).length }; };
+      const low = see(lo); join('kb0'); startMatch(); setTrack(randomTrack(lo)); __game.sim(1); sync(1 / 60);
+      const c = cars[0]; let p = 0; while (p < N && !(EL[p] === 0 && ER[p] === 0 && !CROSS[p] && EL[(p + 10) % N] === 0 && EL[(p + N - 10) % N] === 0)) p += 3;
+      place(c, p, .8); c.vx = NX[p] * 15; c.vz = NZ[p] * 15; let t = 0; for (; t < 4 && !c.crashed; t += STEP) track(c, STEP);
+      const splash = { crashed: c.crashed, drop: PY[p] - c.y };
+      toLobby(); return { low, splash, high: see(hi) };
+    });
+    assert.deepEqual(page.errors, []);
+    assert.deepEqual({ sea: r.low.sea, solid: r.low.solid, water: r.low.water, meta: r.low.meta, edges: r.low.edges }, { sea: -2.7, solid: true, water: -2.7, meta: '{"sea":-2.7,"solid":true}', edges: true });
+    assert.ok(r.splash.crashed && r.splash.drop > 2 && r.splash.drop < 4, `off the quay into the water ${r.splash.drop.toFixed(1)} below`);
+    assert.deepEqual({ sea: r.high.sea, solid: r.high.solid, meta: r.high.meta, edges: r.high.edges }, { sea: null, solid: false, meta: 'null', edges: true });
+    assert.ok(r.high.trestles > r.low.trestles, 'only the high track stands on trestles');
+    await page.close();
+  });
+
   test('a car that drives off an open edge falls and crashes on the ground below', async () => {
     const page = await race('classic', [0]);
     const r = await page.evaluate(() => {
@@ -498,7 +518,7 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('the playroom: toy cars from Blender, block and book stacks under the road, a flat floor, a closer camera, and back again', async () => {
+  test('the playroom: toy cars from Blender, block and book stacks under the road, a flat floor, the same camera as everywhere else, and back again', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-look': 'ps1' } });
     const r = await page.evaluate(() => {
       const before = trackGroup.children.length;
@@ -507,13 +527,13 @@ test.describe('browser', { skip }, () => {
       slots = [0, 1, 2, 3].map(car => ({ src: 'cpu' + car, car, mode: 'turn' })); startMatch(); __game.sim(2); sync(1 / 60);
       const toyCars = cars.every(c => c.mesh.panels.some(p => p.material.isMeshStandardMaterial));
       const floor = groundAt(300, 300).y, wet = groundAt(riverX(40), 40).water;
-      const camClose = CAM.base < CAM_BASE.base && CAM.grid < CAM_BASE.grid;
-      const out = { camClose, theme: __game.theme, look: __game.look, toy: document.body.classList.contains('toy'), inst: inst > 2, toyCars, floor, wet, chips: document.querySelectorAll('#chips .chip').length };
+      const camSame = JSON.stringify(CAM) === JSON.stringify(CAM_BASE);
+      const out = { camSame, theme: __game.theme, look: __game.look, toy: document.body.classList.contains('toy'), inst: inst > 2, toyCars, floor, wet, chips: document.querySelectorAll('#chips .chip').length };
       toLobby(); setTheme('day');
       out.back = !document.body.classList.contains('toy') && ground.visible && trackGroup.children.length === before && CAM.base === CAM_BASE.base && CAM.chase.dist === CAM_BASE.chase.dist;
       return out;
     });
-    assert.deepEqual(r, { camClose: true, theme: 'playroom', look: 'clean', toy: true, inst: true, toyCars: true, floor: -22 + 1.1, wet: true, chips: 4, back: true });
+    assert.deepEqual(r, { camSame: true, theme: 'playroom', look: 'clean', toy: true, inst: true, toyCars: true, floor: -22 + 1.1, wet: true, chips: 4, back: true });
     assert.deepEqual(page.errors, []);
     await page.close();
   });

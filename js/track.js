@@ -160,9 +160,15 @@ function shiftLoop(T,s){
   const rot=a=>{const b=new a.constructor(a.length);for(let i=0;i<a.length;i++)b[i]=a[(i+s)%a.length];return b};
   for(const k of['px','pz','py','tx','tz','nx','nz','hw','rail','el','er','seg'])T[k]=rot(T[k]);return T;
 }
+// what a track needs beyond its recipe: a hand-made track's row in META, or what the generator gave a random one
+const trackMeta=T=>T&&T.meta||(typeof trackId!=='undefined'&&trackId!=='random'&&META[trackId])||{};
 // Procedural track: generates crossy figure-8 loops (lemniscate + harmonic variation) with rolling hills,
 // usually a bridge where it crosses itself (sometimes a flat crossroads), often a hump to jump,
 // and picks a straight starting stretch well clear of the crossing.
+// About LOW_SHARE of the seeds give a low track instead: flat, at sea level on a solid quay (T.meta), with a level
+// crossroads, open water beside its straights, and land or walls round its bends. High tracks keep their walls on
+// tight bends, and some of those bends are walled on the outside only.
+const LOW_SHARE=.3;
 function randomTrack(seed){
   for(let att=0;att<450;att++){
     const r=mulberry(seed*7919+att*104729+1),dir=r()<.5?1:-1,rot=r()*6.283,cr=Math.cos(rot),sr=Math.sin(rot);
@@ -192,11 +198,31 @@ function randomTrack(seed){
         if(far&&bend[k]+bend[(k+K-1)%K]<hb){hb=bend[k]+bend[(k+K-1)%K];hk=k}}
       if(hk>=0&&hb<1.3)cp[hk][5]=Math.round((2.2+hr()*1.2)*10)/10;
     }
+    // edges and the low kind come from a third stream, so a seed keeps its layout and (when high) its hills
+    const er=mulberry(seed*31337+att*13+5),low=er()<LOW_SHARE;
+    if(low)cp.forEach(p=>{p[4]=0;p[5]=0});
     T=sampleLoop(cp);
     const info=analyzeLoop(T,true);if(!info.ok||!info.crossings.length)continue;
     const railSeg=Array.from(bend,b=>b>.95&&r()<.75?1:0);
-    for(let i=0;i<T.n;i++)T.rail[i]=T.el[i]=T.er[i]=railSeg[T.seg[i]];
-    cp.forEach((p,k)=>p[3]=railSeg[k]);
+    // which way each stretch bends: above 0 it turns toward its right-hand edge (er), so the left (el) is the outside
+    const turn=new Float32Array(K);
+    for(let i=0;i<T.n;i++){const j=(i+1)%T.n;turn[T.seg[i]]+=T.tx[i]*T.tz[j]-T.tz[i]*T.tx[j]}
+    // land needs room: no other stretch of road may run through the strip of ground beside this one
+    const roomy=(k,s)=>{for(let i=0;i<T.n;i+=3){if(T.seg[i]!==k)continue;
+      for(const o of[.5,1]){const x=T.px[i]+T.nx[i]*s*(T.hw[i]+VERGE*o),z=T.pz[i]+T.nz[i]*s*(T.hw[i]+VERGE*o);
+        for(let j=0;j<T.n;j+=3)if(circDist(T.n,i,j)>30&&(x-T.px[j])**2+(z-T.pz[j])**2<(T.hw[j]+4)**2)return false}}return true};
+    const edge=cp.map((p,k)=>{
+      const u=er(),v=er(),out=turn[k]>0?0:1,e=[0,0]; // out: 0 when the left edge is the outside of the bend
+      if(low){
+        if(bend[k]>.95){if(u<.5)e[out]=2;else if(u<.85)e[0]=e[1]=1;else e[0]=e[1]=2}
+        else if(bend[k]<.3&&u<.3)e[v<.5?0:1]=2;
+        else if(bend[k]>=.3&&u<.5)e[out]=1;
+      }else if(railSeg[k]){e[0]=e[1]=1;if(u<.3)e[1-out]=0}
+      for(const s of[0,1])if(e[s]===2&&!roomy(k,s?1:-1))e[s]=1;
+      return e});
+    for(let i=0;i<T.n;i++){const e=edge[T.seg[i]];T.el[i]=e[0];T.er[i]=e[1];T.rail[i]=e[0]===1&&e[1]===1?1:0}
+    cp.forEach((p,k)=>{const e=edge[k];p[3]=e[0]===1&&e[1]===1?1:0;p[5]=p[5]||0;p[6]='owl'[e[0]]+'owl'[e[1]]});
+    if(low)T.meta={sea:-2.7,solid:true};
     let best=0,bv=1e9;const w=i=>((i%T.n)+T.n)%T.n; // start on a level straight stretch clear of the crossings
     for(let i=0;i<T.n;i+=5){
       if(info.crossings.some(cx=>circDist(T.n,i,cx.ci)<36||circDist(T.n,i,cx.cj)<36))continue;

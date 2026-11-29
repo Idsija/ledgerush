@@ -21,7 +21,7 @@ for(const g of[TR_LEG_G,TR_COL_G,TR_FT_G,TR_TIE_G,TR_PIN_G,TR_CAP_G,DEL_POST_G,D
 function buildTrack(T){
   N=T.n;PX=T.px;PZ=T.pz;PY=T.py;TX=T.tx;TZ=T.tz;NX=T.nx;NZ=T.nz;HW=T.hw;RAIL=T.rail;
   EL=T.el?T.el.slice():Uint8Array.from(RAIL);ER=T.er?T.er.slice():Uint8Array.from(RAIL);SAFE=new Uint8Array(N);
-  SOLID=!!(typeof trackId!=='undefined'&&META[trackId]&&META[trackId].solid);
+  SOLID=!!trackMeta(T).solid;
   if(shapeGround(T))paintGround(...TH.ground); // the land makes room for this track (js/scene.js)
   const info=analyzeLoop(T,true);CROSSINGS=info.crossings;
   CROSS=new Uint8Array(N);BRIDGE=new Uint8Array(N);const yDeck=new Float32Array(N);
