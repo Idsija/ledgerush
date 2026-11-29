@@ -505,7 +505,7 @@ test.describe('browser', { skip }, () => {
           // nowhere on the road, out to its edges and a little beyond, does the ground come within 2 of the surface
           let worst = 1e9; for (let i = 0; i < N; i += 2) for (const o of [-1.2, -.5, 0, .5, 1.2]) worst = Math.min(worst, PY[i] - hillY(PX[i] + NX[i] * HW[i] * o, PZ[i] + NZ[i] * HW[i] * o));
           if (worst < 2) out.over.push(scn + ' ' + t + ' ' + worst.toFixed(1));
-          if (scn === 'desert') out[t === 'pier' ? 'pierSea' : 'dry'] = [water.visible, groundAt(riverX(0), 0).water].join();
+          if (scn === 'desert' && (t === 'pier' || seaY === null)) out[t === 'pier' ? 'pierSea' : 'dry'] = [water.visible, groundAt(riverX(0), 0).water].join(); // a random track may bring its own sea too
           if (scn === 'valley' && t === 'classic') out.valleyCap = Array.from(clearCap).filter((c, k) => { const W = GROUND_SEG + 1, x = (k % W / GROUND_SEG - .5) * GROUND_SIZE, z = ((k / W | 0) / GROUND_SEG - .5) * GROUND_SIZE; return rawNordicY(x, z) > c; }).length;
         }
         for (const tm of timesOf(scn)) for (const w of weathersOf(scn)) { setTheme([scn, tm, w].join('/')); sync(1 / 60); out.looks++; }
@@ -655,10 +655,11 @@ test.describe('browser', { skip }, () => {
       setPxRows(9999); out.capped = res(); // 720 rows, but the 640 tall window only has 640
       setPxRows(5); out.floor = pxRows;
       document.getElementById('fx').click(); out.cleanShown = shown();
+      document.getElementById('fx').click(); out.glowShown = shown();
       document.getElementById('fx').click(); out.backShown = shown();
       return out;
     });
-    assert.deepEqual(r, { start: 240, slider: 240, shown: true, moved: 500, saved: '500', capped: 640, floor: 180, cleanShown: false, backShown: true });
+    assert.deepEqual(r, { start: 240, slider: 240, shown: true, moved: 500, saved: '500', capped: 640, floor: 180, cleanShown: false, glowShown: false, backShown: true });
     const fresh = await openGame(browser, server.url + '/', { store: { 'lr2-look': 'ps1' } });
     assert.equal(await fresh.evaluate(() => postMat.uniforms.res.value.y), 360, 'a first visit starts a little smoother than the old 300 rows');
     assert.deepEqual(page.errors, []); assert.deepEqual(fresh.errors, []);
