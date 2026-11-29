@@ -10,6 +10,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
 const PORT = +process.env.PORT || 3000;
@@ -17,6 +18,7 @@ const MAX_ROOMS = 500;       // open rooms on this server
 const MAX_GUESTS = 3;        // devices per room besides the host (the game has 4 cars)
 const MAX_MESSAGE = 64 * 1024;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O, they read like 1 and 0
+const HOST_GRACE = +process.env.HOST_GRACE_MS || 20000; // a host that drops out keeps its room this long to come back
 
 // ---------- the page, its stylesheet and its scripts ----------
 // Only these paths are served: / (index.html), /style.css and /js/<name>.js. Nothing else in the folder is reachable.
@@ -75,13 +77,28 @@ function newCode() {
   return null;
 }
 const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
-function leave(ws) {
+const cleanCode = c => String(c || '').toUpperCase().slice(0, 8);
+function closeRoom(room) {
+  clearTimeout(room.away);
+  if (rooms.get(room.code) === room) rooms.delete(room.code);
+  for (const g of room.guests.values()) { g.room = null; send(g, { t: 'closed', why: room.quit ? 'quit' : 'lost' }); }
+  room.guests.clear();
+}
+// quit: the device asked to leave. Otherwise its connection dropped, and a host with guests
+// keeps its room for HOST_GRACE so it can come back (see 'rehost') without ending the game.
+function leave(ws, quit) {
   const room = ws.room;
   if (!room) return;
   ws.room = null;
   if (room.host === ws) {
-    rooms.delete(room.code);
-    for (const g of room.guests.values()) { g.room = null; send(g, { t: 'closed' }); }
+    if (!quit && room.guests.size) {
+      room.host = null;
+      room.away = setTimeout(() => closeRoom(room), HOST_GRACE);
+      for (const g of room.guests.values()) send(g, { t: 'hostaway' });
+      return;
+    }
+    room.quit = quit;
+    closeRoom(room);
   } else {
     room.guests.delete(ws.id);
     send(room.host, { t: 'gone', id: ws.id });
@@ -104,12 +121,23 @@ wss.on('connection', (ws, req) => {
     if (!m || typeof m !== 'object') return;
     switch (m.t) {
       case 'host': {
-        if (ws.room) leave(ws);
+        if (ws.room) leave(ws, true);
         const code = rooms.size < MAX_ROOMS ? newCode() : null;
         if (!code) { send(ws, { t: 'err', why: 'busy' }); return; }
-        ws.room = { code, net: ws.net, host: ws, guests: new Map(), open: true, players: 0 };
+        const key = crypto.randomBytes(12).toString('hex'); // only the host knows it, so only the host can take the room back
+        ws.room = { code, key, net: ws.net, host: ws, guests: new Map(), open: true, players: 0, away: null };
         rooms.set(code, ws.room);
-        send(ws, { t: 'hosted', code });
+        send(ws, { t: 'hosted', code, key });
+        break;
+      }
+      case 'rehost': { // a host whose connection dropped takes its room back
+        const room = rooms.get(cleanCode(m.code));
+        if (!room || room.host || typeof m.key !== 'string' || m.key !== room.key) { send(ws, { t: 'err', why: 'gone' }); return; }
+        if (ws.room) leave(ws, true);
+        clearTimeout(room.away); room.away = null;
+        room.host = ws; ws.room = room;
+        send(ws, { t: 'hosted', code: room.code, key: room.key });
+        for (const g of room.guests.values()) { send(g, { t: 'hostback' }); send(ws, { t: 'peer', id: g.id }); }
         break;
       }
       case 'info': // the host says whether it is in the lobby or racing, and how many players it has
@@ -122,10 +150,15 @@ wss.on('connection', (ws, req) => {
         break;
       }
       case 'join': {
-        if (ws.room) leave(ws);
-        const room = rooms.get(String(m.code || '').toUpperCase().slice(0, 8));
+        if (ws.room) leave(ws, true);
+        const room = rooms.get(cleanCode(m.code));
         if (!room) { send(ws, { t: 'err', why: 'nogame' }); return; }
+        if (!room.host) { send(ws, { t: 'err', why: 'away' }); return; }
+        // the same device coming back on a new connection: its old connection goes
+        const tok = typeof m.tok === 'string' && /^[a-z0-9]{6,40}$/.test(m.tok) ? m.tok : '';
+        if (tok) for (const g of [...room.guests.values()]) if (g.tok === tok) { leave(g, true); try { g.close(); } catch (e) {} }
         if (room.guests.size >= MAX_GUESTS) { send(ws, { t: 'err', why: 'full' }); return; }
+        ws.tok = tok;
         ws.room = room;
         room.guests.set(ws.id, ws);
         send(ws, { t: 'joined', code: room.code, host: room.host.id });
@@ -135,16 +168,16 @@ wss.on('connection', (ws, req) => {
       case 'to': { // pass a message along inside the room: guests reach only the host, the host reaches its guests
         const room = ws.room;
         if (!room) return;
-        const target = room.host === ws ? room.guests.get(String(m.to)) : room.host;
+        const target = room.host === ws ? room.guests.get(String(m.to)) : room.host; // no host while it is away
         if (target && target.bufferedAmount < 1024 * 1024) send(target, { t: 'from', from: ws.id, d: m.d });
         break;
       }
       case 'leave':
-        leave(ws);
+        leave(ws, true);
         break;
     }
   });
-  ws.on('close', () => leave(ws));
+  ws.on('close', () => leave(ws, false));
   ws.on('error', () => {});
 });
 

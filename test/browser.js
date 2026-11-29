@@ -21,9 +21,9 @@ function freePort() {
   });
 }
 
-async function startServer() {
+async function startServer(env = {}) {
   const port = await freePort();
-  const proc = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...process.env, PORT: String(port) }, stdio: 'ignore' });
+  const proc = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: { ...process.env, ...env, PORT: String(port) }, stdio: 'ignore' });
   const url = `http://127.0.0.1:${port}`;
   for (let k = 0; k < 100; k++) {
     try { if ((await fetch(url + '/healthz')).ok) return { url, stop: () => proc.kill() }; } catch (e) { /* not up yet */ }
@@ -34,7 +34,8 @@ async function startServer() {
 }
 
 async function launch() {
-  const opts = { args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] };
+  // WebRtcHideLocalIpsWithMdns off: two pages on this machine can then reach each other directly without a STUN server
+  const opts = { args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-features=WebRtcHideLocalIpsWithMdns'] };
   if (process.env.CHROMIUM_PATH) opts.executablePath = process.env.CHROMIUM_PATH;
   return playwright.chromium.launch(opts);
 }
@@ -42,8 +43,9 @@ async function launch() {
 // Opens the game at url. Math.random is seeded and the frame loop is held, so the simulation only moves when
 // a check steps it (window.__game.sim, or update(STEP)) and every run is the same.
 // localStorage entries can be passed in `store`, e.g. {'lr2-mode': 'practice', 'lr2-track': 'ridge'}.
-async function openGame(browser, url, { store = {}, seed = 12345 } = {}) {
-  const page = await browser.newPage({ viewport: { width: 1000, height: 640 } });
+// With `live: true` the frame loop runs for real (network play needs it), and `size` sets the window.
+async function openGame(browser, url, { store = {}, seed = 12345, live = false, size = { width: 1000, height: 640 } } = {}) {
+  const page = await browser.newPage({ viewport: size });
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
@@ -53,12 +55,12 @@ async function openGame(browser, url, { store = {}, seed = 12345 } = {}) {
     if (u.startsWith('file:') || u.startsWith('http://127.0.0.1')) return route.continue();
     return route.abort(); // web fonts and anything else on the internet
   });
-  await page.addInitScript(([store, seed]) => {
+  await page.addInitScript(([store, seed, live]) => {
     let a = seed;
     Math.random = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-    window.requestAnimationFrame = () => 0;
+    if (!live) window.requestAnimationFrame = () => 0;
     for (const k in store) localStorage.setItem(k, JSON.stringify(store[k]));
-  }, [store, seed]);
+  }, [store, seed, live]);
   await page.goto(url);
   await page.waitForFunction(() => window.__game, null, { timeout: 15000 });
   page.errors = errors;
