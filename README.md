@@ -171,7 +171,7 @@ In classic and grand prix the cars line up on a staggered grid, each one half a 
 
 ## Camera
 
-In classic the camera follows the leader and turns with the road, so the way ahead always points up the screen; it leans into a bend a little before the leader gets there. When cars spread out it pans back toward the pack and rises, looking more steeply down, so being a bit too fast or too slow widens the view before it costs anyone the round. A car that leaves the screen gets a countdown badge at the screen edge and is out after 2 seconds off screen. Getting back in view cancels the countdown. Late in a round the widest view closes in, so somebody has to drop out. In battle each view follows its own car and looks a little ahead of it.
+The camera has a wide lens and sits behind and above the cars, so the road narrows toward the top of the screen. Roads are about nine cars wide. In classic the camera follows the leader and turns with the road, so the way ahead always points up the screen; it leans into a bend a little before the leader gets there, and with several cars racing it turns with the group, a moment after the leader. When cars spread out it pans back toward the pack and rises, looking more steeply down, so being a bit too fast or too slow widens the view before it costs anyone the round. A car that leaves the screen gets a countdown badge at the screen edge and is out after 2 seconds off screen. Getting back in view cancels the countdown. Late in a round the widest view closes in, so somebody has to drop out. In battle each view follows its own car and looks a little ahead of it.
 
 ## Tracks
 

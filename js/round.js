@@ -1,6 +1,6 @@
 // Ledge Rush · Round flow: the shared camera in classic, eliminations, respawns and the fixed-step update.
 // ================= round flow =================
-const HALF_FOV=21*Math.PI/180,DEG=Math.PI/180;
+const DEG=Math.PI/180,HALF_FOV=CAM.fov/2*DEG;
 // tilt follows distance: lower and flatter up close, steeper as the view pulls back
 function tiltFor(D){
   const [g,b,w]=CAM.tilt;
@@ -43,7 +43,9 @@ function frameCamera(dt){
     return;
   }
   const i=leader.idx,lx=leader.x+TX[i]*5+leader.vx*.22,lz=leader.z+TZ[i]*5+leader.vz*.22;
-  if(CAM.turn.on)camYaw+=wrapA(roadYaw(i)-camYaw)*Math.min(1,dt*CAM.turn.rate);
+  if(CAM.turn.on){ // turn with the group: the heading is read part of the way back from the leader toward the middle of the pack
+    let back=0,n=0;for(const c of cars)if(c.alive&&!c.falling&&c!==leader){back+=clamp(leader.prog-c.prog,0,90);n++}
+    camYaw+=wrapA(roadYaw(i-(n?back/n*CAM.turn.pack:0))-camYaw)*Math.min(1,dt*CAM.turn.rate)}
   // the screen's axes on the ground: right (rx,rz) and down (dx,dz); the top of the screen faces camYaw
   const rx=-Math.cos(camYaw),rz=Math.sin(camYaw),dx=-Math.sin(camYaw),dz=-Math.cos(camYaw);
   // late in a round the widest view closes in, so somebody has to drop out

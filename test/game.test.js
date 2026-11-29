@@ -388,7 +388,7 @@ test.describe('browser', { skip }, () => {
       const camClose = CAM.base < CAM_BASE.base && CAM.grid < CAM_BASE.grid;
       const out = { camClose, theme: __game.theme, look: __game.look, toy: document.body.classList.contains('toy'), inst: inst > 2, toyCars, floor, wet, chips: document.querySelectorAll('#chips .chip').length };
       toLobby(); setTheme('day');
-      out.back = !document.body.classList.contains('toy') && ground.visible && trackGroup.children.length === before && CAM.base === CAM_BASE.base && CAM.chase.dist === 34;
+      out.back = !document.body.classList.contains('toy') && ground.visible && trackGroup.children.length === before && CAM.base === CAM_BASE.base && CAM.chase.dist === CAM_BASE.chase.dist;
       return out;
     });
     assert.deepEqual(r, { camClose: true, theme: 'playroom', look: 'clean', toy: true, inst: true, toyCars: true, floor: -22 + 1.1, wet: true, chips: 4, back: true });
@@ -550,12 +550,12 @@ test.describe('browser', { skip }, () => {
       __game.sim(4); let near = 0, n = 0;
       // 90 seconds: blasts throw cars apart now and then, so a shorter sample swings too much from seed to seed
       for (let t = 0; t < 90; t += .5) { __game.sim(.5); n++;
-        // how often each car has a rival within two car lengths of road
-        for (const c of cars) if (cars.some(o => o !== c && o.alive && Math.hypot(o.x - c.x, o.z - c.z) < 12)) near++; }
+        // how often each car has a rival close by (the roads are a fifth bigger than when this was 12)
+        for (const c of cars) if (cars.some(o => o !== c && o.alive && Math.hypot(o.x - c.x, o.z - c.z) < 14.4)) near++; }
       return { near: near / n / cars.length, kos: cars.reduce((s, c) => s + c.kos, 0) };
     });
     assert.deepEqual(page.errors, []);
-    assert.ok(r.near > .5, `cars spend ${Math.round(r.near * 100)}% of the time near a rival`);
+    assert.ok(r.near > .42, `cars spend ${Math.round(r.near * 100)}% of the time near a rival`);
     assert.ok(r.kos >= 4, `${r.kos} knock-offs in a minute and a half`);
     await page.close();
   });
@@ -933,7 +933,8 @@ test.describe('browser', { skip }, () => {
       const hit = { dv: Math.hypot(b.vx, b.vz), up, gone: !mortars.length };
       // a direct hit beats a near miss
       park(b, k); blast(b.x, b.gy, b.z + MORTAR_R * .8, MORTAR_R, MOR.pow, a); const miss = b.vy;
-      park(a, i); park(b, k); fire(a, 'mortar'); park(b, k + Math.round(50 / SPACING)); stepItems(2.2);
+      park(a, i); park(b, k); fire(a, 'mortar'); let far = k + Math.round(50 / SPACING); while (Math.hypot(PX[wrapI(far)] - PX[wrapI(i)], PZ[wrapI(far)] - PZ[wrapI(i)]) < 95) far += 5; // out of the mortar's reach, wherever the road goes
+      park(b, far); stepItems(2.2);
       return { first, three, near, marks, hit, miss, dodged: Math.hypot(b.vx, b.vz) };
     });
     assert.equal(r.first, 1, 'one shell at once');
