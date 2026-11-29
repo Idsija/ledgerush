@@ -2,9 +2,12 @@
 // ================= round flow =================
 const DEG=Math.PI/180,HALF_FOV=CAM.fov/2*DEG;
 // tilt follows distance: lower and flatter up close, steeper as the view pulls back
+// closeK: late in a long round the view tips toward straight down (CAM.close), so it shows less road
+let closeK=0;
 function tiltFor(D){
   const [g,b,w]=CAM.tilt;
-  return (D<=CAM.base?g+(b-g)*clamp((D-CAM.grid)/(CAM.base-CAM.grid),0,1):b+(w-b)*clamp((D-CAM.base)/(CAM.wide-CAM.base),0,1))*DEG;
+  const t=D<=CAM.base?g+(b-g)*clamp((D-CAM.grid)/(CAM.base-CAM.grid),0,1):b+(w-b)*clamp((D-CAM.base)/(CAM.wide-CAM.base),0,1);
+  return (t+Math.max(0,CAM.close.tilt-t)*closeK)*DEG;
 }
 // ground the screen covers around the look point, per unit of camera distance, at a given tilt:
 // sideways, toward the top and toward the bottom. Tilted, it sees further up the screen than down.
@@ -48,7 +51,8 @@ function frameCamera(dt){
     camYaw+=wrapA(roadYaw(i-(n?back/n*CAM.turn.pack:0))-camYaw)*Math.min(1,dt*CAM.turn.rate)}
   // the screen's axes on the ground: right (rx,rz) and down (dx,dz); the top of the screen faces camYaw
   const rx=-Math.cos(camYaw),rz=Math.sin(camYaw),dx=-Math.sin(camYaw),dz=-Math.cos(camYaw);
-  // late in a round the widest view closes in, so somebody has to drop out
+  // late in a round the widest view closes in, and then tips to look down, so somebody has to drop out
+  {const C=CAM.close,on=!practice&&!trial&&state==='race'?clamp((roundTime-C.after-(CAM.wide-C.min)/C.rate)/C.over,0,1):0;closeK+=(on-closeK)*Math.min(1,dt*(on>closeK?20:2))}
   const wide=Math.max(CAM.close.min,CAM.wide-(!practice&&!trial&&roundTime>CAM.close.after?(roundTime-CAM.close.after)*CAM.close.rate:0)),base=Math.min(CAM.base,wide);
   const R=reach(tiltFor(camD)),k=CAM.leadKeep,ax=R.x*CAM.margin*Math.max(1,camera.aspect),aT=R.top*CAM.margin,aB=R.bot*CAM.margin;
   let minx=0,maxx=0,minz=0,maxz=0; // spread of the other cars across (x) and down (z) the screen, from the leader's look point

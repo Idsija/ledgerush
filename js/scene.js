@@ -80,28 +80,51 @@ function crateMesh(s=1,parent=scene){
 }
 
 // ================= Scandinavian Wooden Toy Playset: stepped birch-plywood valley, cerulean river & lathe-turned pines =================
+// The shape of the land, one row per kind (a look names its kind with `terrain`; the valley when it names none).
+// roll: how much the floor rolls. river: how deep the river bed is cut. r0, rs: where the rim of hills starts and how
+// fast it rises. amp, a3, a5: its height and how much it varies round the compass. cap: the tallest it gets (a low
+// cap gives flat-topped mesas). step: the height of one terrace.
+const TERRAINS={
+  valley:  {roll:1,  river:1,  r0:96, rs:152,amp:15,a3:5.5,a5:3,cap:34,step:2.4},
+  forest:  {roll:1.7,river:.8, r0:104,rs:150,amp:13,a3:5,  a5:4,cap:28,step:2.4},
+  mountain:{roll:1.2,river:1.1,r0:100,rs:92, amp:30,a3:12, a5:8,cap:86,step:3.2},
+  desert:  {roll:2,  river:.3, r0:86, rs:112,amp:17,a3:9,  a5:7,cap:19,step:3.8}};
+let TER=TERRAINS.valley;
 const riverX=z=>z*.30+Math.sin(z*.011)*46;
 function rawNordicY(x,z){
   const r=Math.hypot(x*.88,z*1.02);
-  const undul=Math.sin(x*.0085+.6)*Math.cos(z*.0095-.3)*2.2+Math.sin((x-z)*.013)*.9;
+  const undul=(Math.sin(x*.0085+.6)*Math.cos(z*.0095-.3)*2.2+Math.sin((x-z)*.013)*.9)*TER.roll;
   const d=Math.abs(x-riverX(z));
-  const channel=-5.2*Math.exp(-(d*d)/1350);
-  const rim=Math.max(0,(r-96)/152);
+  const channel=-5.2*TER.river*Math.exp(-(d*d)/1350);
+  const rim=Math.max(0,(r-TER.r0)/TER.rs);
   const ang=Math.atan2(z,x);
-  const outer=Math.min(34,rim*rim*(15+5.5*Math.sin(ang*3+.9)+3.0*Math.cos(ang*5-.4)));
+  const outer=Math.min(TER.cap,rim*rim*(TER.amp+TER.a3*Math.sin(ang*3+.9)+TER.a5*Math.cos(ang*5-.4)));
   return FLOOR+1.1+undul+channel+outer;
 }
 // Quantize hillsides above the valley floor into crisp stepped birch-plywood contour tiers while keeping riverbanks smooth
 function stepPlyY(raw){
   if(raw<FLOOR+.55)return raw;
-  const step=2.4,rel=raw-(FLOOR+.55),idx=Math.floor(rel/step),frac=rel/step-idx;
+  const step=TER.step,rel=raw-(FLOOR+.55),idx=Math.floor(rel/step),frac=rel/step-idx;
   const edge=clamp((frac-.76)/.24,0,1),s=edge*edge*(3-2*edge);
   return FLOOR+.55+(idx+s)*step;
 }
-function hillY(x,z){return stepPlyY(rawNordicY(x,z))}
-// a track that sits just above the sea (SEA in js/track.js) floods the valley up to seaY: only the far hills stay dry
+// The land never stands in the road's way: around the track it is held under the road (CLEAR_Y below it out to
+// CLEAR_R past the edge, then rising CLEAR_K a metre), so tall hills open into a pass wherever a track runs through
+// them. clearCap holds that ceiling on the grid of the ground mesh, worked out again for each track (shapeGround).
+const GROUND_SIZE=1280,GROUND_SEG=88,CLEAR_Y=4.5,CLEAR_R=14,CLEAR_K=.85;
+const clearCap=new Float32Array((GROUND_SEG+1)*(GROUND_SEG+1)).fill(1e9);
+function capAt(x,z){
+  const u=clamp((x/GROUND_SIZE+.5)*GROUND_SEG,0,GROUND_SEG-1e-6),v=clamp((z/GROUND_SIZE+.5)*GROUND_SEG,0,GROUND_SEG-1e-6);
+  const i=u|0,j=v|0,fu=u-i,fv=v-j,W=GROUND_SEG+1,a=clearCap[j*W+i],b=clearCap[j*W+i+1],c=clearCap[(j+1)*W+i],d=clearCap[(j+1)*W+i+1];
+  if(a>1e8&&b>1e8&&c>1e8&&d>1e8)return 1e9;
+  const m=Math.min(a,b,c,d)+90,q=t=>Math.min(t,m); // far cells have no ceiling: treat them as high, not endless
+  return(q(a)*(1-fu)+q(b)*fu)*(1-fv)+(q(c)*(1-fu)+q(d)*fu)*fv;
+}
+function hillY(x,z){return stepPlyY(Math.min(rawNordicY(x,z),capAt(x,z)))}
+// a track that sits just above the sea (META in js/track.js) floods the land up to seaY: only the far hills stay dry.
+// A dry scenery (the desert) has no water at all unless the track brings its own sea.
 let seaY=null;
-const waterLevel=()=>seaY===null||TH.toy?WATER_Y:seaY;
+const waterLevel=()=>TH.toy?WATER_Y:seaY!==null?seaY:TH.dry?-999:WATER_Y;
 function groundAt(x,z){
   if(TH.wood)return woodGround(x,z); // terraced hills on a board (js/wood.js)
   if(TH.toy)return{y:TOY_FLOOR,water:toyRiver(x,z),onBoard:true}; // the playroom floor is flat, with a strip of toy river (js/toy.js)
@@ -146,7 +169,20 @@ const turnedPineG=(()=>{
 })();
 const trunkG=new THREE.CylinderGeometry(.48,.7,2.8,7);
 const rockG=new THREE.DodecahedronGeometry(1.75,0);
-const SHARED_ARENA_GEOS=new Set([turnedPineG,trunkG,rockG]);
+// a round-crowned tree for the forest, and a saguaro cactus (a column with two bent arms) for the desert
+const roundTreeG=(()=>{const g=new THREE.IcosahedronGeometry(2.9,1);g.scale(1,1.15,1);g.translate(0,6.1,0);return g})();
+const cactusG=(()=>{
+  const parts=[];
+  const col=(r,h,x,y,z,rot)=>{const g=new THREE.CylinderGeometry(r*.82,r,h,7).toNonIndexed();if(rot)g.rotateZ(rot);g.translate(x,y,z);parts.push(g);
+    if(!rot){const cap=new THREE.SphereGeometry(r*.82,7,4,0,Math.PI*2,0,Math.PI/2).toNonIndexed();cap.translate(x,y+h/2,z);parts.push(cap)}};
+  col(.62,6.4,0,3.2,0);col(.36,1.5,.9,3.1,0,Math.PI/2);col(.36,2.3,1.5,4.1,0);col(.34,1.3,-.85,3.9,0,Math.PI/2);col(.34,1.8,-1.35,4.7,0);
+  const g=new THREE.BufferGeometry();
+  for(const a of['position','normal','uv']){const n=a==='uv'?2:3,arr=new Float32Array(parts.reduce((s,p)=>s+p.attributes[a].count*n,0));let o=0;
+    for(const p of parts){arr.set(p.attributes[a].array,o);o+=p.attributes[a].count*n}
+    g.setAttribute(a,new THREE.BufferAttribute(arr,n))}
+  for(const p of parts)p.dispose();
+  return g})();
+const SHARED_ARENA_GEOS=new Set([turnedPineG,trunkG,rockG,roundTreeG,cactusG]);
 function disposeGroup(grp){
   for(const o of[...grp.children]){
     grp.remove(o);
@@ -169,8 +205,8 @@ function buildScenery(T){
     [124,86,0xd6963a,TH.roof,-.48,1.12],
     [-148,118,0x42677e,TH.roof,-.45,1.12],
     [168,-112,0xb8382c,TH.roof,.55,1.10]];
-  const cabins=[];
-  for(const[cx,cz,wc,rc,rot,sc]of cabinSpots){
+  const cabins=[],dress=Object.assign({cabins:true,groves:16,trees:64,per:3,rocks:20,rockSize:1},TH.dress);
+  for(const[cx,cz,wc,rc,rot,sc]of dress.cabins?cabinSpots:[]){
     const g=groundAt(cx,cz);
     if(g.water||g.y<WATER_Y+1.0||nearTrack(cx,cz,26))continue;
     const h=makeCabin(wc,rc,sc);
@@ -181,49 +217,51 @@ function buildScenery(T){
   const mx=new THREE.Matrix4(),q=new THREE.Quaternion(),sv=new THREE.Vector3(),eu=new THREE.Euler();
   // 2. Lathe-turned Danish wooden pine groves
   const groves=[];
-  for(let k=0;k<180&&groves.length<16;k++){
+  for(let k=0;k<180+dress.groves*8&&groves.length<dress.groves;k++){
     const gx=(r()-.5)*520,gz=(r()-.5)*460,g=groundAt(gx,gz);
     if(g.water||g.y<WATER_Y+1.2||nearTrack(gx,gz,24)||nearCabin(gx,gz,20))continue;
-    if(groves.some(([ox,oz])=>Math.hypot(gx-ox,gz-oz)<40))continue;
+    if(groves.some(([ox,oz])=>Math.hypot(gx-ox,gz-oz)<(dress.groves>30?24:40)))continue;
     groves.push([gx,gz]);
   }
   const treeCoords=[];
   for(const[gx,gz]of groves){
-    let left=3+Math.floor(r()*4);
-    for(let a=0;a<24&&left>0&&treeCoords.length<64;a++){
+    let left=dress.per+Math.floor(r()*4);
+    for(let a=0;a<24+dress.per*3&&left>0&&treeCoords.length<dress.trees;a++){
       const ang=r()*Math.PI*2,rad=4+r()*24,x=gx+Math.cos(ang)*rad,z=gz+Math.sin(ang)*rad,g=groundAt(x,z);
       if(g.water||g.y<WATER_Y+.9||nearTrack(x,z,17)||nearCabin(x,z,17))continue;
       if(treeCoords.some(([tx,,tz])=>Math.hypot(x-tx,z-tz)<6.2))continue;
       treeCoords.push([x,g.y,z]);left--;
     }
-    if(treeCoords.length>=64)break;
+    if(treeCoords.length>=dress.trees)break;
   }
   const nT=treeCoords.length,c0=Math.ceil(nT/3),c1=Math.ceil((nT-c0)/2),c2=nT-c0-c1;
+  // pines everywhere; a forest mixes in round-crowned trees, a desert grows cactus instead
+  const crownG=dress.cactus?cactusG:turnedPineG;
   const crowns=[
-    new THREE.InstancedMesh(turnedPineG,woodMat(TH.pine[0],.36),c0),
-    new THREE.InstancedMesh(turnedPineG,woodMat(TH.pine[1],.36),c1),
-    new THREE.InstancedMesh(turnedPineG,woodMat(TH.pine[2],.36),c2)];
-  const trunks=new THREE.InstancedMesh(trunkG,woodMat(TH.trunk,.4),nT);
+    new THREE.InstancedMesh(crownG,woodMat(TH.pine[0],.36),c0),
+    new THREE.InstancedMesh(crownG,woodMat(TH.pine[1],.36),c1),
+    new THREE.InstancedMesh(dress.leafy?roundTreeG:crownG,woodMat(TH.pine[2],.36),c2)];
+  const trunks=new THREE.InstancedMesh(trunkG,woodMat(TH.trunk,.4),dress.cactus?0:nT);
   const ci=[0,0,0];
   treeCoords.forEach(([x,gy,z],k)=>{
     const s=.82+r()*.56,sy=s*(.96+r()*.32),ry=r()*Math.PI*2;
     q.setFromEuler(eu.set(0,ry,0));sv.set(s,sy,s);
-    mx.compose(new THREE.Vector3(x,gy+1.2*sy,z),q,sv);trunks.setMatrixAt(k,mx);
+    if(!dress.cactus){mx.compose(new THREE.Vector3(x,gy+1.2*sy,z),q,sv);trunks.setMatrixAt(k,mx)}
     mx.compose(new THREE.Vector3(x,gy,z),q,sv);crowns[k%3].setMatrixAt(ci[k%3]++,mx);
   });
   for(const m of[...crowns,trunks]){m.castShadow=true;m.receiveShadow=true;sceneryGroup.add(m)}
   // 3. Smooth wooden river pebbles
   const rockCoords=[];
-  for(let k=0;k<150&&rockCoords.length<20;k++){
+  for(let k=0;k<150+dress.rocks*6&&rockCoords.length<dress.rocks;k++){
     const x=(r()-.5)*460,z=(r()-.5)*400,g=groundAt(x,z);
     if(g.water||nearTrack(x,z,16)||nearCabin(x,z,16))continue;
-    if(rockCoords.some(([rx,,rz])=>Math.hypot(x-rx,z-rz)<14))continue;
+    if(rockCoords.some(([rx,,rz])=>Math.hypot(x-rx,z-rz)<(dress.rocks>30?9:14)))continue;
     rockCoords.push([x,g.y,z]);
   }
   const rockIM=new THREE.InstancedMesh(rockG,woodMat(TH.rock,.45),rockCoords.length);
   rockIM.receiveShadow=true;
   rockCoords.forEach(([x,gy,z],k)=>{
-    const sx=.85+r()*1.1,sy=.5+r()*.45,sz=.85+r()*1.1;
+    const S=dress.rockSize,sx=(.85+r()*1.1)*S,sy=(.5+r()*.45)*S,sz=(.85+r()*1.1)*S;
     q.setFromEuler(eu.set((r()-.5)*.3,r()*Math.PI,(r()-.5)*.3));sv.set(sx,sy,sz);
     mx.compose(new THREE.Vector3(x,gy+.3*sy,z),q,sv);rockIM.setMatrixAt(k,mx);
   });
@@ -231,7 +269,7 @@ function buildScenery(T){
   // 4. Tiny wooden toy sailboat resting on the glossy blue river
   for(const bz of[-62,92]){
     const bx0=riverX(bz);
-    if(nearTrack(bx0,bz,18))continue;
+    if(nearTrack(bx0,bz,18)||!groundAt(bx0,bz).water||seaY!==null)continue;
     const boat=new THREE.Group();boat.position.set(bx0,WATER_Y+.35,bz);boat.rotation.y=.65;
     bx(2.6,.9,5.2,0xdcb47e,0,0,0,boat,woodMat(0xdcb47e,.35));
     const mast=new THREE.Mesh(new THREE.CylinderGeometry(.1,.1,5.2,8),brassMat);mast.position.y=2.8;boat.add(mast);
@@ -242,16 +280,31 @@ function buildScenery(T){
 }
 // The stepped birch-plywood valley, the cerulean water plane and the gradient sky dome.
 // Their colours come from the theme: paintGround and paintSky are called by applyTheme (js/theme.js).
-const GROUND_SIZE=1280;
-const groundGeo=new THREE.PlaneGeometry(GROUND_SIZE,GROUND_SIZE,88,88);groundGeo.rotateX(-Math.PI/2);
+const groundGeo=new THREE.PlaneGeometry(GROUND_SIZE,GROUND_SIZE,GROUND_SEG,GROUND_SEG);groundGeo.rotateX(-Math.PI/2);
 {const pos=groundGeo.attributes.position;for(let i=0;i<pos.count;i++)pos.setY(i,hillY(pos.getX(i),pos.getZ(i)));
   groundGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(pos.count*3),3));groundGeo.computeVertexNormals()}
+// Shape the land for the current look's terrain and this track. True when it changed (the caller repaints it).
+let groundKey='';
+function shapeGround(T){
+  const id=TH.toy?'valley':TH.terrain||'valley',key=id+'|'+(T?T.n+':'+T.px[0]+':'+T.pz[T.n>>1]+':'+T.py[T.n>>2]+':'+(T.seed||0):'');
+  if(key===groundKey)return false;
+  groundKey=key;TER=TERRAINS[id];clearCap.fill(1e9);
+  if(T&&!TH.toy){const W=GROUND_SEG+1,cell=GROUND_SIZE/GROUND_SEG,reach=Math.ceil(130/cell);
+    for(let i=0;i<T.n;i+=2){const ci=Math.round((T.px[i]/GROUND_SIZE+.5)*GROUND_SEG),cj=Math.round((T.pz[i]/GROUND_SIZE+.5)*GROUND_SEG);
+      for(let j=Math.max(0,cj-reach);j<=Math.min(GROUND_SEG,cj+reach);j++)for(let k=Math.max(0,ci-reach);k<=Math.min(GROUND_SEG,ci+reach);k++){
+        const d=Math.hypot((k/GROUND_SEG-.5)*GROUND_SIZE-T.px[i],(j/GROUND_SEG-.5)*GROUND_SIZE-T.pz[i]);
+        const cap=T.py[i]-CLEAR_Y+Math.max(0,d-T.hw[i]-CLEAR_R-cell)*CLEAR_K;if(cap<clearCap[j*W+k])clearCap[j*W+k]=cap}}}
+  const pos=groundGeo.attributes.position;for(let i=0;i<pos.count;i++)pos.setY(i,hillY(pos.getX(i),pos.getZ(i)));
+  pos.needsUpdate=true;groundGeo.computeVertexNormals();groundGeo.computeBoundingSphere();
+  return true;
+}
+function placeWater(){water.position.y=waterLevel();if(!TH.toy)water.visible=water.position.y>-900}
 const ground=new THREE.Mesh(groundGeo,new THREE.MeshLambertMaterial({vertexColors:true,map:grassTex}));
 ground.receiveShadow=true;scene.add(ground);
 // shore, valley floor, mid slopes and hill tops (with warm birch-plywood edge strata on vertical contour steps)
 function paintGround(shore,valley,mid,hill){
   const pos=groundGeo.attributes.position,nor=groundGeo.attributes.normal,cols=groundGeo.attributes.color.array;
-  const cPly=srgb(0xd8b07b),cPlyD=srgb(0xc0925c),cShore=srgb(shore),cValley=srgb(valley),cMid=srgb(mid),cHill=srgb(hill),cTmp=new THREE.Color();
+  const strata=TH.strata||[0xd8b07b,0xc0925c],cPly=srgb(strata[0]),cPlyD=srgb(strata[1]),cShore=srgb(shore),cValley=srgb(valley),cMid=srgb(mid),cHill=srgb(hill),cTmp=new THREE.Color();
   for(let i=0;i<pos.count;i++){
     const y=pos.getY(i),ny=nor.getY(i);
     if(ny<.92&&y>FLOOR+.55){
