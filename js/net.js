@@ -16,7 +16,7 @@ const NETCFG={
   lost:5000,                                     // a guest that hears nothing from the host this long (ms) starts getting back in
   drop:10000,                                    // the host hands the cars of a device it has not heard from this long to CPU drivers
   retry:30000};                                  // how long a guest keeps trying to get back into the game
-const NETV=7,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
+const NETV=8,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
 const LOBBYKINDS=['open','password','local'];
 const net={role:null,kind:'',sig:null,pending:null,pick:null,form:false,code:'',name:'',lk:'open',pw:'',status:'',warn:false,busy:false,peers:new Map(),host:null,
   me:0,mid:0,seq:0,lastSeq:0,sendT:0,snapT:0,fxq:[],fresh:false,lobbyOk:false,joinT:0,ui:['','',''],
@@ -521,7 +521,7 @@ function netMsg(p,m){
         net.lobbyOk=true;clearTimeout(net.joinT);net.me=m.you|0;
         if(net.recon){const ok=net.recon.ok;net.recon=null;net.status='';net.warn=false;toast('Back in the game','#f7f0df');if(ok)ok(true)}
         gameMode=MODES.includes(m.gm)?m.gm:'race';battleWin=WINS.includes(m.bw)?m.bw:'lives';trackMode=TRACKMODES.includes(m.tm)?m.tm:'classic';trackSeed=m.seed|0;
-        if(THEMES[m.th]&&m.th!==themeId)applyTheme(m.th); // the host's look, not saved as this device's own choice
+        if(lookKnown(m.th)&&m.th!==themeId)applyTheme(m.th); // the host's look, not saved as this device's own choice
         if(CUPS.some(k=>k.id===m.cu))cupId=m.cu;
         slots=(Array.isArray(m.slots)?m.slots:[]).slice(0,4).map((s,k)=>{s=s||{};const own=s.o===net.me&&/^(kb|gp|tc)\d$/.test(s.ls);
           return{src:own?s.ls:s.o<0?'cpu'+k:'x'+(s.o|0),own,car:clamp(s.car|0,0,SPECS.length-1),mode:s.mode==='point'?'point':'turn',assist:!!s.as}});

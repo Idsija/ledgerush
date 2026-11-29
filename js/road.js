@@ -66,7 +66,7 @@ function buildTrack(T){
   const UP=[0,1,0],DOWN=[0,-1,0];
   if(TH.wood){woodRoad({pt,insideOther});buildEdges();buildScenery(T);return}
   if(TH.toy){toyRoad({tri,quad,pt,insideOther,UP,DOWN,swap(){const o=[pos,col,uv];pos=[];col=[];uv=[];return o}});buildEdges();buildScenery(T);return}
-  const ICE=surfId==='ice',DECK_A=ICE?0xb4d2e4:0x343a41,DECK_B=ICE?0xa3c5da:0x2e343b,DASH=ICE?0x4f86ad:0xf0e9d8,TRIM_TOP=0xdcb47e,TRIM_SIDE=0xc79960,TRIM_BOT=0x966d3d,RAIL_SIDE=0xc89b62,RAIL_TOP=0xe4c28f,CURB_R=0xd93c2e,CURB_W=0xf6efe0;
+  const ICE=surfId==='ice',WET=surfId==='wet',DECK_A=ICE?0xb4d2e4:WET?0x252a30:0x343a41,DECK_B=ICE?0xa3c5da:WET?0x1f2429:0x2e343b,DASH=ICE?0x4f86ad:0xf0e9d8,TRIM_TOP=0xdcb47e,TRIM_SIDE=0xc79960,TRIM_BOT=0x966d3d,RAIL_SIDE=0xc89b62,RAIL_TOP=0xe4c28f,CURB_R=0xd93c2e,CURB_W=0xf6efe0;
   for(let i=0;i<N;i++){
     const j=(i+1)%N,hi=HW[i],hj=HW[j];
     if(i<3){ // crisp checkered start line
