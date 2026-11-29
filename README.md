@@ -51,7 +51,7 @@ The **Mode** button in the lobby switches between five modes.
 
 Ghosts are saved in the browser (`localStorage`, key `lr2-ghosts`), one per track and car type. On a random track the ghost is kept under its track number for the 8 most recently driven random tracks, and starting the trial again keeps the same random track (the lobby's **New track** button rolls a new one). A trial lap is a normal lap for the records: it goes into the fastest-lap record of its track, and on random tracks into the pace-ranked random book.
 
-A car that falls off the road lands on the cardboard terrace below as a flattened, flaming wreck — or splashes into the turquoise river with a floating ripple. In classic it stays there for the rest of the round. In battle and practice the car is put back on the road a moment later.
+A car that falls off the road lands on the cardboard terrace below as a flattened, flaming wreck — or splashes into the turquoise river with a floating ripple. In classic it stays there for the rest of the round. In battle and practice the car is put back on the road a moment later. A battle car that falls again within a few seconds of being put back, at about the same place, starts further back each time (up to about 150 m), so it gets a run-up instead of dropping into the same gap over and over.
 
 ## Network play
 
@@ -178,6 +178,10 @@ All tuning numbers live in three tables in `js/core.js`:
 - `CAM`: camera height when the pack is tight and when it is spread out, how much of the screen the pack may fill, and the off-screen grace time in seconds.
 
 `node tools/balance.js` checks car balance. It runs CPU-only races in headless Chromium (Playwright needed, as for the tests) on every hand-made track and a random one, and prints per car and track: the solo lap time, the share of Classic rounds won with one car of each type on the grid (25% is even), and knock-offs scored and crashes per Battle match. Options: `--level easy|normal|hard`, `--rounds 120`, `--battles 10`, `--tracks classic,leap`, `--only lap,win,battle`, and `--specs '{"dart":{"maxV":44}}'` or `--feel '{"hill":.5}'` to try new numbers without editing the file. A full run takes about three minutes.
+
+## Persona play sessions
+
+`node tools/persona-play.js [outDir] [--only 01-maya,05-sofia]` plays the game in headless Chromium as the simulated players in `tools/personas.json`: each one sets a device (screen size, touch, pixel ratio), how they join (a key, a tap, a gamepad), the mode, track, theme and CPU level, and a simple driver model for their car (a skill level, how quickly they follow the line, how much they wander, whether they drift, how they use items). It saves screenshots of the lobby, the countdown, the race, the first item, the first knock-out and the end, plus a `log.json` per persona with rounds, deaths and their causes, items and what the lobby looked like on that device. It is a design review aid, not playtest data: the driver model is the CPU driver with human-like noise.
 
 ## Look
 
