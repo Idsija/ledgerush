@@ -394,6 +394,11 @@ thead th{font:700 11px var(--mono);color:rgba(255,255,255,.5);text-transform:upp
 }
 #fs:hover,#fx:hover,#snd:hover{background:#252c36;color:#fff}
 #fs{right:12px}#fx{right:112px}#snd{right:214px}
+#pxs{position:fixed;bottom:10px;right:316px;z-index:4;display:flex;align-items:center;gap:6px;min-height:28px;box-sizing:border-box;padding:0 10px;
+  font:700 11px var(--mono);letter-spacing:.04em;background:var(--pit);color:rgba(255,255,255,.78);border:1px solid var(--pit-bdr);border-radius:4px;transition:opacity .25s}
+#pxs[hidden]{display:none}#pxs input{width:96px;margin:0;accent-color:var(--amber);cursor:pointer}
+body:not(.playing) #pxs{opacity:.78}body.playing #pxs{opacity:.32}body.playing #pxs:hover,body.playing #pxs:focus-within{opacity:1}
+body.touch.playing #pxs{display:none}
 body:not(.playing) #fs,body:not(.playing) #fx,body:not(.playing) #snd{opacity:.78}
 body:not(.playing) #keydbg{display:none}
 body.playing #fs,body.playing #fx,body.playing #snd{opacity:.32}
@@ -455,6 +460,8 @@ body.touch.playing #fs,body.touch.playing #fx,body.touch.playing #snd{display:no
   body:not(.playing) #snd,body:not(.playing) #fx,body:not(.playing) #fs{top:10px;bottom:auto;right:10px;min-height:22px;padding:0 6px;font-size:9.5px;width:92px;text-align:center}
   body:not(.playing) #fx{top:36px}
   body:not(.playing) #fs{top:62px}
+  body:not(.playing) #pxs{top:88px;bottom:auto;right:10px;min-height:22px;padding:0 6px;font-size:9.5px;width:92px;box-sizing:border-box}
+  body:not(.playing) #pxs span{display:none}body:not(.playing) #pxs input{width:100%}
   .rc-card{width:100%}
   .bc-spacer{min-height:8px}
   .slot{padding:7px 8px}
