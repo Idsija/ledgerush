@@ -40,8 +40,8 @@ const ACHS=[
   {id:'speed',    name:'Paper rocket',       does:'Hit 195 km/h.'},
   {id:'air',      name:'Frequent flyer',     does:'Stay in the air for 1 second.'},
   {id:'drift',    name:'Drift artist',       does:'Hold one drift for 3 seconds.'},
-  {id:'save',     name:'Saved by the spring',does:'Bounce back onto the road with a folded spring.'},
-  {id:'toolbox',  name:'Full toolbox',       does:'Use every kind of power-up.',            goal:Object.keys(ITEMS).length, of:d=>Object.keys(ITEMS).filter(k=>d.used[k]).length},
+  {id:'save',     name:'Saved by the spring',does:'Bounce back onto the road with a pogo spring.'},
+  {id:'toolbox',  name:'Full toolbox',       does:'Use every kind of weapon.',               goal:Object.keys(ITEMS).length, of:d=>Object.keys(ITEMS).filter(k=>d.used[k]).length},
   {id:'trip',     name:'Road trip',          does:'Drive 50 km.',                           goal:50, of:d=>Math.floor(d.tot.dist/1000)},
   {id:'explorer', name:'Explorer',           does:'Race on 10 different random tracks.',    goal:10, of:d=>d.seeds.length},
   {id:'modes',    name:'All-rounder',        does:'Play every mode.',                       goal:MODES.length, of:d=>MODES.filter(m=>d.modes[m]).length},
@@ -65,6 +65,9 @@ if(!SD||SD.v!==1||typeof SD.tot!=='object')SD=freshStats();
 for(const k of['used','carWins','modes','books','ach','trials','cups'])if(!SD[k]||typeof SD[k]!=='object')SD[k]={};
 for(const k of['seeds','log'])if(!Array.isArray(SD[k]))SD[k]=[];
 SD.tot=Object.assign({},TOT0,SD.tot);
+// power-ups that were reworked into weapons count as the weapon that took their place, so Full toolbox progress carries over;
+// keys of items that are gone stay in the saved data but no longer count toward anything
+for(const[was,now]of[['ink','oil'],['plane','missile'],['eraser','gun']])if(SD.used[was]&&ITEMS[now])SD.used[now]=1;
 let saveT=0;
 const statsSave=()=>{clearTimeout(saveT);saveT=setTimeout(()=>STATS_STORE.save(SD),400)};
 addEventListener('pagehide',()=>STATS_STORE.save(SD));

@@ -97,24 +97,27 @@ The cars are tuned so each wins about a quarter of Classic rounds between CPU dr
 
 Hold a slide for about half a second and straighten up to get a drift boost. The smoke turns yellow, then orange, as the boost charges.
 
-## Power-ups
+## Weapons and gadgets
 
-Drive through a purple gem to pick one up. You hold one at a time. Its icon floats over your car and sits next to your name at the top. When you pick one up, a label says what it does and which key uses it. A red **Incoming!** tag shows over a car that a paper plane is chasing, and a purple **Swap!** tag warns both cars before a **Cut & paste** swap fires.
+Drive through a purple gem to pick one up. You hold one at a time. Its icon floats over your car and sits next to your name at the top. When you pick one up, a label says what it does and which key uses it. A red **Incoming!** tag shows over a car that a Seeker missile is chasing, and a red ring on the road marks where a mortar shell is about to land.
 
-| Item | What it does |
-|---|---|
-| Boost | A burst of speed |
-| Shockwave | Pushes nearby cars and crates away |
-| Ink blot | Dropped behind you; cars that hit it lose grip and spin |
-| Paper plane | Flies down the road after the leader and knocks them sideways |
-| Shield | For 5 seconds you shrug off items and shove harder |
-| Cardboard ramp | Dropped behind you; launches cars into the air and stays on the road |
-| Crate spill | Dumps three pushable cardboard crates behind you |
-| Pink eraser | Fires straight ahead, ricochets off walls and crates, and shoves rivals |
-| Cut & paste | Warns a rival with a short countdown, then swaps positions with them |
-| Folded spring | Hops over hazards and corners, or saves you right after sliding off a ledge |
-| Tracing paper | Turns you translucent for 3.5 seconds so you pass straight through cars, crates and items |
-| Mine | Dropped behind you; arms after 0.6 seconds and blasts nearby cars and crates |
+Every item has a use and a counter, because in Ledge Rush you lose by being knocked off the road or off the screen.
+
+| Item | What it does | How to beat it |
+|---|---|---|
+| Nitro | A burst of speed | It is easy to overshoot the next corner |
+| Rattler | Fires a burst of ten rounds straight ahead. Each hit knocks a car sideways and twists it. The rounds also set off mines and shoot down missiles | Get out of the line of fire, or shield |
+| Seeker | A missile that follows the road to the leader (in battle, the nearest rival) and blows up on the first car it touches | It turns only so fast: swerve late and it flies past and burns out. A car in its path takes the hit instead. Rounds shoot it down |
+| Mortar | Lobs a shell at the car ahead (or down the road if nobody is there). It lands about a second later with a big blast | The red ring shows where: drive out of it |
+| Shock pulse | Blasts away every car close to you | Keep your distance |
+| Mine | Dropped behind you; arms after 0.6 seconds and blows up under the next car, throwing everything near it. Blasts set off other mines close by | Drive round it, hop it, or shoot it |
+| Oil slick | A wide slick poured behind you; the next four cars through it lose their grip and spin | Drive round it, hop it, or shield |
+| Shield | For 5 seconds every weapon bounces off and you are hard to shove | Wait it out |
+| Pogo spring | Hops over oil, mines and corners, or bounces you back onto the road right after sliding off a ledge | |
+
+Weapons work on hills, bridges and drops: rounds climb with the road and fly straight on over a crest or a gap, blasts only reach cars on about the same level (a car on a bridge is safe from a blast on the road underneath), and the Seeker and Mortar aim at the height of their target.
+
+The item set used to be paper-themed (ink blot, paper plane, cardboard ramp, crate spill, pink eraser, cut & paste, tracing paper). Saved progress carries over: an old ink blot, paper plane or eraser use counts as Oil slick, Seeker or Rattler for **Full toolbox**.
 
 ## Records and achievements
 
@@ -134,7 +137,7 @@ Track records are kept in four books: **Classic track**, **Ridge track**, **Rand
 
 Random tracks change every match, so they share one book. Lap records there are ranked by pace (time per metre of track), so a lap on a short track and one on a long track compare fairly, and the track number is shown with the lap.
 
-There are 33 achievements, from finishing a lap and landing in the river to winning a classic match 5 to 0, winning a battle without crashing, using every power-up, beating your own ghost in time trial and winning a Grand Prix against hard CPU drivers. The totals tab counts matches, wins, laps, crashes (on the terrace, in the river, off screen), knock-offs, power-ups, distance and time.
+There are 33 achievements, from finishing a lap and landing in the river to winning a classic match 5 to 0, winning a battle without crashing, using every weapon, beating your own ghost in time trial and winning a Grand Prix against hard CPU drivers. The totals tab counts matches, wins, laps, crashes (on the terrace, in the river, off screen), knock-offs, power-ups, distance and time.
 
 Only human players count; CPU cars set no records. Everything is saved in the browser (`localStorage`, key `lr2-stats`), so each device keeps the records of the players who sit at it. In a network game the host passes each stat on to the device the player is on. **Reset records** in the dialog erases them.
 
@@ -211,7 +214,7 @@ CPU drivers read everything from the track data, so they handle hand-made and ra
 - drops off an open edge onto a lower road that cut a corner without skipping too much of a lap. On Ridge they sometimes take the drop flat out; on Switchback, where the terrace below runs back the other way, they slow down, turn off the edge and swing round on landing;
 - jumps that cut a corner: a crest that, taken flat out with the wheel held straight, flies the car onto a road further round (the Leap canyon). The plan simulates the flight the way the physics does and works out the slowest speed that still makes it; a hard CPU car sometimes goes for it and brakes for the bend instead when it is not fast enough.
 
-While racing they steer around slower cars, crates and dropped hazards, ram rivals toward an open edge in classic and battle (never in practice), and use power-ups when they help: a boost on a clear straight, a mine or ink when someone is right behind, a shield when a plane is coming. A sharp driver keeps a Folded spring to bounce back after sliding off.
+While racing they steer around slower cars, crates and dropped hazards, ram rivals toward an open edge in classic and battle (never in practice), and use weapons when they help: Nitro on a clear straight, the Rattler when a rival is in front, a mortar at the car ahead, a mine or oil when someone is right behind, a shield when a missile or a mortar is coming. They also steer out of a mortar's landing ring. A sharp driver keeps a Folded spring to bounce back after sliding off.
 
 In battle they hunt. Each CPU car picks the nearest rival along the road (a person a little sooner than another CPU car), runs it down when it is ahead and eases off to let it come when it is behind (`BATTLE_WAIT`), then rams it once it is close. Two cars that pick each other always meet, so the field bunches up instead of spreading round the track.
 
@@ -228,17 +231,17 @@ There is no build step. `index.html` holds the page markup and loads `style.css`
 | `js/track.js` | Track recipes (`CLASSIC`, `RIDGE`, `TRACKS`), `sampleLoop`, `shapeHeights`, `analyzeLoop`, `randomTrack` |
 | `js/road.js` | The current track (`N`, `PX`, `PZ`, `PY`, `TX`, `TZ`, `NX`, `NZ`, `HW`, `RAIL`, `CROSS`, `CROSSINGS`, `BRIDGE`), `buildTrack` (road mesh, rails, trestles), and road queries (`nearest`, `surfY`, `slopeAt`, `deckAt`, `baseY`) |
 | `js/cars.js` | Car models, wreck flames, dents, and the lobby car previews |
-| `js/props.js` | Meshes for pickups and items on the road, paper particles, tyre marks |
+| `js/props.js` | Meshes for pickups, weapons and hazards, particles, tyre marks |
 | `js/theme.js` | Track themes (`THEMES`): sky, fog, lights and scenery colours, night car lights and lamps, snow |
 | `js/input.js` | Keyboard layouts (`KB`), key binding, gamepads, steering styles, `readInput` |
-| `js/game.js` | Game state, the lobby, modes and track choice, the help dialog, the power-up table (`ITEMS`) |
+| `js/game.js` | Game state, the lobby, modes and track choice, the help dialog, the weapon table (`ITEMS`) |
 | `js/cup.js` | Grand Prix: the cups (`CUPS`), round scoring (`cupAward`), the points table, the podium and its camera |
 | `js/trial.js` | Time trial: ghosts (`lr2-ghosts`), lap and split timing (`trialRules`, `trialLap`), the ghost car (`ghostSync`) |
 | `js/records.js` | Records, achievements and totals (`STATS_STORE`) |
 | `js/net.js` | Effects (`emit`, which the host plays and passes on) and network play (`NETCFG`, pairing, hosting, joining, messages) |
 | `js/bots.js` | CPU drivers: the difficulty levels (`BOTLEVEL`, the lobby's CPU button), the plan worked out from the track data (`makePlan`: racing line, corner speeds, crests, drift bends, ridge shortcuts), and driving and power-up choices (`botInput`, `botWantsItem`) |
 | `js/physics.js` | `drive`, `collide`, `track` (moving, falling and landing), `trackProg` (laps) |
-| `js/items.js` | Power-ups: picking up, using, and updating them on the road |
+| `js/items.js` | Weapons and gadgets: picking up, using, and updating rounds, missiles, mortar shells, oil and mines (`blast` is the shared explosion) |
 | `js/round.js` | Round flow: the classic camera, eliminations, respawns, `update` (one fixed step) |
 | `js/battle.js` | Battle scoring and one view per player |
 | `js/render.js` | Drawing: syncing meshes, tags and badges, the PS1 post filter, the frame loop |
@@ -275,6 +278,7 @@ The test files run one at a time (`--test-concurrency=1`, Node 20.10 or newer), 
 - the Theme button cycles day, night and winter and is remembered; night and winter draw without errors in classic and four-way split-screen battle, night cars have their headlights on, cars drive exactly the same in every theme, and a network guest takes the host's theme without saving it;
 - four CPU cars (one of each type) each do two laps at racing pace on every hand-made track and on five random tracks, hard CPU drivers lap faster than easy ones, a hard one takes the Ridge and Switchback drops on purpose, the plan finds the drops and the Leap jump in the track data, the lobby's CPU button cycles and is remembered, a classic match and a two-minute battle run to the end, and battle CPU cars spend most of their time near a rival and score knock-offs;
 - a car under a bridge shows through the deck in its colour while a car in the open looks the same with its silhouette on; the round-winning slow motion slows frames but not the game clock; the countdown numbers bounce in;
+- every weapon has a name, icon, sound, Help entry and CPU rule; a Rattler burst knocks the car ahead sideways and a shield stops it; rounds set off a mine and shoot down a missile; a Seeker hits the leader and one that has flown past burns out; a Mortar shows its ring while in the air, hits the car it aimed at and misses one that drove out; an Oil slick spins four cars and wears out; on Classic and Pretzel a blast under a bridge leaves the car on the deck alone and rounds stay on their level; on Leap rounds fly level over the canyon; a network guest draws the host's missiles, rounds, shells, rings, oil and mines; old saved power-up use carries over; and hard CPU drivers use every weapon in a battle;
 - sound waits for a key press, then a whole match plays engines, countdown, stings, hits and item sounds; the Sound button setting survives a reload; and in split-screen each player's car is panned to their side.
 
 `test/net.test.js` plays network games with two and three browser pages at once, each its own browser context, with the frame loop running for real. Static hosting is checked against a small stand-in for the PeerJS pairing server that follows the PeerJS protocol (the public one cannot be reached from the test). It checks:

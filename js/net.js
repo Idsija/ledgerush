@@ -14,7 +14,7 @@ const NETCFG={
   lost:5000,                                     // a guest that hears nothing from the host this long (ms) starts getting back in
   drop:10000,                                    // the host hands the cars of a device it has not heard from this long to CPU drivers
   retry:30000};                                  // how long a guest keeps trying to get back into the game
-const NETV=5,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
+const NETV=6,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
 const net={role:null,kind:'',sig:null,pending:null,pick:null,code:'',status:'',warn:false,busy:false,peers:new Map(),host:null,
   me:0,mid:0,seq:0,lastSeq:0,sendT:0,snapT:0,fxq:[],fresh:false,lobbyOk:false,joinT:0,ui:['','',''],
   gv:'',gvP:null,tok:'',key:'',btok:'',recon:null,away:new Map(),hostAway:false,hostRecon:false,trackKey:'',quiet:false,
@@ -47,10 +47,10 @@ const FX={
   burst:(x,z,col,n,sp,y)=>burst(x,z,col,Math.min(n,40),sp,fxY(x,z,y===undefined?1:y)),
   ring:(x,z,max,col,y=.5)=>ring(x,z,max,col,fxY(x,z,y)),
   sparks:(x,z)=>{const y=fxY(x,z,1);for(let k=0;k<6;k++)puff(x,y,z,0xffd75e,(Math.random()-.5)*14,4+Math.random()*5,(Math.random()-.5)*14,.45,.25,25)},
-  splat:(x,z)=>{const y=fxY(x,z,.6);for(let k=0;k<8;k++)puff(x,y,z,0x1b1830,(Math.random()-.5)*10,3+Math.random()*4,(Math.random()-.5)*10,.5,.3,25)},
+  splat:(x,z)=>{const y=fxY(x,z,.6);for(let k=0;k<8;k++)puff(x,y,z,k%3?0x120f14:0x5b4f8a,(Math.random()-.5)*10,3+Math.random()*4,(Math.random()-.5)*10,.5,.3,25)},
   mine:(x,z)=>{const y=fxY(x,z,0);ring(x,z,11,0xff5a22,y+.5);ring(x,z,6.5,0xffe033,y+.5);burst(x,z,0xff6a1f,18,18,y+1.2);burst(x,z,0x2b2622,10,12,y+1)},
   hop:(x,z,y=.3)=>{y=fxY(x,z,y);ring(x,z,5,0x2ec49c,y);burst(x,z,0x2ec49c,8,9,y+.4)},
-  swap:(x,z)=>{const y=fxY(x,z,0);ring(x,z,8,0xd43cb0,y+.5);burst(x,z,0xd43cb0,12,14,y+1.1);burst(x,z,0xf7d21c,8,12,y+1.2)},
+  tink:(x,z)=>{const y=fxY(x,z,1);for(let k=0;k<3;k++)puff(x,y,z,k?0xffd75e:0xffffff,(Math.random()-.5)*10,3+Math.random()*4,(Math.random()-.5)*10,.25,.18,25)},
   out:slot=>{if(NAMES[slot])toast(NAMES[slot]+' is out!',CSS[slot])},
   ko:(a,b)=>{if(NAMES[a]&&NAMES[b])toast(NAMES[a]+' knocked '+NAMES[b]+' off!',CSS[a])},
   fell:slot=>{if(NAMES[slot])toast(NAMES[slot]+' fell off',CSS[slot])},
@@ -280,15 +280,14 @@ function netSnapshot(){
   return{t:'s',mid:net.mid,n:++net.seq,ht:Math.round(performance.now()),st:state,tm:r2(timer),rt:r2(roundTime),ld:leader?leader.slot:0,sh:r2(shake),
     ui:[$('big').textContent,$('small').textContent,$('big').style.color],
     c:cars.map(c=>[r2(c.x),r2(c.y),r2(c.z),r3(c.h),r1(c.vx),r1(c.vz),r2(c.w),(c.alive?1:0)|(c.falling?2:0)|(c.off?4:0)|(c.crashed?8:0)|(c.mesh.root.visible?16:0)|(c.overRoad?32:0),r2(c.steer||0),r1(c.vr||0),r1(c.vf||0),
-      r2(c.charge||0),r2(c.boostT||0),r2(c.shieldT||0),r2(c.slickT||0),c.item?ITEMKEYS.indexOf(c.item)+1:0,c.points,r2(c.offT||0),c.idx,c.crashes,c.score,r2(c.phaseT||0),r2(c.springT||0),r1(c.vy||0),r2(c.hitA||0),r2(c.hitK||0),c.hits|0,
+      r2(c.charge||0),r2(c.boostT||0),r2(c.shieldT||0),r2(c.slickT||0),c.item?ITEMKEYS.indexOf(c.item)+1:0,c.points,r2(c.offT||0),c.idx,c.crashes,c.score,c.gunN|0,r2(c.springT||0),r1(c.vy||0),r2(c.hitA||0),r2(c.hitK||0),c.hits|0,
       c.netIn&&c.netIn.q>=0?c.netIn.q+c.netIn.used-1:-1,r3(c.knockT||0)]),
     b:crates.map(b=>[r2(b.x),r2(b.y),r2(b.z),r2(b.h),(b.alive?1:0)|(b.falling?2:0)|(b.crashed?8:0)|(b.mesh.root.visible?16:0)]),
-    dc:dropCrates.map(b=>[b.id,r2(b.x),r2(b.y),r2(b.z),r2(b.h),(b.alive?1:0)|(b.falling?2:0)|(b.crashed?8:0)|(b.mesh.root.visible?16:0)]),
     p:pickups.map(p=>p.t>0?0:1).join(''),
     hz:hazards.map(h=>[h.id,h.k,r1(h.x),r1(h.z),r2(h.rot),h.arm<=0?1:0,r2(h.y)]),
-    pl:planes.map(p=>[p.id,r2(p.x),r2(p.z),r2(p.h),p.t.slot,r2(p.y)]),
-    er:erasers.map(e=>[e.id,r2(e.x),r2(e.z),r2(e.spin),r2(e.y)]),
-    sw:swaps.map(s=>[s.a.slot,s.b.slot,r2(s.t)]),gp:cupOn&&cupInfo?cupInfo:0};
+    ms:missiles.map(p=>[p.id,r2(p.x),r2(p.z),r2(p.h),p.missed?-1:p.t.slot,r2(p.y)]),
+    sh:shots.map(s=>[s.id,r2(s.x),r2(s.z),r1(s.vx),r1(s.vz),r2(s.y)]),
+    mo:mortars.map(m=>[m.id,r2(m.x),r2(m.y),r2(m.z),r1(m.tx),r2(m.ty),r1(m.tz),r2(m.t/m.T)]),gp:cupOn&&cupInfo?cupInfo:0};
 }
 
 // ---------- joining ----------
@@ -512,7 +511,7 @@ function netSnap(m){
     const ox=c.x,oz=c.z,fell=c.falling,wreck=c.crashed,item=ITEMKEYS[a[15]-1]||null,alive=!!(a[7]&1);
     c.x=a[0];c.y=a[1];c.z=a[2];c.h=a[3];c.vx=a[4];c.vz=a[5];c.w=a[6];c.falling=!!(a[7]&2);c.off=!!(a[7]&4);c.crashed=!!(a[7]&8);c.overRoad=!!(a[7]&32);
     c.steer=a[8];c.vr=a[9];c.vf=a[10];c.slip=Math.abs(a[9]);c.charge=a[11];c.boostT=a[12];c.shieldT=a[13];c.slickT=a[14];c.offT=a[17];c.idx=wrapI(a[18]);if(!c.falling&&!c.crashed)c.gy=surfY(c.idx,c.x,c.z);
-    c.phaseT=a[21];c.springT=a[22];c.vy=a[23];if(a.length>=27){c.hitA=a[24];c.hitK=a[25];c.hits=a[26]}
+    c.gunN=a[21];c.springT=a[22];c.vy=a[23];if(a.length>=27){c.hitA=a[24];c.hitK=a[25];c.hits=a[26]}
     if(a.length>=29)c.knockT=a[28];
     if(c.falling&&!fell){c.spin=spinOf();if(c.mesh.contact)c.mesh.contact.visible=false}
     if(c.crashed&&!wreck){c.crashT=0;wreckLook(c)}
@@ -529,32 +528,29 @@ function netSnap(m){
     if(b.falling&&!fell)b.spin=spinOf();
     if(b.crashed&&!wreck)b.crashT=0;
     if((wreck&&!b.crashed)||(fell&&!b.falling))resetLook(b)});
-  const dc=(Array.isArray(m.dc)?m.dc:[]).filter(a=>Array.isArray(a)&&a.length>=6&&a.every(Number.isFinite)).slice(0,24);
-  dropCrates=dropCrates.filter(b=>{if(dc.some(a=>a[0]===b.id))return true;scene.remove(b.mesh.root);return false});
-  for(const a of dc){let b=dropCrates.find(k=>k.id===a[0]);
-    if(!b){b=newBody({id:a[0],crate:true,temp:true,mesh:crateMesh()});dropCrates.push(b)}
-    const fell=b.falling,wreck=b.crashed;b.x=a[1];b.y=a[2];b.z=a[3];b.h=a[4];b.alive=!!(a[5]&1);b.falling=!!(a[5]&2);b.crashed=!!(a[5]&8);b.mesh.root.visible=!!(a[5]&16);
-    if(b.falling&&!fell)b.spin=spinOf();
-    if(b.crashed&&!wreck)b.crashT=0;
-    if((wreck&&!b.crashed)||(fell&&!b.falling))resetLook(b)}
   if(typeof m.p==='string')pickups.forEach((p,i)=>p.t=m.p[i]==='1'?0:1);
   const hz=(Array.isArray(m.hz)?m.hz:[]).filter(a=>Array.isArray(a)&&a.length>=6&&a.every(Number.isFinite)).slice(0,36);
   hazards=hazards.filter(h=>{if(hz.some(a=>a[0]===h.id))return true;scene.remove(h.mesh);return false});
   for(const a of hz){let h=hazards.find(k=>k.id===a[0]);
     if(!h){const k=a[1]|0,mesh=hazMesh(k),y=+a[6]||0;mesh.position.set(a[2],y+.08,a[3]);mesh.rotation.y=a[4];h={id:a[0],k,x:a[2],y,z:a[3],rot:a[4],armed:!!a[5],mesh};hazards.push(h)}
     else h.armed=!!a[5]}
-  const pl=(Array.isArray(m.pl)?m.pl:[]).filter(a=>Array.isArray(a)&&a.length>=5&&a.every(Number.isFinite)).slice(0,12);
-  planes=planes.filter(q=>{if(pl.some(a=>a[0]===q.id))return true;scene.remove(q.mesh);return false});
-  for(const a of pl){let q=planes.find(k=>k.id===a[0]);
-    if(!q){const mesh=new THREE.Mesh(planeG,lam(WHITE));mesh.castShadow=true;scene.add(mesh);q={id:a[0],mesh};planes.push(q)}
-    q.x=a[1];q.z=a[2];q.h=a[3];q.t=cars[a[4]]||null;q.y=+a[5]||1.8;q.mesh.position.set(q.x,q.y,q.z);q.mesh.rotation.y=q.h}
-  const er=(Array.isArray(m.er)?m.er:[]).filter(a=>Array.isArray(a)&&a.length>=4&&a.every(Number.isFinite)).slice(0,16);
-  erasers=erasers.filter(e=>{if(er.some(a=>a[0]===e.id))return true;scene.remove(e.mesh);return false});
-  for(const a of er){let e=erasers.find(k=>k.id===a[0]);
-    if(!e){const mesh=eraserMesh();e={id:a[0],mesh};erasers.push(e)}
-    e.x=a[1];e.z=a[2];e.spin=a[3];e.y=+a[4]||0;e.mesh.position.set(e.x,e.y+.08,e.z);e.mesh.rotation.y=e.spin}
-  const sw=(Array.isArray(m.sw)?m.sw:[]).filter(a=>Array.isArray(a)&&a.length>=3&&a.every(Number.isFinite)).slice(0,4);
-  swaps=sw.map(a=>({a:cars[a[0]],b:cars[a[1]],t:a[2]})).filter(s=>s.a&&s.b);
+  // things in the air: one list each, matched by id; new ones get a mesh, gone ones lose it
+  const list=(v,len,max)=>(Array.isArray(v)?v:[]).filter(a=>Array.isArray(a)&&a.length>=len&&a.every(Number.isFinite)).slice(0,max);
+  const ms=list(m.ms,6,12);
+  missiles=missiles.filter(q=>{if(ms.some(a=>a[0]===q.id))return true;scene.remove(q.mesh);return false});
+  for(const a of ms){let q=missiles.find(k=>k.id===a[0]);
+    if(!q){q={id:a[0],mesh:missileMesh()};missiles.push(q)}
+    q.x=a[1];q.z=a[2];q.h=a[3];q.missed=a[4]<0;q.t=cars[a[4]]||null;q.y=a[5];q.mesh.position.set(q.x,q.y,q.z);q.mesh.rotation.y=q.h}
+  const sh=list(m.sh,6,60);
+  shots=shots.filter(s=>{if(sh.some(a=>a[0]===s.id))return true;scene.remove(s.mesh);return false});
+  for(const a of sh){let s=shots.find(k=>k.id===a[0]);
+    if(!s){s={id:a[0],mesh:shotMesh()};shots.push(s)}
+    s.x=a[1];s.z=a[2];s.vx=a[3];s.vz=a[4];s.y=a[5];s.mesh.position.set(s.x,s.y,s.z);s.mesh.rotation.y=Math.atan2(s.vx,s.vz)}
+  const mo=list(m.mo,8,12);
+  mortars=mortars.filter(q=>{if(mo.some(a=>a[0]===q.id))return true;scene.remove(q.mesh);scene.remove(q.mark);return false});
+  for(const a of mo){let q=mortars.find(k=>k.id===a[0]);
+    if(!q){q={id:a[0],mesh:shellMesh(),mark:markMesh(),T:1};mortars.push(q)}
+    q.x=a[1];q.y=a[2];q.z=a[3];q.tx=a[4];q.ty=a[5];q.tz=a[6];q.t=a[7];q.mesh.position.set(q.x,q.y,q.z);q.mark.position.set(q.tx,q.ty+.12,q.tz)}
   if(Array.isArray(m.ui)){
     const big=String(m.ui[0]||'').slice(0,60),col=/^(rgb\(\d+, ?\d+, ?\d+\)|#[0-9a-f]{3,8})$/i.test(m.ui[2])?m.ui[2]:'';
     // the countdown names this device's own players and keys; the rest is the host's wording
@@ -570,9 +566,7 @@ function netSnap(m){
     if(net.lastHt)net.gap+=(clamp(ht-net.lastHt,1,250)-net.gap)*.1;net.lastHt=ht;
     net.delay=clamp(net.gap*1.25+net.jit*2.5+4,18,160);
     const pose=b=>[b.x,b.y,b.z,b.h],o={};
-    for(const b of dropCrates)o['d'+b.id]=pose(b);
-    for(const q of planes)o['p'+q.id]=pose(q);
-    for(const e of erasers)o['e'+e.id]=[e.x,e.y,e.z,e.spin];
+    for(const q of missiles)o['m'+q.id]=pose(q);
     net.buf.push({t:ht,c:cars.map(c=>c.mine?null:[c.x,c.y,c.z,c.h,c.vx,c.vz]),b:crates.map(pose),o});
     while(net.buf.length>48||net.buf.length>2&&ht-net.buf[0].t>1500)net.buf.shift();
   }
@@ -591,9 +585,7 @@ function netPose(){
     mix(p,b&&b.c[j],c,c.alive&&!c.crashed);
     if(!c.falling&&!c.crashed){c.idx=nearest(c.x,c.z,c.idx,6);c.gy=surfY(c.idx,c.x,c.z)}});
   crates.forEach((c,j)=>{const p=a.b[j];if(p)mix(p,b&&b.b[j],c,false)});
-  for(const d of dropCrates){const p=a.o['d'+d.id];if(p)mix(p,b&&b.o['d'+d.id],d,false)}
-  for(const q of planes){const p=a.o['p'+q.id];if(p){mix(p,b&&b.o['p'+q.id],q,false);q.mesh.position.set(q.x,q.y,q.z);q.mesh.rotation.y=q.h}}
-  for(const e of erasers){const p=a.o['e'+e.id];if(p){const s=e.spin;mix(p,b&&b.o['e'+e.id],e,false);e.spin=s;e.mesh.position.set(e.x,e.y+.08,e.z)}}
+  for(const q of missiles){const p=a.o['m'+q.id];if(p){mix(p,b&&b.o['m'+q.id],q,false);q.mesh.position.set(q.x,q.y,q.z);q.mesh.rotation.y=q.h}}
 }
 // this device's own car can be driven here: on the road and in the race
 const netCanPredict=c=>c.mine&&c.alive&&!c.falling&&!c.crashed&&(state==='race'||state==='roundover');
@@ -651,11 +643,11 @@ function netGuestUpdate(dt){
           if(up>.02){c.vy-=G*dt;c.y=Math.max(c.gy,c.y+c.vy*dt)}else c.y=c.gy}}}
     c.ox*=ease;c.oz*=ease;c.oh*=ease;
     c.x+=c.ox;c.z+=c.oz;c.h+=c.oh}
-  for(const b of cars.concat(crates,dropCrates))if(b.crashed)b.crashT+=dt; // keeps the wreck animation running
+  for(const b of cars.concat(crates))if(b.crashed)b.crashT+=dt; // keeps the wreck animation running
   for(const p of pickups){p.mesh.visible=p.t<=0;if(p.t<=0){p.mesh.rotation.y+=dt*2.2;p.mesh.position.y=p.y+1.6+Math.sin(roundTime*3+p.i)*.25}}
-  for(const p of planes)if(Math.random()<dt*45)puff(p.x,p.y-.2,p.z,0xffffff,0,.5,0,.35,.3,0);
-  for(const e of erasers){e.spin+=dt*11;e.mesh.rotation.y=e.spin;if(Math.random()<dt*22)puff(e.x,e.y+.4,e.z,0xe98290,0,.6,0,.3,.25,0)}
-  for(const s of swaps)s.t=Math.max(0,s.t-dt);
+  for(const p of missiles)if(Math.random()<dt*45)puff(p.x-Math.sin(p.h)*1.4,p.y,p.z-Math.cos(p.h)*1.4,Math.random()<.4?0xff8a1f:0xb8bcc2,0,.5,0,.35,.3,0);
+  for(const s of shots){s.x+=s.vx*dt;s.z+=s.vz*dt;s.mesh.position.set(s.x,s.y,s.z)}
+  for(const q of mortars)if(Math.random()<dt*30)puff(q.x,q.y,q.z,0x8f8f86,0,.4,0,.35,.3,0);
   if(state==='race'||state==='roundover')roundTime+=dt;
   if(battle)frameViews(dt);else frameCamera(dt);
   for(const c of cars)if(c.alive){ndc.set(c.x,c.y+.6,c.z).project(camera);c.edgeX=ndc.x;c.edgeY=ndc.y}
