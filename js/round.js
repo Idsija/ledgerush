@@ -85,8 +85,11 @@ function eliminate(c,showBurst,keepWreck){
   }
   if(!keepWreck)c.mesh.root.visible=false;
 }
-// practice: put a car back on the road just behind the leader. battle: back where it last had grip
+// practice: put a car back on the road just behind the leader. battle: back where it last had grip, or, when the
+// nearest rival is far from there, on the road a little behind that rival so the fight goes on (BRESPAWN)
+const BRESPAWN={far:110,back:55}; // metres along the road
 function respawn(c){
+  if(battle){const rv=battleRival(c);if(rv){let j=wrapI(rv.safe-Math.round(BRESPAWN.back/SPACING));for(let k=0;k<40&&CROSS[j];k++)j=wrapI(j-1);c.safe=j;c.reIdx=undefined}}
   const ref=!battle&&leader&&leader!==c&&leader.alive&&!leader.falling?leader:null,item=c.item;
   // falling again soon after a respawn at about the same spot: start further back each time, for a run-up
   const again=!ref&&c.reIdx!==undefined&&roundTime-c.reT<9&&Math.abs(wrapA((c.safe-c.reIdx)/N*2*Math.PI))<40/N*2*Math.PI;
@@ -109,16 +112,11 @@ function update(dt){
   else if(state==='roundover'){roundTime+=dt;timer-=dt;if(timer<=0)endRound()}
   for(const c of cars){
     if(!c.alive)continue;
-    if(c.falling){ // brief coyote window: Folded spring lets you hop back onto the road right after sliding off
-      if(state==='race'&&!c.crashed&&c.item==='spring'&&c.fallT<=.28){
-        const inp=readInput(c);
-        if(inp.item&&!c.itemPrev)useItem(c);
-        c.itemPrev=inp.item;
-      }
+    if(c.falling){
       if(c.falling&&state==='race')assistSave(c);
       continue;
     }
-    const inp=live?readInput(c):NOINPUT;
+    const inp=live?dazzle(c,readInput(c)):NOINPUT;
     drive(c,inp,dt);
     if(c.assist)assistKeep(c,dt);
     if(state==='race'&&inp.item&&!c.itemPrev){if(trial)trialReset(c,'Lap restarted');else useItem(c)}
@@ -136,7 +134,7 @@ function update(dt){
   if(state==='race')for(const c of cars)if(c.alive)runStats(c,dt);
   if(battle)frameViews(dt);else frameCamera(dt);
   if(state!=='race')return;
-  if(battle){battleRules();return}
+  if(battle){battleRules(dt);return}
   if(trial){trialRules();return}
   const outBefore=cars.filter(c=>!c.alive).length; // grand prix: a car that goes out now outlasted these
   for(const c of cars){if(!c.alive)continue;

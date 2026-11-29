@@ -40,7 +40,7 @@ const ACHS=[
   {id:'speed',    name:'Paper rocket',       does:'Hit 195 km/h.'},
   {id:'air',      name:'Frequent flyer',     does:'Stay in the air for 1 second.'},
   {id:'drift',    name:'Drift artist',       does:'Hold one drift for 3 seconds.'},
-  {id:'save',     name:'Saved by the spring',does:'Bounce back onto the road with a pogo spring.'},
+  {id:'save',     name:'Saved by Assist',does:'Slide off the road and get bounced back by Assist.'},
   {id:'toolbox',  name:'Full toolbox',       does:'Use every kind of weapon.',               goal:Object.keys(ITEMS).length, of:d=>Object.keys(ITEMS).filter(k=>d.used[k]).length},
   {id:'trip',     name:'Road trip',          does:'Drive 50 km.',                           goal:50, of:d=>Math.floor(d.tot.dist/1000)},
   {id:'explorer', name:'Explorer',           does:'Race on 10 different random tracks.',    goal:10, of:d=>d.seeds.length},
@@ -235,7 +235,7 @@ function renderRecs(){
     const hm=ms=>{const m=Math.round(ms/60000);return Math.floor(m/60)+' h '+(m%60)+' min'};
     const rows=[['Matches played',T.matches],['Matches won',T.wins],['Rounds won (classic)',T.roundWins],['Laps finished',T.laps],
       ['Crashes',`${T.deaths} <span class="dim">(${T.pancake} on the terrace, ${T.splash} in the river, ${T.offscreen} off screen)</span>`],
-      ['Knock-offs',T.kos],['Power-ups used',T.items],['Gems picked up',T.gems],['Spring saves',T.saves],
+      ['Knock-offs',T.kos],['Power-ups used',T.items],['Gems picked up',T.gems],['Assist saves',T.saves],
       ['Distance driven',(T.dist/1000).toFixed(1)+' km'],['Time driving',hm(T.time)],['Random tracks raced',SD.seeds.length],['Network games',T.net],
       ['Wins by car',SPECS.map(s=>s.name+' '+(SD.carWins[s.id]||0)).join(' · ')]];
     h='<div class="scroll"><table><tbody>'+rows.map(r=>`<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')+'</tbody></table></div>'+

@@ -6,12 +6,12 @@
 // and rounds shoot it down. Mortar: three shells, each landing ring shows just before it lands. Mines (armed after a second,
 // a red light) and the Oil slick trail: dropped behind, so drive round them or hop them. Scattergun: blasts out of both
 // sides, so don't sit beside a car. Flamethrower, Barrel bomb and Flash: see js/arsenal.js. Shield blocks all of them.
-// Pogo spring hops, or saves a fall. Knocked-out cars get an Airstrike (js/arsenal.js).
+// Knocked-out cars get an Airstrike (js/arsenal.js).
 // in battle the nearest rival along the road; in classic the leader, or the nearest rival when you lead
 function pickRival(c){
   const rivals=cars.filter(k=>k!==c&&k.alive&&!k.falling);if(!rivals.length)return null;
   const gap=p=>{const d=((p.idx-c.idx)%N+N)%N;return Math.min(d,N-d)};
-  return battle?rivals.sort((p,q)=>gap(p)-gap(q))[0]:leader&&leader!==c&&leader.alive&&!leader.falling?leader:rivals.sort((p,q)=>Math.abs(p.prog-c.prog)-Math.abs(q.prog-c.prog))[0];
+  return battle?rivals.sort((p,q)=>(q.camping?1:0)-(p.camping?1:0)||gap(p)-gap(q))[0]:leader&&leader!==c&&leader.alive&&!leader.falling?leader:rivals.sort((p,q)=>Math.abs(p.prog-c.prog)-Math.abs(q.prog-c.prog))[0];
 }
 // the nearest rival in front of c, between lo and hi along its heading and inside a widening cone
 function rivalAhead(c,lo,hi){
@@ -61,10 +61,10 @@ function detonateMine(h){
 }
 // the chances of each power-up from a gem: what helps depends on where you are
 const ROLL={
-  solo:  {hook:2,spring:3,gun:2,mortar:2,mine:2,oil:1,shield:1,scatter:2},
-  battle:{gun:3,mine:2,scatter:3,mortar:2,missile:2,oil:2,hook:1,shield:2,spring:1,flame:2,drum:2,flash:1},
-  lead:  {oil:3,mine:3,drum:3,flame:2,shield:2,gun:1,scatter:2,flash:2,spring:1},
-  chase: {hook:2,missile:3,gun:3,mortar:3,spring:1,scatter:2,shield:1,flash:2,flame:1,mine:1,oil:1}};
+  solo:  {hook:2,gun:3,mortar:2,mine:2,oil:1,shield:1,scatter:2},
+  battle:{gun:3,mine:2,scatter:3,mortar:2,missile:2,oil:2,hook:1,shield:2,flame:2,drum:2,flash:1},
+  lead:  {oil:3,mine:3,drum:3,flame:2,shield:2,gun:1,scatter:2,flash:2},
+  chase: {hook:2,missile:3,gun:3,mortar:3,scatter:2,shield:1,flash:2,flame:1,mine:1,oil:1}};
 // what a pickup on the road holds is settled when it appears, so you can see it and choose: in battle the battle odds,
 // in a race the leader's and the chasers' odds together (anyone may reach it first). Of a pair side by side, the two differ.
 function rollPickup(p){
@@ -86,13 +86,16 @@ function rollItem(c){
 }
 // Rattler: a stream of rounds; aim: how far (radians) a lock bends the stream toward its target; range: laser sight and lock
 const GUN={rounds:50,every:.045,speed:125,life:.45,push:1.25,spin:.45,aim:.12,range:60},
-  SCAT={range:15,cone:.72,pow:34,lift:13},                       // Scattergun: a blast out of each side (cone: half-angle, radians); lift: how high a light car flies
+  SCAT={range:18,cone:.72,pow:34,lift:13,shells:3,gap:.35,combo:2.5,mult:[1,1.4,2],aim:.8}, // Scattergun: a blast out of each side (cone: half-angle,
+       // radians); lift: how high a light car flies. Three shells a pickup, one a press (gap: seconds between); the same car hit again
+       // within `combo` seconds is thrown harder each time (mult)
   HOOK={reach:75,T:1.1,pull:70,drag:.35,max:1.3},                 // Grapple: how far it reaches (along the road), how long it pulls, how hard
   MIS={speed:64,turn:4.2,life:8,R:8,pow:1.3,range:120},          // Seeker missile; range: how far its laser sight locks on
   MOR={T:.7,pow:1.1,n:3,every:.22,spread:2.5,walk:4,clear:3,direct:2.6,hit:1.7}, // Mortar: flight time, shells, seconds between them, aim
        // scatter, metres each shell lands past the one before, and how far past the shooter's own blast reach a ring must stay; a shell
        // landing within `direct` of a car hits it with `hit` times the power
-  MINE={n:3,every:.32,arm:1},                                    // Mines: how many, seconds between them, seconds before each is armed
+  MINE={n:3,every:.32,arm:1,r:3.4,spread:2.6},                   // Mines: how many, seconds between them, seconds before each is armed,
+       // how close a car sets one off, and how far to each side they go (left, middle, right: across the road)
   OIL={n:8,every:.11,r:2.5,life:14,hits:3};                      // Oil slick: a trail of n small pools
 function useItem(c){
   const it=c.item,fx=Math.sin(c.h),fz=Math.cos(c.h);if(!it)return;
@@ -104,21 +107,15 @@ function useItem(c){
   }else if(it==='gun'){c.gunN=GUN.rounds;c.gunT=0;c.gunSd=Math.random()<.5?-1:1;rumble(c,.3,500)}
   else if(it==='mortar'){c.morN=MOR.n;c.morT=0;c.morK=0} // three shells, one after another (updateArsenal)
   else if(it==='hook')fireHook(c);
-  else if(it==='scatter')fireScatter(c);else if(it==='oil'){c.oilN=OIL.n;c.oilT=0} // a trail of pools behind you (updateArsenal)
+  else if(it==='scatter'){{const g=roundTime-(c.scatAt??-9);if(g>=0&&g<SCAT.gap)return}fireScatter(c);c.scatAt=roundTime;c.scatN=(c.scatN>0?c.scatN:SCAT.shells)-1;
+    if(c.scatN>0){sev(c,'item',ITEMKEYS.indexOf(it));renderChips();return}} // shells left: keep it
+  else if(it==='oil'){c.oilN=OIL.n;c.oilT=0} // a trail of pools behind you (updateArsenal)
   else if(it==='shield'){c.shieldT=5;emit('ring',c.x,c.z,4,0x58c8ff)}
-  else if(it==='spring'){
-    c.springT=.38;c.charge=0;
-    if(c.falling)ledgeSave(c);
-    else{
-      c.vy=20;c.y=Math.max(c.y,c.gy+.15);
-      if(c.vf<22){c.vx+=fx*8;c.vz+=fz*8}
-      emit('hop',c.x,c.z,Math.max(.2,c.y-c.gy));rumble(c,.4,150);
-    }
-  }else if(it==='mine'){c.mineN=MINE.n;c.mineT=0} // dropped one after another (updateArsenal)
+  else if(it==='mine'){c.mineN=MINE.n;c.mineT=0} // dropped one after another (updateArsenal)
   else useArsenal(c,it); // flamethrower, barrel bomb, flash (js/arsenal.js)
   sev(c,'item',ITEMKEYS.indexOf(it));c.item=null;renderChips();
 }
-// coyote ledge save (Pogo spring, or Assist): cancel the fall and arc back toward the road it slid off
+// coyote ledge save (Assist): cancel the fall and arc back toward the road it slid off
 function ledgeSave(c){
   c.springT=.38;c.falling=false;c.fallT=0;c.y=Math.max(c.y,c.gy+.35);c.vy=21;
   if(c.mesh.rig){c.mesh.rig.rotation.set(0,0,0);c.mesh.contact.visible=true}
@@ -152,7 +149,13 @@ function fireScatter(c){
   shake=Math.min(1,shake+.3);rumble(c,.6,160);
   const hitAny=new Set();
   for(const s of[-1,1]){
-    const ux=rx*s,uz=rz*s,mx=c.x+ux*c.spec.rad,mz=c.z+uz*c.spec.rad;
+    // each side's blast swings up to SCAT.aim toward the nearest rival on that side, ahead or behind
+    let ux=rx*s,uz=rz*s,ba=0,bd=1e9;
+    for(const o of cars){if(o===c||!o.alive||o.falling||Math.abs(o.y-c.y)>3)continue;
+      const dx=o.x-c.x,dz=o.z-c.z,d=Math.hypot(dx,dz);if(d>SCAT.range+3||d<.5||dx*ux+dz*uz<=0||d>=bd)continue;
+      bd=d;ba=clamp(Math.atan2(dx*uz-dz*ux,dx*ux+dz*uz),-SCAT.aim,SCAT.aim)}
+    if(ba){const ca=Math.cos(ba),sa=Math.sin(ba),nx=ux*ca+uz*sa,nz=-ux*sa+uz*ca;ux=nx;uz=nz}
+    const mx=c.x+ux*c.spec.rad,mz=c.z+uz*c.spec.rad;
     for(let k=0;k<5;k++){const a=Math.atan2(ux,uz)+(k/4-.5)*SCAT.cone*1.4,d=4+(k%3)*3.5;emit('sparks',mx+Math.sin(a)*d,mz+Math.cos(a)*d)}
     emit('burst',mx+ux*3,mz+uz*3,0xffb13b,14,20,1);emit('ring',mx+ux*4,mz+uz*4,6,0xffd75e);
     const inCone=(x,z,y,r=0)=>{const dx=x-mx,dz=z-mz,d=Math.hypot(dx,dz);if(d>SCAT.range+r||Math.abs(y-c.y)>3)return null;
@@ -161,11 +164,13 @@ function fireScatter(c){
       if(b===c||hitAny.has(b)||!b.alive||b.falling)continue;const q=inCone(b.x,b.z,b.y,b.cr);if(!q)continue;
       hitAny.add(b);
       if(b.shieldT>0){emit('sparks',b.x,b.z);continue}
-      const f=1-Math.min(1,q.d/(SCAT.range+b.cr)),p=(SCAT.pow*WPN.pow*(.35+.65*f))/Math.sqrt(b.m);
+      // hit again by the same car soon after: thrown harder each time
+      const n=b.scatBy===c&&roundTime>=b.scatAt&&roundTime-b.scatAt<SCAT.combo?Math.min(SCAT.mult.length-1,(b.scatK|0)+1):0;b.scatBy=c;b.scatAt=roundTime;b.scatK=n;
+      const f=1-Math.min(1,q.d/(SCAT.range+b.cr)),p=(SCAT.pow*WPN.pow*(.35+.65*f))*SCAT.mult[n]/Math.sqrt(b.m);
       b.vx+=(ux+fx*.15)*p;b.vz+=(uz+fz*.15)*p; // out to the side, and a little along with you
       b.w+=s*(2+Math.random()*2);b.knockT=Math.max(b.knockT,.5);
-      if(b.y-b.gy<1){b.vy=Math.max(b.vy,SCAT.lift*(.45+.55*f)/Math.pow(b.m,1.2));b.y=Math.max(b.y,b.gy+.1)}
-      bodyHit(b,mx,mz,14+12*f);wpnHit(b,'scatter',c);edgeShove(b,SCAT.pow*WPN.pow*(.35+.65*f)*.4);if(!b.crate){b.hitBy=c;b.hitAt=roundTime;rumble(b,.9,260)}
+      if(b.y-b.gy<1){b.vy=Math.max(b.vy,SCAT.lift*(.45+.55*f)*(n?1.3:1)/Math.pow(b.m,1.2));b.y=Math.max(b.y,b.gy+.1)}
+      bodyHit(b,mx,mz,14+12*f);wpnHit(b,'scatter',c);edgeShove(b,SCAT.pow*WPN.pow*(.35+.65*f)*.4*SCAT.mult[n]);if(!b.crate){b.hitBy=c;b.hitAt=roundTime;rumble(b,.9,260)}
     }
     for(const h of hazards)if(h.k===1&&!h.dead&&h.arm<=0&&inCone(h.x,h.z,h.y))h.chain=.05;
     for(const p of missiles)if(!p.dead&&p.owner!==c&&inCone(p.x,p.z,p.y-1.4))missileHit(p,p.y-1.4);
