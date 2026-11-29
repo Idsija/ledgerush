@@ -7,10 +7,10 @@
 const FLAME={T:2.4,range:13,cone:.42,boost:1.1,accel:1.3,slow:1.6,spin:9},
   // Barrel bomb: n barrels, seconds between them, launch speed backward and upward, gravity, how far steering angles them
   // (radians at full lock), blast radius and power
-  DRUM={n:2,every:.3,speed:22,up:13,g:38,angle:.8,R:7,pow:1},
+  DRUM={n:2,every:.3,speed:22,up:5,g:38,angle:.8,R:7,pow:1,life:3,roll:.25}, // rolls along the road (roll: speed lost a second) and goes off after `life` s
   // Flash: how long a flash lasts, how fast it comes up and how long it holds before fading, and how bright it gets
   // (calm: with the system's reduce-motion setting). One soft rise and one slow fade: it never flickers.
-  FLASH={T:3.2,rise:.22,hold:.7,peak:.84,calm:.6},
+  FLASH={T:3.2,rise:.22,hold:.7,peak:.84,calm:.6,split:.65},
   // Airstrike: seconds after going out before the crosshair shows, seconds between strikes, crosshair speed,
   // bomb fall time, blast radius and power, and how high the bomb falls from. lock: seconds the crosshair must sit on a
   // car (within lockR) to lock on, its ring then turns red and follows the car; home: how fast (m/s) a locked bomb
@@ -35,7 +35,7 @@ function useArsenal(c,it){
   const fx=Math.sin(c.h),fz=Math.cos(c.h);
   if(it==='flame'){c.flameT=FLAME.T;rumble(c,.4,300);emit('burst',c.x-fx*3,c.z-fz*3,0xff8a1f,8,10,.8)}
   else if(it==='drum'){c.drumN=DRUM.n;c.drumT=0}
-  else if(it==='flash'){ // everyone else is dazzled for a moment; CPU drivers drive half blind
+  else if(it==='flash'){ // everyone else is dazzled for a moment: their cars flare and their steering wanders (CPU drivers lift off too)
     for(const o of cars)if(o!==c&&o.alive){o.blindT=FLASH.T;o.blindAt=roundTime;o.blindBy=c}
     emit('flash',c.x,c.z);rumble(c,.3,120);
   }
@@ -58,10 +58,16 @@ function fireShell(c,k){
   mortars.push({id:++uid,sx:c.x,sy:c.gy+1.6,sz:c.z,tx,ty,tz,x:c.x,y:c.gy+1.6,z:c.z,t:0,T:MOR.T,H:10+Math.hypot(tx-c.x,tz-c.z)*.15,owner:c,mesh:shellMesh(),mark});
   emit('burst',c.x,c.z,0x6b6b5a,10,8,1.4);shake=Math.min(1,shake+.12);rumble(c,.5,140);
 }
-function dropMine(c){
-  const fx=Math.sin(c.h),fz=Math.cos(c.h),back=c.spec.len+c.spec.rad+1.6,x=c.x-fx*back,z=c.z-fz*back,rot=c.h,m=mineMesh();
+// a shell from nowhere on a camping car in Battle (js/battle.js campRules): it falls straight down onto where the car will be
+function dropShellOn(t){
+  const tx=t.x+t.vx*MOR.T,tz=t.z+t.vz*MOR.T,ty=t.gy,mark=markMesh();mark.position.set(tx,ty+.12,tz);
+  mortars.push({id:++uid,sx:tx,sy:ty+34,sz:tz,tx,ty,tz,x:tx,y:ty+34,z:tz,t:0,T:MOR.T,H:0,owner:null,mesh:shellMesh(),mark});
+}
+function dropMine(c){ // the three go left, middle, right of the car's line, so they cover most of a lane or two
+  const fx=Math.sin(c.h),fz=Math.cos(c.h),back=c.spec.len+MINE.r+1.2,side=((c.mineN|0)-2)*MINE.spread; // out of its own reach
+  const x=c.x-fx*back-fz*side,z=c.z-fz*back+fx*side,rot=c.h,m=mineMesh();
   m.position.set(x,c.gy+.08,z);m.rotation.y=rot;
-  hazards.push({id:++uid,k:1,x,y:c.gy,z,rot,r:2.6,life:22,hits:0,arm:MINE.arm,owner:c,mesh:m});
+  hazards.push({id:++uid,k:1,x,y:c.gy,z,rot,r:MINE.r,life:22,hits:0,arm:MINE.arm,owner:c,mesh:m});
   emit('burst',x,z,0xe0392d,5,7,.5);rumble(c,.25,90);
 }
 function dropOil(c){
@@ -74,7 +80,7 @@ function dropOil(c){
 function throwBarrel(c){
   const fx=Math.sin(c.h),fz=Math.cos(c.h),rx=-fz,rz=fx,st=clamp(c.steer||0,-1,1),a=DRUM.angle*Math.abs(st),sd=Math.sign(st);
   const ux=-fx*Math.cos(a)+rx*sd*Math.sin(a),uz=-fz*Math.cos(a)+rz*sd*Math.sin(a),back=c.spec.len+c.spec.rad+.6;
-  barrels.push({id:++uid,x:c.x-fx*back,y:c.gy+1.6,z:c.z-fz*back,vx:ux*DRUM.speed+c.vx*.2,vz:uz*DRUM.speed+c.vz*.2,vy:DRUM.up,owner:c,arm:.15,rot:0,mesh:barrelMesh()});
+  barrels.push({id:++uid,x:c.x-fx*back,y:c.gy+1.6,z:c.z-fz*back,vx:ux*DRUM.speed+c.vx*.2,vz:uz*DRUM.speed+c.vz*.2,vy:DRUM.up,owner:c,arm:.15,rot:0,life:DRUM.life,mesh:barrelMesh()});
   emit('burst',c.x-fx*back,c.z-fz*back,0x2f8f46,6,8,1.2);rumble(c,.35,110);shake=Math.min(1,shake+.06);
 }
 function barrelBoom(b){b.dead=true;scene.remove(b.mesh);emit('mine',b.x,b.z);blast(b.x,b.y,b.z,DRUM.R,DRUM.pow,b.owner,'drum')}
@@ -92,11 +98,17 @@ function updateArsenal(dt){
     if(c.flameT>0){c.flameT=Math.max(0,c.flameT-dt);burn(c,dt)}
   }
   for(const b of barrels){
-    const y0=b.y;b.vy-=DRUM.g*dt;b.x+=b.vx*dt;b.z+=b.vz*dt;b.y+=b.vy*dt;b.arm-=dt;b.rot+=dt*9;
+    const y0=b.y;b.x+=b.vx*dt;b.z+=b.vz*dt;b.arm-=dt;b.life-=dt;b.rot+=dt*Math.hypot(b.vx,b.vz)/.72;
     if(b.arm<=0)for(const o of cars)if(o.alive&&!o.falling&&Math.abs(o.y+.8-b.y)<1.8&&carDist2(o,b.x,b.z)<(o.cr+.8)**2){barrelBoom(b);break}
     if(b.dead)continue;
-    if(b.vy<0){const k=deckAt(b.x,b.z,b.y-.05,y0+.05);
-      if(k>=0){b.y=surfY(k,b.x,b.z);barrelBoom(b);continue}
+    if(b.life<=0){barrelBoom(b);continue}
+    if(b.rolling){ // on the road: it follows the surface, slowing a little; off the side it drops
+      const s=Math.max(0,1-DRUM.roll*dt);b.vx*=s;b.vz*=s;
+      const k=deckAt(b.x,b.z,b.y-1.5,b.y+.1);if(k>=0){b.y=surfY(k,b.x,b.z)+.72;b.mesh.position.set(b.x,b.y,b.z);b.mesh.rotation.set(b.rot,Math.atan2(b.vx,b.vz),0);continue}
+      b.rolling=false;b.vy=0}
+    b.vy-=DRUM.g*dt;b.y+=b.vy*dt;
+    if(b.vy<0){const k=deckAt(b.x,b.z,b.y-.77,y0-.67);
+      if(k>=0){b.y=surfY(k,b.x,b.z)+.72;b.rolling=true;b.vy=0;emit('burst',b.x,b.z,0x6b6b5a,4,6,.4);continue} // lands on a road and rolls
       const g=groundAt(b.x,b.z);if(b.y<=g.y){b.y=g.y;barrelBoom(b);continue}} // over the edge: it goes off down on the mat
     b.mesh.position.set(b.x,b.y,b.z);b.mesh.rotation.set(b.rot,Math.atan2(b.vx,b.vz),0);
   }
@@ -232,10 +244,14 @@ function setFlash(el,v){const o=(v*(calmView?FLASH.calm:FLASH.peak)).toFixed(3);
 
 // ---------- effects (the host passes them on to guests) ----------
 FX.flash=(x,z)=>{const y=fxY(x,z,.5);ring(x,z,26,0xfff3c4,y);ring(x,z,14,0xffffff,y+.2);burst(x,z,0xfff3c4,16,24,y+1.5)};
+FX.camp=slot=>{if(NAMES[slot])toast(NAMES[slot]+' is camping: incoming!',CSS[slot])};
 FX.burn=(x,z)=>{const y=fxY(x,z,1);for(let k=0;k<4;k++)puff(x+(Math.random()-.5)*2,y,z+(Math.random()-.5)*2,k%2?0x3b332d:0xff8a1f,(Math.random()-.5)*3,3+Math.random()*3,(Math.random()-.5)*3,.5,.35,0)};
 FX.strike=(x,z)=>{ring(x,z,STRIKE.R,0xff3b2a,fxY(x,z,.3));if(typeof sfx==='function')sfx('use:strike',hear(x,z))};
 
 // ---------- every device, every drawn frame ----------
+// a dazzled car's flare (one per seat, made the first time it is needed)
+const flares=[];
+function flareSprite(){const g=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:srgb(0xfff3c4),transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));g.visible=false;scene.add(g);return g}
 function arsenalSync(dt){
   const racing=state==='race'||state==='roundover'||state==='countdown';
   // laser sights
@@ -274,17 +290,26 @@ function arsenalSync(dt){
     if(s.bomb){const f=clamp(s.bomb.t/STRIKE.T,0,1);X.bomb.position.set(s.bomb.x,s.bomb.y+1+STRIKE.height*(1-f*f),s.bomb.z);X.bomb.rotation.y+=dt*4}
   }
   for(const v of views)if(v.el&&v.car)v.el.classList.toggle('strike',!v.car.alive&&!!v.car.strike);
-  // the flash: shared screen, or each split-screen view by its own car
-  let all=0;for(const c of cars)all=Math.max(all,flashLevel(c.blindT));
+  // the flash: on a shared screen nobody's view whites out (it would blind the player who fired it too); each dazzled
+  // car flares instead. In split screen a dazzled player's own view also whites out, more softly
   const split=racing&&views.length>1;
-  setFlash(flashEl,racing&&!split?all:0);
+  setFlash(flashEl,0);
   for(const v of views){if(!v.el)continue;let el=v.el.flashEl;
     if(!el){el=v.el.flashEl=document.createElement('i');el.className='flash';v.el.appendChild(el)}
-    setFlash(el,split?(v.car&&v.car.alive?flashLevel(v.car.blindT):all):0)}
+    setFlash(el,split&&v.car&&v.car.alive?flashLevel(v.car.blindT)*FLASH.split:0)}
+  for(const g of flares)if(g)g.visible=false;
+  for(const c of cars){const k=racing&&c.alive&&!c.falling?flashLevel(c.blindT):0;if(k<=0)continue;
+    const g=flares[c.slot]||(flares[c.slot]=flareSprite());g.visible=true;
+    g.position.set(c.x,c.y+1.4,c.z);g.scale.setScalar(7+3*k+.8*Math.sin(roundTime*9+c.slot));g.material.opacity=.9*k}
 }
 function arsenalClear(){
   for(const b of barrels)scene.remove(b.mesh);barrels=[];
   for(const c of cars){c.morN=c.mineN=c.oilN=c.drumN=0;c.flameT=c.blindT=0;c.strike=null}
+}
+// a person dazzled by a flash: the steering wanders a little (CPU drivers get botBlind on top, in botInput)
+function dazzle(c,inp){
+  if(c.bot)return inp;const k=flashLevel(c.blindT);if(k<=0)return inp;
+  return{thr:inp.thr,steer:clamp(inp.steer+k*.5*Math.sin(roundTime*2.3+c.slot*1.7),-1,1),hb:inp.hb,item:inp.item};
 }
 // a CPU driver dazzled by a flash: it lifts off and its steering wanders (smoothly, as if feeling its way)
 function botBlind(c,inp){

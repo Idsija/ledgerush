@@ -2,7 +2,31 @@
 // ================= battle =================
 const tv=new THREE.Vector3();
 // ---------- battle: scoring ----------
-function battleRules(){
+// the nearest rival along the road from where c would come back, when it is more than BRESPAWN.far away (else null)
+function battleRival(c){
+  const gap=p=>{const d=((p.idx-c.safe)%N+N)%N;return Math.min(d,N-d)};
+  const r=cars.filter(o=>o!==c&&o.alive&&!o.falling&&!o.crashed).sort((p,q)=>gap(p)-gap(q))[0];
+  return r&&gap(r)*SPACING>BRESPAWN.far?r:null;
+}
+// Camping: a car that hardly moves (under CAMP.slow m/s) fills a camp meter, and driving empties it twice as fast.
+// At CAMP.T seconds it is called out, the CPUs go for it first, and a shell drops on it every CAMP.every seconds (its
+// red ring shows first, so driving away is enough). At CAMP.wreck (walls can keep a parked car on the road) it blows
+// up: a crash like any other
+const CAMP={T:4,slow:6,every:1.8,wreck:12};
+function campRules(dt){
+  for(const c of cars){
+    if(!c.alive||c.falling||c.crashed||state!=='race'){c.campT=0;c.camping=false;continue}
+    const slow=Math.hypot(c.vx,c.vz)<CAMP.slow||c.knockT>0; // being thrown about is not driving
+    c.campT=clamp((c.campT||0)+(slow?dt:-2*dt),0,CAMP.wreck);
+    if(!c.camping&&c.campT>=CAMP.T){c.camping=true;c.campShell=.4;emit('camp',c.slot)}
+    else if(c.camping&&c.campT<CAMP.T*.5)c.camping=false;
+    if(c.camping&&(c.campShell-=dt)<=0){c.campShell=CAMP.every;dropShellOn(c)}
+    if(c.camping&&c.campT>=CAMP.wreck&&!(c.shieldT>0)){
+      c.camping=false;c.campT=0;emit('mine',c.x,c.z);blast(c.x,c.y,c.z,8,1,null,'mortar');crashBody(c,{y:c.gy,water:false})}
+  }
+}
+function battleRules(dt){
+  campRules(dt||STEP);
   for(const c of cars){if(!c.alive||!c.crashed)continue;
     if(!c.scored){ // hit the mat: a crash for this car, and a knock-off for whoever hit it last
       c.scored=true;c.crashes++;c.score--;

@@ -154,7 +154,6 @@ function speedsFor(P,S,L){
 // a CPU driver dazzled by a Flash drives half blind (botBlind, js/arsenal.js)
 function botInput(c){return botBlind(c,botDrive(c))}
 function botDrive(c){
-  if(c.falling&&c.item==='spring'&&c.fallT<=.25&&!(c.ai&&c.ai.cutting))return{thr:0,steer:0,hb:false,item:true}; // bounce back up after sliding off
   const P=planNow(),L=BOTLEVEL[cpuLevel],S=c.spec,sp=Math.hypot(c.vx,c.vz),n=N,w=i=>(i%n+n)%n;
   const ai=c.ai||(c.ai={bias:0,pers:(Math.random()-.5)*1.4,wob:0,wobT:0,ramT:0,ramCd:2+Math.random()*3,ram:null,cutLap:-99,cutGo:false,item:null,hb:false,driftCd:0,mood:Math.random()});
   const V=speedsFor(P,S,L);
@@ -336,13 +335,15 @@ function botWantsItem(c,P,L,V){
   let clear=true;for(let k=0;k<45;k+=3)if(V[w(c.idx+k)]<c.spec.maxV*.9){clear=false;break}
   const inLane=(x,z,r)=>{const dx=x-c.x,dz=z-c.z,al=dx*fx+dz*fz,lt=Math.abs(-dx*fz+dz*fx);return al>2&&al<12&&lt<r+1.5};
   const blocked=hazards.some(h=>!h.dead&&inLane(h.x,h.z,h.r))||crates.some(b=>b.alive&&!b.falling&&inLane(b.x,b.z,1.2));
-  if(c.item!=='spring'&&Math.random()>L.smart)return held>2.5; // a less careful driver just uses it after a while
+  // scattergun: a rival right beside you, best when it is near an open edge
+  const beside=()=>rivals.some(o=>{const q=rel(o);return Math.abs(q.lt)>1.5&&q.d<SCAT.range*.9&&Math.abs(q.al)<Math.abs(q.lt)*1.6+1.5&&Math.abs(o.y-c.y)<3&&!(o.shieldT>0)&&(open(cars.indexOf(o))||battle||Math.abs(q.lt)<8)});
+  if(c.item==='scatter'&&c.scatN>0)return beside()||Math.abs(roundTime-c.scatAt)>6; // shells left: save them for a rival beside you
+  if(Math.random()>L.smart)return held>2.5; // a less careful driver just uses it after a while
   switch(c.item){
     // grapple: someone a fair way ahead on the road and nothing to brake for, or far behind the leader in classic
     case'hook':{let t=null;for(const o of rivals){const g=w(o.idx-c.idx);if(g>12&&g*SPACING<HOOK.reach*.9&&Math.abs(o.y-c.y)<4&&!(o.shieldT>0))t=o}
       return(!!t&&(clear||battle||leader!==c))||held>10}
-    // scattergun: a rival right beside you, best when it is near an open edge
-    case'scatter':return rivals.some(o=>{const q=rel(o);return Math.abs(q.lt)>1.5&&Math.abs(q.lt)<SCAT.range*.8&&Math.abs(q.al)<Math.abs(q.lt)*.6+1.5&&Math.abs(o.y-c.y)<3&&!(o.shieldT>0)&&(open(cars.indexOf(o))||battle||Math.abs(q.lt)<8)})||held>9;
+    case'scatter':return beside()||held>9;
     case'oil':return behind(2,24,4.5)||held>7;
     case'mine':return behind(2,30,5)||held>7;
     // the guns wait for their laser sight to lock on
@@ -357,7 +358,6 @@ function botWantsItem(c,P,L,V){
     case'shield':return hunted||blocked||rivals.some(o=>{const q=rel(o);return q.d<6&&((o.vx-c.vx)*(c.x-o.x)+(o.vz-c.vz)*(c.z-o.z))>q.d*4})||held>9;
     // a hop flies a long way at speed and cannot steer: keep it to bounce back from a slide off the edge,
     // and only spend it on a long flat straight after holding it a good while
-    case'spring':{let flat=clear&&sp<c.spec.maxV*.8;for(let k=0;k<50&&flat;k+=5)flat=Math.abs(PY[w(c.idx+k)]-PY[c.idx])<.8&&V[w(c.idx+k)]>=c.spec.maxV*.95;return flat&&held>15}
   }
   return held>3; // a power-up this driver does not know yet
 }
