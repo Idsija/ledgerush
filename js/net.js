@@ -49,6 +49,7 @@ const FX={
   sparks:(x,z)=>{const y=fxY(x,z,1);for(let k=0;k<6;k++)puff(x,y,z,0xffd75e,(Math.random()-.5)*14,4+Math.random()*5,(Math.random()-.5)*14,.45,.25,25)},
   splat:(x,z)=>{const y=fxY(x,z,.6);for(let k=0;k<8;k++)puff(x,y,z,k%3?0x120f14:0x5b4f8a,(Math.random()-.5)*10,3+Math.random()*4,(Math.random()-.5)*10,.5,.3,25)},
   mine:(x,z)=>{const y=fxY(x,z,0);ring(x,z,11,0xff5a22,y+.5);ring(x,z,6.5,0xffe033,y+.5);burst(x,z,0xff6a1f,18,18,y+1.2);burst(x,z,0x2b2622,10,12,y+1)},
+  cable:(x1,z1,x2,z2)=>cable(x1,fxY(x1,z1,1),z1,x2,fxY(x2,z2,1),z2),
   hop:(x,z,y=.3)=>{y=fxY(x,z,y);ring(x,z,5,0x2ec49c,y);burst(x,z,0x2ec49c,8,9,y+.4)},
   tink:(x,z)=>{const y=fxY(x,z,1);for(let k=0;k<3;k++)puff(x,y,z,k?0xffd75e:0xffffff,(Math.random()-.5)*10,3+Math.random()*4,(Math.random()-.5)*10,.25,.18,25)},
   out:slot=>{if(NAMES[slot])toast(NAMES[slot]+' is out!',CSS[slot])},

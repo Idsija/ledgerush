@@ -333,8 +333,11 @@ function botWantsItem(c,P,L,V){
   const blocked=hazards.some(h=>!h.dead&&inLane(h.x,h.z,h.r))||crates.some(b=>b.alive&&!b.falling&&inLane(b.x,b.z,1.2));
   if(c.item!=='spring'&&Math.random()>L.smart)return held>2.5; // a less careful driver just uses it after a while
   switch(c.item){
-    case'boost':return(clear&&sp>c.spec.maxV*.45&&c.y-c.gy<.2)||(sp<c.spec.maxV*.35&&V[w(c.idx+12)]>c.spec.maxV*.8)||held>9;
-    case'shock':return rivals.some(o=>rel(o).d<8&&(open(cars.indexOf(o))||battle))||rivals.filter(o=>rel(o).d<9).length>=2||held>8;
+    // grapple: someone a fair way ahead on the road and nothing to brake for, or far behind the leader in classic
+    case'hook':{let t=null;for(const o of rivals){const g=w(o.idx-c.idx);if(g>12&&g*SPACING<HOOK.reach*.9&&Math.abs(o.y-c.y)<4&&!(o.shieldT>0))t=o}
+      return(!!t&&(clear||battle||leader!==c))||held>10}
+    // scattergun: a rival close in front, best when it is near an open edge
+    case'scatter':return rivals.some(o=>{const q=rel(o);return q.al>1&&q.al<SCAT.range*.8&&Math.abs(q.lt)<q.al*.6+2&&Math.abs(o.y-c.y)<3&&!(o.shieldT>0)&&(open(cars.indexOf(o))||battle||q.al<9)})||held>8;
     case'oil':case'mine':return behind(2,24,4.5)||held>7;
     case'gun':return ahead(4,50,3.2)||held>8;
     case'mortar':return!!rivalAhead(c,14,80)||held>(battle?5:9);

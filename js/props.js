@@ -72,7 +72,15 @@ function speedLine(c){
   Object.assign(l,{vx:c.vx*.45,vz:c.vz*.45,len:2.5+sp*.09,life:.22,max:.22});l.m.visible=true;
 }
 function burst(x,z,color,n,speed,y=1){for(let k=0;k<n;k++)puff(x,y,z,k%3?color:0xffffff,(Math.random()-.5)*speed,5+Math.random()*speed*.5,(Math.random()-.5)*speed,.5+Math.random()*.6,.25+Math.random()*.3,30)}
+// Grapple cable: a few stretched dark boxes, each drawn for a moment between two points (the host sends one every few steps)
+const cableG=new THREE.BoxGeometry(.3,.3,1),cableM=new THREE.MeshBasicMaterial({color:srgb(0xff9a2e)}),
+  cables=[];for(let k=0;k<6;k++){const m=new THREE.Mesh(cableG,cableM);m.visible=false;scene.add(m);cables.push({m,t:0})}
+function cable(x1,y1,z1,x2,y2,z2){
+  const c=cables.find(c=>c.t<=0)||cables[0],len=Math.hypot(x2-x1,y2-y1,z2-z1);c.t=.09;
+  c.m.position.set((x1+x2)/2,(y1+y2)/2,(z1+z2)/2);c.m.lookAt(x2,y2,z2);c.m.scale.set(1,1,Math.max(.1,len));c.m.visible=true;
+}
 function updateFx(dt){
+  for(const c of cables)if(c.t>0&&(c.t-=dt)<=0)c.m.visible=false;
   for(const p of puffs){if(p.life<=0)continue;p.life-=dt;
     if(p.life<=0){p.m.visible=false;continue}
     p.vy-=p.grav*dt;p.m.position.x+=p.vx*dt;p.m.position.y+=p.vy*dt;p.m.position.z+=p.vz*dt;

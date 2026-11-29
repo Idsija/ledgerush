@@ -115,11 +115,11 @@ Every item has a use and a counter, because in Ledge Rush you lose by being knoc
 
 | Item | What it does | How to beat it |
 |---|---|---|
-| Nitro | A burst of speed | It is easy to overshoot the next corner |
+| Grapple | Hooks the nearest car ahead on the road (up to about 75 m along it) and reels you in toward it for about a second, dragging it back a little. A catch-up tool for the back of the pack, or a way to close in for a shove. It never hooks across a gap to another part of the track | Shield, or get off the road it is following |
 | Rattler | Fires a burst of ten rounds straight ahead. Each hit knocks a car sideways and twists it. The rounds also set off mines and shoot down missiles | Get out of the line of fire, or shield |
 | Seeker | A missile that follows the road to the leader (in battle, the nearest rival) and blows up on the first car it touches | It turns only so fast: swerve late and it flies past and burns out. A car in its path takes the hit instead. Rounds shoot it down |
 | Mortar | Lobs a shell at the car ahead (or down the road if nobody is there). It lands about a second later with a big blast | The red ring shows where: drive out of it |
-| Shock pulse | Blasts away every car close to you | Keep your distance |
+| Scattergun | One wide blast straight ahead at close range (about 17 m): every car in the cone is thrown along the shot and out to its side, toward the edge, and the shooter is kicked back a little. It also sets off mines and downs missiles in the cone | Don't sit right in front of someone, or shield |
 | Mine | Dropped behind you; arms after 0.6 seconds and blows up under the next car, throwing everything near it. Blasts set off other mines close by | Drive round it, hop it, or shoot it |
 | Oil slick | A wide slick poured behind you; the next four cars through it lose their grip and spin | Drive round it, hop it, or shield |
 | Shield | For 5 seconds every weapon bounces off and you are hard to shove | Wait it out |
@@ -127,7 +127,7 @@ Every item has a use and a counter, because in Ledge Rush you lose by being knoc
 
 Weapons work on hills, bridges and drops: rounds climb with the road and fly straight on over a crest or a gap, blasts only reach cars on about the same level (a car on a bridge is safe from a blast on the road underneath), and the Seeker and Mortar aim at the height of their target.
 
-The item set used to be paper-themed (ink blot, paper plane, cardboard ramp, crate spill, pink eraser, cut & paste, tracing paper). Saved progress carries over: an old ink blot, paper plane or eraser use counts as Oil slick, Seeker or Rattler for **Full toolbox**.
+The item set used to be paper-themed (ink blot, paper plane, cardboard ramp, crate spill, pink eraser, cut & paste, tracing paper), and later had Nitro and Shock pulse, which Grapple and Scattergun replaced: Nitro did little in a fight and often sent new players over the next edge, and the Scattergun is a sharper, aimed version of the pulse. Saved progress carries over: an old ink blot, paper plane, eraser, Nitro or Shock pulse use counts as Oil slick, Seeker, Rattler, Grapple or Scattergun for **Full toolbox**.
 
 ## Records and achievements
 
@@ -232,7 +232,7 @@ CPU drivers read everything from the track data, so they handle hand-made and ra
 - drops off an open edge onto a lower road that cut a corner without skipping too much of a lap. On Ridge they sometimes take the drop flat out; on Switchback, where the terrace below runs back the other way, they slow down, turn off the edge and swing round on landing;
 - jumps that cut a corner: a crest that, taken flat out with the wheel held straight, flies the car onto a road further round (the Leap canyon). The plan simulates the flight the way the physics does and works out the slowest speed that still makes it; a hard CPU car sometimes goes for it and brakes for the bend instead when it is not fast enough.
 
-While racing they steer around slower cars, crates and dropped hazards, ram rivals toward an open edge in classic and battle (never in practice), and use weapons when they help: Nitro on a clear straight, the Rattler when a rival is in front, a mortar at the car ahead, a mine or oil when someone is right behind, a shield when a missile or a mortar is coming. They also steer out of a mortar's landing ring. A sharp driver keeps a Folded spring to bounce back after sliding off.
+While racing they steer around slower cars, crates and dropped hazards, ram rivals toward an open edge in classic and battle (never in practice), and use weapons when they help: the Grapple when someone is a fair way ahead on the road, the Scattergun when a rival is close in front (best beside an open edge), the Rattler when a rival is in front, a mortar at the car ahead, a mine or oil when someone is right behind, a shield when a missile or a mortar is coming. They also steer out of a mortar's landing ring. A sharp driver keeps a Folded spring to bounce back after sliding off.
 
 In battle they hunt. Each CPU car picks the nearest rival along the road (a person a little sooner than another CPU car), runs it down when it is ahead and eases off to let it come when it is behind (`BATTLE_WAIT`), then rams it once it is close. Two cars that pick each other always meet, so the field bunches up instead of spreading round the track.
 
