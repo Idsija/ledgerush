@@ -264,7 +264,7 @@ function pvShot(id,slot,w,h,ang,s,thumb){
   const r=pvInit(),m=id&&pvCar(id,slot),toy=!!TH.toy;
   PV.disc.visible=PV.rim.visible=!thumb&&!toy;PV.plinth.visible=!thumb&&toy;
   r.toneMappingExposure=toy?.95:1.05;PV.scene.environment=toy?toyEnvMap():null;
-  if(thumb)PV.cam.position.set(0,6.2,6.4);else if(toy)PV.cam.position.set(0,4.6,9.4);else PV.cam.position.set(0,5.1,8.9);PV.cam.lookAt(0,thumb?.9:toy?.6:.95,0);
+  if(thumb)PV.cam.position.set(0,6.2,6.4);else if(toy)PV.cam.position.set(0,4.3,8.6);else PV.cam.position.set(0,5.1,8.9);PV.cam.lookAt(0,thumb?.9:toy?.6:.95,0);
   for(const k in PV.cars)PV.cars[k].root.visible=PV.cars[k]===m;
   if(m){m.root.rotation.y=ang;m.root.scale.setScalar(s||1)}
   r.setSize(w,h,false);PV.cam.aspect=w/h;PV.cam.updateProjectionMatrix();r.render(PV.scene,PV.cam);return r.domElement;
@@ -282,7 +282,7 @@ function pvTick(dt){ // spin the cars on the lobby cards; in the toy themes they
     if(PV.last[k]!==s.car){PV.last[k]=s.car;PV.pop[k]=1}
     PV.spin[k]+=dt*.7;PV.pop[k]=Math.max(0,PV.pop[k]-dt*3.5);
     const p=PV.pop[k],sc=1-.35*p*p+.12*Math.sin(p*Math.PI);
-    const ang=TH.toy?-.62+Math.sin(PV.spin[k]*.8+k*1.7)*.42:PV.spin[k]+k*1.4-.6;
+    const ang=TH.toy?-1.15+Math.sin(PV.spin[k]*.8+k*1.7)*.28:PV.spin[k]+k*1.4-.6;
     const src=pvShot(SPECS[s.car].id,k,w,h,ang,sc);
     g.clearRect(0,0,w,h);g.drawImage(src,0,0)}
 }
