@@ -28,7 +28,7 @@ const cupOrder=()=>cars.slice().sort((a,b)=>b.score-a.score||b.rWins-a.rWins||b.
 function cupRoundDone(){
   cup.round++;cupInfo=[cup.race,cup.def.tracks.length,Math.min(cup.round,GP_ROUNDS-1)];
   if(cup.round<GP_ROUNDS){const w=roundWinner;startRound(w&&!w.falling?w.idx:(leader?leader.safe:lastBase));return}
-  for(const c of cars){c.vx=c.vz=c.vy=c.vf=c.vr=c.w=0}
+  for(const c of cars){c.vx=c.vz=c.vy=c.vf=c.vr=c.w=c.yr=c.load=0}
   const last=cup.race>=cup.def.tracks.length-1,order=cupOrder();
   if(last){cupPodium(order);statsMatchEnd(order[0]);state='podium'}else state='cuptable';
   say('','');$('big').style.color='';renderChips();

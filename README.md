@@ -115,6 +115,20 @@ The cars are tuned so each wins about a quarter of Classic rounds between CPU dr
 
 Hold a slide for about half a second and straighten up to get a drift boost. The smoke turns yellow, then orange, as the boost charges.
 
+The cars drive with some weight to them. The turn rate builds up over a moment instead of snapping round (a heavy car takes a little longer), braking shifts the weight onto the nose so the car turns in sharper and the tail goes light, and a tyre only grips so hard, so a big sideways slide from a shove or a landing scrubs off at a steady rate. The body rides on springs: it leans out of corners, squats on the throttle, dives on the brakes and bounces on landing, while the wheels stay on the road, droop in the air, spin up on a launch and point along the slide when the tail steps out. The suspension is looks only and every device works it out from the same car state.
+
+### Car blueprints
+
+Each car is described in `js/blueprints.js` and built in the game by `js/carbuild.js`, with no build step and no Blender. A blueprint has:
+
+- **chassis**: the painted body shell, lofted along the car from its side profile (bonnet, waist, boot), its plan width and its sill. A round wheel arch is cut over every wheel, and the sides can flare out around the wheels.
+- **cabin**: the greenhouse, as stations from the rear window to the windscreen. Its sides and screens are glass and its roof and pillars are paint.
+- **wheels** and **rim**: where the wheels sit and their size, and the rim style (spokes, Y-spokes, mesh, dish or beadlock). Every wheel has a tyre with tread blocks, a rim, a hub and a brake disc with a caliper.
+- **ride**: the suspension: how fast and how far the body bounces, rolls and pitches.
+- **parts**: everything else: bumpers, grilles, lamps, wings, mirrors, roll cages, a driver, fenders, vents, stripes and a racing roundel.
+
+Every part names a material (`paint`, `glass`, `trim`, `chrome`, `lamp`, `tail`, ...) and each theme picks the real material, glossy plastic in the toy themes and paper elsewhere, with `paint` in the player's colour. The comment at the top of `js/blueprints.js` lists every field. The wheels and the body are looks only: the collider is the car's row in `SPECS`.
+
 ## Weapons and gadgets
 
 Drive through a purple gem to pick one up. You hold one at a time. Its icon floats over your car and sits next to your name at the top. When you pick one up, a label says what it does and which key uses it, and if you are still holding it 10 seconds later the label comes back. A red **Incoming!** tag shows over a car that a Seeker missile is chasing, and a red ring on the road marks where a mortar shell is about to land.
@@ -213,7 +227,7 @@ Grip is how fast a sideways slide dies, so it also sets how far a shove carries.
 All tuning numbers live in four tables in `js/core.js`:
 
 - `SPECS`: one row per car (top speed, acceleration, grip, drift grip, mass, boost length, collider size).
-- `FEEL`: shared settings (steering response, drift-boost timing, collision bounce, how long a hit loosens grip, how hard hills pull).
+- `FEEL`: shared settings (steering response, how fast the turn rate builds, weight transfer, tyre grip limit, drift-boost timing, collision bounce, how long a hit loosens grip, how hard hills pull).
 - `START`: the start of a classic round: grid row spacing and stagger, and how long and how far the start fence stands.
 - `CAM`: camera height when the pack is tight and when it is spread out, how much of the screen the pack may fill, how the view turns with the road (`turn`, set `on:false` for a view with north always at the top), and the off-screen grace time in seconds.
 
@@ -266,7 +280,7 @@ The host's theme is used by everyone in a network game; a guest's own choice com
 
 ### Playroom models
 
-The toy cars (Rally, Hauler, Dart and Slider), their wheels, the blocks, roof and arch blocks, books, crate and gem are made in Blender by a script, `blender/build_assets.py`, and saved to `js/models.js` as plain data (positions, normals and triangles for each material), so the game still loads with no build step and no model loader. The road itself stays generated in the game, so random tracks get the same look: the block and book stacks are placed under whatever track comes out (`toyStack` in `js/toy.js`).
+The blocks, roof and arch blocks, books, crate and gem are made in Blender by a script, `blender/build_assets.py`, and saved to `js/models.js` as plain data (positions, normals and triangles for each material), so the game still loads with no build step and no model loader. The road itself stays generated in the game, so random tracks get the same look: the block and book stacks are placed under whatever track comes out (`toyStack` in `js/toy.js`).
 
 To change a model, edit `blender/build_assets.py` and run it with Blender 4.1 or newer from the repository root:
 
@@ -276,7 +290,7 @@ pip install bpy && python blender/build_assets.py   # or with Blender's Python m
 python blender/build_assets.py --previews           # also renders blender/previews/*.png with Cycles
 ```
 
-It rewrites `js/models.js` and saves every asset side by side in `blender/playroom.blend` to look at or tweak by hand (the game only reads `js/models.js`, so run the script again after a change). Sizes are in game units; the wheel positions in `WHEELS` must match `TOY_CARS` in `js/cars.js`, where the game also keeps the exhaust pipe ends. The game picks its own material for each material name (`TOY_MATS` in `js/toy.js`) and tints `paint` with the player's colour, so one model serves all four seats.
+It rewrites `js/models.js` and saves every asset side by side in `blender/playroom.blend` to look at or tweak by hand (the game only reads `js/models.js`, so run the script again after a change). Sizes are in game units. The game picks its own material for each material name (`TOY_MATS` in `js/toy.js`). The script still holds the old toy cars, but the game now builds its cars from `js/blueprints.js` (see **Car blueprints**).
 
 ## Sound
 
@@ -316,7 +330,9 @@ There is no build step. `index.html` holds the page markup and loads `style.css`
 | `js/toy.js` | The Playroom theme: decoding the models, toy materials and reflections, floor, rug, toy river, room, the block and book stacks under the road, the toys on the floor, the start gantry |
 | `js/track.js` | Track recipes (`CLASSIC`, `RIDGE`, `TRACKS`), `sampleLoop`, `shapeHeights`, `analyzeLoop`, `randomTrack` |
 | `js/road.js` | The current track (`N`, `PX`, `PZ`, `PY`, `TX`, `TZ`, `NX`, `NZ`, `HW`, `RAIL`, `EL`, `ER`, `SAFE`, `CROSS`, `CROSSINGS`, `BRIDGE`), `buildTrack` (road mesh, rails, trestles), and road queries (`nearest`, `surfY`, `slopeAt`, `deckAt`, `baseY`, `edgeOf`, `extOf`, `barrierAt`), and `buildEdges` (land strips, barriers, quay walls) |
-| `js/cars.js` | Car models, wreck flames, dents, and the lobby car previews |
+| `js/blueprints.js` | Car blueprints: body, cabin, wheels, suspension and parts for each car |
+| `js/carbuild.js` | Builds the cars from their blueprints, and picks each part's material for the theme |
+| `js/cars.js` | Car meshes, wreck flames, dents, and the lobby car previews |
 | `js/props.js` | Meshes for pickups, weapons and hazards, particles, tyre marks |
 | `js/theme.js` | Track themes (`THEMES`): sky, fog, lights and scenery colours, night car lights and lamps, snow |
 | `js/input.js` | Keyboard layouts (`KB`), key binding, gamepads, steering styles, `readInput` |

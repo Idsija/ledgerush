@@ -82,6 +82,33 @@ function drawView(dt,v,multi){
     rt.viewport.set(x,y,Math.round((VR.x+VR.w)*rw)-x,Math.round((1-VR.y)*rh)-y);rt.scissor.copy(rt.viewport);rt.scissorTest=multi;
     renderer.setRenderTarget(rt);renderer.render(scene,camera)}
 }
+const RIDE0={hz:2.2,damp:.4,roll:.1,pitch:.06,travel:.16};
+function ride(m,c,dt,jw){
+  const R=m.ride||RIDE0,w=2*Math.PI*R.hz,z=R.damp,air=c.y-c.gy>.15,S=m.sus||(m.sus={r:0,rv:0,p:0,pv:0,h:0,hv:0,droop:0,yr:0,ph:c.h,fa:0,air:false,vy:0});
+  let dh=c.h-S.ph;dh=Math.atan2(Math.sin(dh),Math.cos(dh));S.ph=c.h;
+  if(dt>0)S.yr+=(dh/dt-S.yr)*Math.min(1,dt*12);
+  if(S.air&&!air)S.hv-=clamp(-S.vy*.1,.6,4.5); // landing: the body drops onto its springs
+  S.air=air;if(air)S.vy=c.vy;
+  const idle=Math.abs(c.vf)<2&&c.alive&&state!=='lobby'?Math.sin(performance.now()*.055+c.slot*2)*.018:0;
+  const rT=air?0:clamp(R.roll*(c.vf*S.yr/100+c.vr*.06),-R.roll*1.6,R.roll*1.6)+jw*.3,
+    pT=air?-.03:clamp(-m.acc/60*R.pitch,-R.pitch*1.3,R.pitch*1.5)+jw*.18;
+  for(let k=0,n=Math.ceil(dt/.017),h=dt/(n||1);k<n;k++){ // small steps keep the springs steady at low frame rates
+    S.rv+=(w*w*(rT-S.r)-2*z*w*S.rv)*h;S.r+=S.rv*h;
+    S.pv+=(w*w*(pT-S.p)-2*z*w*S.pv)*h;S.p+=S.pv*h;
+    S.hv+=(w*w*(idle-S.h)-2*z*w*S.hv)*h;S.h+=S.hv*h}
+  S.h=clamp(S.h,-R.travel*.8,R.travel);S.r=clamp(S.r,-.3,.3);S.p=clamp(S.p,-.2,.2);
+  m.body.rotation.z=S.r;m.body.rotation.x=S.p;m.body.position.y=S.h;
+  S.droop+=((air?R.travel:0)-S.droop)*Math.min(1,dt*(air?6:18));
+  if(m.pivots)for(const p of m.pivots)p.position.y=p.userData.r-S.droop;
+  // front wheels: steer, and point along the slide when the tail steps out (countersteer)
+  const slide=Math.atan2(-c.vr,Math.max(2,Math.abs(c.vf))),ks=c.vf>4?clamp((Math.abs(c.vr)-2.5)/7,0,.85):0;
+  S.fa+=(clamp(-c.steer*.42*(1-ks)+slide*ks,-.62,.62)-S.fa)*Math.min(1,dt*14);
+  for(const f of m.front)f.rotation.y=S.fa;
+  // the driven wheels spin up on a launch and in a power slide (capped so the spokes never strobe backwards)
+  const spin=(m.acc>14&&c.vf>-1&&c.vf<16?(16-c.vf)*1.1:0)+(c.slip>4&&!(c.slickT>0)?c.slip*.5:0);
+  for(const wh of m.wheels){const rear=wh.parent&&wh.parent.userData&&wh.parent.userData.z<0;
+    wh.rotation.x+=clamp((c.vf+(rear?spin:0))/wh.userData.r,-28,28)*dt}
+}
 function sync(dt){
   fenceSync(dt);
   for(const c of cars.concat(crates)){
@@ -130,15 +157,12 @@ function sync(dt){
       }
     }
     if(!m.body)continue;
-    // suspension: lean out of corners, squat on the throttle, dive on the brakes, shudder at idle, wobble after a knock
-    // (worked out from speed changes, so guests get it from host state too)
+    // suspension: the body rides on springs (js/blueprints.js ride). It leans out of corners, squats on the throttle,
+    // dives on the brakes, bounces on landing and wobbles after a knock, while the wheels stay on the road, droop in
+    // the air and turn into a slide. All worked out from host state, so guests see the same.
     if(dt>0){m.acc+=(clamp((c.vf-m.pvf)/dt,-90,90)-m.acc)*Math.min(1,dt*7)}m.pvf=c.vf;
     m.jolt=Math.max(0,m.jolt-dt*2.4);const jw=m.jolt*Math.sin(m.jolt*42);
-    m.body.rotation.z+=(clamp(c.vr*.012,-.12,.12)+jw*.3-m.body.rotation.z)*Math.min(1,dt*10);
-    m.body.rotation.x+=(clamp(-m.acc*.0016,-.075,.085)+jw*.18-m.body.rotation.x)*Math.min(1,dt*8);
-    m.body.position.y=Math.abs(c.vf)<2&&c.alive&&state!=='lobby'?Math.sin(performance.now()*.055+c.slot*2)*.018:0;
-    for(const w of m.wheels)w.rotation.x+=clamp(c.vf/w.userData.r,-28,28)*dt; // capped so the spokes never strobe backwards
-    for(const f of m.front)f.rotation.y=-c.steer*.45;
+    ride(m,c,dt,jw);
     m.shield.visible=c.shieldT>0&&(c.shieldT>1||Math.floor(c.shieldT*10)%2===0);
     if(m.shield.visible){m.shield.rotation.y+=dt*2;m.shield.rotation.x+=dt*1.3}
     if(m.spring){m.spring.visible=c.springT>0;if(c.springT>0){const p=1-c.springT/.38;m.spring.scale.set(1,.4+Math.sin(p*Math.PI)*1.5,1)}}
