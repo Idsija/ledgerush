@@ -1,12 +1,13 @@
 // Ledge Rush · Meshes for pickups, weapons and hazards on the road, particles and tyre marks.
 // pickup: a folded paper gem that spins above the road
 const gemG=new THREE.OctahedronGeometry(1,0);
+const gemMat=new THREE.MeshPhongMaterial({color:srgb(0xb84cf2),emissive:srgb(0x4e1482),shininess:95,specular:srgb(0xffe4ff),flatShading:true});
 function gemMesh(){
   if(TH.toy){const root=new THREE.Group(),g=new THREE.Mesh(toyModel('gem')[0].g,toyMat('gem'));g.castShadow=true;g.scale.set(.95,1.1,.95);root.add(g);
     const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:srgb(0xc277ff),transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false}));
     glow.scale.setScalar(5.2);root.add(glow);root.scale.setScalar(1.15);scene.add(root);return root}
-  const root=new THREE.Group(),g=new THREE.Mesh(gemG,lam(0xb04be0));g.castShadow=true;root.add(g);root.scale.setScalar(1.25);
-  bx(1.5,.16,.16,WHITE,0,0,0,root);bx(.16,.16,1.5,WHITE,0,0,0,root);scene.add(root);return root}
+  const root=new THREE.Group(),g=new THREE.Mesh(gemG,gemMat);g.castShadow=true;root.add(g);root.scale.setScalar(1.25);
+  bx(1.55,.16,.16,WHITE,0,0,0,root,brassMat);bx(.16,.16,1.55,WHITE,0,0,0,root,brassMat);scene.add(root);return root}
 // Seeker missile: slate body, red nose, four fins and a glowing tail; it flies nose first along +z
 const misBodyG=new THREE.CylinderGeometry(.32,.36,2.3,8),misNoseG=new THREE.ConeGeometry(.32,.8,8),misFinG=new THREE.BoxGeometry(1.25,.08,.5),
   misGlowG=new THREE.SphereGeometry(.34,8,6),misGlowM=new THREE.MeshBasicMaterial({color:srgb(0xffb13b)});
@@ -57,8 +58,8 @@ const rings=[];for(let k=0;k<6;k++){const m=new THREE.Mesh(ringG,new THREE.MeshB
 function ring(x,z,max=14,color=0xffffff,y=.5){const r=rings.find(r=>r.t<=0)||rings[0];r.t=.4;r.max=max;r.m.material.color.setHex(color).convertSRGBToLinear();r.m.position.set(x,y,z);r.m.scale.setScalar(1);r.m.visible=true}
 
 // particles: crumpled paper balls for smoke, scraps for debris
-const puffG=new THREE.IcosahedronGeometry(.6,0),puffs=[];
-for(let k=0;k<220;k++){const m=new THREE.Mesh(puffG,new THREE.MeshPhongMaterial({color:srgb(0xffffff),flatShading:true,shininess:0,specular:0}));m.visible=false;scene.add(m);puffs.push({m,life:0})}
+const puffG=new THREE.IcosahedronGeometry(.6,1),puffs=[];
+for(let k=0;k<220;k++){const m=new THREE.Mesh(puffG,new THREE.MeshLambertMaterial({color:srgb(0xffffff)}));m.visible=false;scene.add(m);puffs.push({m,life:0})}
 let puffNext=0;
 function puff(x,y,z,color,vx,vy,vz,life,size,grav){
   const p=puffs[puffNext=(puffNext+1)%puffs.length];
