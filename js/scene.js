@@ -81,6 +81,7 @@ function hillY(x,z){
   return FLOOR+1.1+undul+channel+outer;
 }
 function groundAt(x,z){
+  if(TH.wood)return woodGround(x,z); // terraced hills on a board (js/wood.js)
   if(TH.toy)return{y:TOY_FLOOR,water:toyRiver(x,z),onBoard:true}; // the playroom floor is flat, with a strip of toy river (js/toy.js)
   const h=hillY(x,z);
   return h<WATER_Y?{y:WATER_Y,water:true,onBoard:true}:{y:h,water:false,onBoard:true};
@@ -115,6 +116,7 @@ const rockG=new THREE.DodecahedronGeometry(1.8,0);
 const sceneryGroup=new THREE.Group();scene.add(sceneryGroup);
 function buildScenery(T){
   while(sceneryGroup.children.length)sceneryGroup.remove(sceneryGroup.children[0]);
+  if(TH.wood){buildWoodScenery(T);themeDecor(T);return}
   if(TH.toy){buildToyScenery(T);themeDecor(T);return}
   const r=mulberry(91+(T.seed||0)*31);
   const nearTrack=(x,z,pad)=>{
