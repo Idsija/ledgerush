@@ -65,8 +65,12 @@ function eliminate(c,showBurst,keepWreck){
 // practice: put a car back on the road just behind the leader. battle: back where it last had grip
 function respawn(c){
   const ref=!battle&&leader&&leader!==c&&leader.alive&&!leader.falling?leader:null,item=c.item;
-  const i=ref?ref.idx-6:c.safe-4;
-  place(c,i,(Math.random()-.5)*.4,ref?Math.round((ref.prog-6-wrapI(i-lastBase))/N):c.lap);
+  // falling again soon after a respawn at about the same spot: start further back each time, for a run-up
+  const again=!ref&&c.reIdx!==undefined&&roundTime-c.reT<9&&Math.abs(wrapA((c.safe-c.reIdx)/N*2*Math.PI))<40/N*2*Math.PI;
+  c.spawnBack=again?Math.min(120,(c.spawnBack|0)+30):0;
+  const i=ref?ref.idx-6:c.safe-4-c.spawnBack;
+  const rel=wrapI(i-lastBase),lap=ref?Math.round((ref.prog-6-rel)/N):c.lap+(rel>c.rel+N/2?-1:rel<c.rel-N/2?1:0);
+  place(c,i,(Math.random()-.5)*.4,lap);if(!ref){c.reIdx=wrapI(i+4+c.spawnBack);c.reT=roundTime}
   c.item=item;c.shieldT=battle?2:1.2;c.offT=0;runReset(c);
   if(ref){const v=Math.hypot(ref.vx,ref.vz)*.8;c.vx=TX[c.idx]*v;c.vz=TZ[c.idx]*v}
   emit('burst',c.x,c.z,COLORS[c.slot],10,10);

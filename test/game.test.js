@@ -470,6 +470,19 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('in battle, a car that falls again right after a respawn starts further back each time', async () => {
+    const page = await race('leap', [0, 1], 'battle');
+    const r = await page.evaluate(() => {
+      __game.sim(4); const c = cars[0], back = i => ((370 - i) % N + N) % N, out = [];
+      for (let k = 0; k < 4; k++) { c.safe = 370; respawn(c); out.push(back(c.idx)); __game.sim(1); }
+      roundTime += 20; c.safe = 370; respawn(c); out.push(back(c.idx));
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.deepEqual(r, [4, 34, 64, 94, 4]);
+    await page.close();
+  });
+
   // ---------- grand prix and time trial ----------
   test('the Mode button steps through classic, battle, grand prix, time trial and practice, and each shows only its own options', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'race' } });
