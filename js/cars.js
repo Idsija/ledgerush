@@ -63,12 +63,12 @@ const tailIdleM=lam(0xa62620),tailBrakeM=new THREE.MeshBasicMaterial({color:srgb
 const SHARED=new Set(); // geometries shared by many cars, never disposed with one
 function mergeGeos(list){ // concatenate non-indexed position/normal/uv buffers into one geometry
   const src=list.map(g=>g.index?g.toNonIndexed():g);let n=0;for(const g of src)n+=g.attributes.position.count;
-  const pos=new Float32Array(n*3),nor=new Float32Array(n*3),uv=new Float32Array(n*2);let o=0;
+  const pos=new Float32Array(n*3),nor=new Float32Array(n*3),uv=new Float32Array(n*2),col=new Float32Array(n*3).fill(1);let o=0;
   for(const g of src){const c=g.attributes.position.count;pos.set(g.attributes.position.array,o*3);nor.set(g.attributes.normal.array,o*3);
-    if(g.attributes.uv)uv.set(g.attributes.uv.array,o*2);o+=c}
+    if(g.attributes.uv)uv.set(g.attributes.uv.array,o*2);if(g.attributes.color)col.set(g.attributes.color.array,o*3);o+=c}
   for(const g of list)if(!SHARED.has(g))g.dispose();for(const g of src)if(!list.includes(g))g.dispose();
   const out=new THREE.BufferGeometry();out.setAttribute('position',new THREE.BufferAttribute(pos,3));
-  out.setAttribute('normal',new THREE.BufferAttribute(nor,3));out.setAttribute('uv',new THREE.BufferAttribute(uv,2));out.computeBoundingSphere();return out;
+  out.setAttribute('normal',new THREE.BufferAttribute(nor,3));out.setAttribute('uv',new THREE.BufferAttribute(uv,2));out.setAttribute('color',new THREE.BufferAttribute(col,3));out.computeBoundingSphere();return out;
 }
 // fold every little paper box of a car body into one mesh per material: far fewer draw calls with four split views,
 // and one dentable sheet per colour for crumpling after hard hits
@@ -101,7 +101,7 @@ function carMesh(id,color){
   // buffer, so its see-through silhouette is only drawn where the car itself is hidden (under a bridge deck)
   const own=new Map(),mine=mt=>{let c=own.get(mt);if(!c){c=stencilMark(mt.clone());own.set(mt,c)}return c};
   const sil=[],silM=silMat(color);
-  rig.traverse(o=>{if(o.isMesh&&!o.userData.sil){o.castShadow=true;o.material=mine(o.material);o.userData.mat=o.material;
+  rig.traverse(o=>{if(o.isMesh&&!o.userData.sil){o.castShadow=true;o.material=mine(o.material);if(o.geometry.attributes.color)o.material.vertexColors=true;o.userData.mat=o.material;
     const g=new THREE.Mesh(o.geometry,silM);g.userData.sil=true;g.renderOrder=10;g.visible=false;g.frustumCulled=false;o.add(g);sil.push(g)}});
   const shield=new THREE.Group();shield.add(new THREE.Mesh(shieldG,shellM),new THREE.Mesh(shieldG,shellM));shield.position.y=1;shield.visible=false;rig.add(shield);
   const spring=springMesh();spring.position.y=.22;rig.add(spring);
