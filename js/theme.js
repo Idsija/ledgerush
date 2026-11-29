@@ -21,6 +21,23 @@ const THEMES={
     ground:[0x9fb0bb,0xc9d4dc,0xdbe3e9,0xeaeff3],water:[0x9ec4d6,0xd8eef8,40],cloud:[0xe2e7ec,.85],
     pine:[0xe8eef2,0xdde6ec,0x2c4a3d,0x23402f],trunk:0x4e3a2c,rock:0x7f8a92,roof:0xeef2f6,window:0xf3dfae,
     snow:true,banks:true,floes:true},
+  // Three more sceneries. Each has its own shape of land (`terrain`, TERRAINS in js/scene.js), terrace colours (`strata`)
+  // and scenery (`dress`: cabins, groves, trees, trees per grove, rocks and their size, leafy or cactus trees).
+  forest:{name:'Forest',terrain:'forest',strata:[0x8d6c44,0x735638],dress:{groves:46,trees:230,per:5,rocks:14,leafy:true},
+    sky:[0xdde8d0,0xb7d6de,0x6aa3c4],fog:0xcbdac0,fogK:.92,
+    hemi:[0xe6f3e0,0x4d5a32,.7],sun:[0xfff0c6,1.22],rim:.3,
+    ground:[0x8f7d52,0x35643a,0x3f7240,0x4d8048],water:[0xffffff,0xc6ecff,70],cloud:[0xf4f4e6,.7],
+    pine:[0x1f5a30,0x2b6a39,0x5a9e3e,0x1e4028],trunk:0x8a6844,rock:0x7f8a80,roof:0x2d333b,window:0xf7ecd4},
+  mountain:{name:'Mountain',terrain:'mountain',strata:[0x9da2a6,0x7e858b],dress:{cabins:true,groves:10,trees:34,per:2,rocks:64,rockSize:1.9},
+    sky:[0xe6eef4,0xa9cdea,0x4f8fd0],fog:0xd5e2ee,fogK:1.18,
+    hemi:[0xf0f6ff,0x5c5f66,.74],sun:[0xfff4dc,1.36],rim:.42,
+    ground:[0x9a9484,0x7c9668,0x8a8f92,0xf3f6f8],water:[0xffffff,0xd6f0ff,80],cloud:[0xffffff,.8],
+    pine:[0x24503a,0x2c5c40,0x1f4632,0x1e4028],trunk:0x7a5c40,rock:0x8e949a,roof:0x3a3f46,window:0xf7ecd4},
+  desert:{name:'Desert',terrain:'desert',dry:true,strata:[0xc8794a,0xa85e38],dress:{cabins:false,groves:18,trees:44,per:1,rocks:40,rockSize:1.4,cactus:true},
+    sky:[0xf8e6c4,0xc4dde8,0x5fa6d6],fog:0xf1dcb6,fogK:1.2,
+    hemi:[0xfff2d8,0x9a6a3a,.8],sun:[0xffe2a8,1.5],rim:.3,
+    ground:[0xe6d4a6,0xdcbd82,0xd2a468,0xc98a52],water:[0xffffff,0xc6ecff,70],cloud:[0xfff4e0,.3],
+    pine:[0x4f8a4a,0x5c9652,0x437c44,0x3a6e3c],trunk:0xb08a5a,rock:0xc07a4a,roof:0x8a5a3a,window:0xf7ecd4},
   // a toy track on the playroom floor: wooden blocks and books hold it up (js/toy.js)
   playroom:{name:'Playroom',toy:true,
     sky:[0xf1e4cc,0xf1e4cc,0xf6ecda],fog:0xead9bd,fogK:1.6,
@@ -48,6 +65,9 @@ const WEATHERS={clear:{name:'Clear'},rain:{name:'Rain',surface:'wet'},snow:{name
 // there, all of them when not given.
 const SCENERY={
   valley:{name:'Valley',day:'day',night:'night',snow:'winter'},
+  forest:{name:'Forest',day:'forest'},
+  mountain:{name:'Mountain',day:'mountain'},
+  desert:{name:'Desert',day:'desert',weather:['clear','rain']}, // it never snows in the desert
   playroom:{name:'Playroom',day:'playroom',indoor:true},
   wood:{name:'Wooden Playset',day:'wood',indoor:true}};
 const SCENERYORDER=Object.keys(SCENERY);
@@ -70,7 +90,7 @@ function rainLook(p){
   const wet=c=>hexMix(hexMix(c,0,.2),0x5f6f7c,.2);
   return Object.assign({},p,{rain:true,sky:[0xa3acb3,0x8d98a2,0x69757f],fog:0x9ba4ab,fogK:Math.min(p.fogK,.8),
     hemi:[0xd3dbe3,0x5c5a52,.7],sun:[0xe2e8ee,.5],rim:.18,ground:p.ground.map(wet),water:[0x8fa2ad,0xbfd0da,55],cloud:[0x7f8991,.95],
-    pine:p.pine.map(c=>hexMix(c,0x20303a,.25)),rock:wet(p.rock),roof:wet(p.roof)});
+    pine:p.pine.map(c=>hexMix(c,0x20303a,.25)),rock:wet(p.rock),roof:wet(p.roof),strata:p.strata&&p.strata.map(wet)});
 }
 // snowed in: the winter sky and light over this scenery's ground, mostly white
 function snowLook(p){
@@ -84,7 +104,7 @@ function nightLook(p){
   return Object.assign({},p,{glowWindows:true,lights:true,lamps:true,stars:!dull,
     sky:dull?[0x1b2233,0x121826,0x07090f]:D.sky,fog:dull?0x121722:D.fog,fogK:Math.min(p.fogK,D.fogK),
     hemi:[D.hemi[0],D.hemi[1],D.hemi[2]*(dull?1.15:1)],sun:[D.sun[0],D.sun[1]*(dull?.85:1)],rim:D.rim,
-    ground:p.ground.map(dim),water:D.water,cloud:dull?[0x242a3c,.6]:D.cloud,pine:p.pine.map(dim),trunk:dim(p.trunk),rock:dim(p.rock),roof:dim(p.roof),window:D.window});
+    ground:p.ground.map(dim),water:D.water,cloud:dull?[0x242a3c,.6]:D.cloud,pine:p.pine.map(dim),trunk:dim(p.trunk),rock:dim(p.rock),roof:dim(p.roof),window:D.window,strata:(p.strata||[0xd8b07b,0xc0925c]).map(dim)});
 }
 const lookCache={};
 function lookTheme(s,t,w){
@@ -202,8 +222,8 @@ function applyTheme(id){
   scene.background=srgb(TH.sky[0]);scene.fog.color=srgb(TH.fog);
   hemi.color=srgb(TH.hemi[0]);hemi.groundColor=srgb(TH.hemi[1]);hemi.intensity=TH.hemi[2];
   sun.color=srgb(TH.sun[0]);sun.intensity=TH.sun[1];rimLight.intensity=TH.rim!==undefined?TH.rim:.25;
-  paintSky(...TH.sky);paintGround(...TH.ground);
-  waterMat.color=srgb(TH.water[0]);waterMat.specular=srgb(TH.water[1]);waterMat.shininess=TH.water[2];water.position.y=waterLevel();
+  paintSky(...TH.sky);if(typeof curTrack!=='undefined')shapeGround(curTrack);paintGround(...TH.ground);
+  waterMat.color=srgb(TH.water[0]);waterMat.specular=srgb(TH.water[1]);waterMat.shininess=TH.water[2];placeWater();
   cloudMat.color=srgb(TH.cloud[0]);cloudMat.opacity=TH.cloud[1];
   TH.windowM=TH.glowWindows?glowWindowM:lam(TH.window);
   stars.visible=moon.visible=!!TH.stars;snow.visible=!!TH.snow;rain.visible=!!TH.rain;

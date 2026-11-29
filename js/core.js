@@ -63,7 +63,7 @@ const CAM={
                // `behind` to `ahead` metres around a point on the road, followed at `rate` (1/s). With several cars that point sits
                // `pack` of the way back from the leader to the middle of the pack, so the view turns with the group, after the
                // leader; a car alone gets a view that turns with it. off: north always at the top
-  close:{after:18,rate:2.5,min:30}, // late in a round the widest view closes in by `rate` a second down to `min`, so somebody has to drop out
+  close:{after:18,rate:2.5,min:30,tilt:74,over:8}, // late in a round the widest view closes in by `rate` a second down to `min`, and once it is tight it tips over `over` seconds to look down at `tilt` degrees, which shows less road, so somebody has to drop out
   grace:2,     // seconds a car may stay off screen before it is out
   win:{dist:18,tilt:16},          // low chase shot on the round winner
   chase:{on:true,dist:26,tilt:30,ahead:7}}; // battle: each player's own view sits behind their car
