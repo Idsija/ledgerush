@@ -67,7 +67,7 @@ for(const k of['seeds','log'])if(!Array.isArray(SD[k]))SD[k]=[];
 SD.tot=Object.assign({},TOT0,SD.tot);
 // power-ups that were reworked into weapons count as the weapon that took their place, so Full toolbox progress carries over;
 // keys of items that are gone stay in the saved data but no longer count toward anything
-for(const[was,now]of[['ink','oil'],['plane','missile'],['eraser','gun']])if(SD.used[was]&&ITEMS[now])SD.used[now]=1;
+for(const[was,now]of[['ink','oil'],['plane','missile'],['eraser','gun'],['boost','hook'],['shock','scatter']])if(SD.used[was]&&ITEMS[now])SD.used[now]=1;
 let saveT=0;
 const statsSave=()=>{clearTimeout(saveT);saveT=setTimeout(()=>STATS_STORE.save(SD),400)};
 addEventListener('pagehide',()=>STATS_STORE.save(SD));

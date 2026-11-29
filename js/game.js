@@ -26,7 +26,7 @@ function newBody(o){return Object.assign({x:0,z:0,y:0,gy:0,vx:0,vz:0,vy:0,h:0,w:
 function place(b,i,f,lap){
   i=((i%N)+N)%N;
   Object.assign(b,{x:PX[i]+NX[i]*f*HW[i],z:PZ[i]+NZ[i]*f*HW[i],y:PY[i],gy:PY[i],vx:0,vz:0,vy:0,w:0,h:Math.atan2(TX[i],TZ[i]),idx:i,safe:i,falling:false,fallT:0,crashed:false,crashT:0,scored:false,alive:true,overRoad:true,
-    steer:0,slip:0,vf:0,vr:0,stuck:0,rev:0,charge:0,chargeHold:0,boostT:0,slickT:0,shieldT:0,springT:0,gunN:0,gunT:0,knockT:0,skL:null,skR:null,offT:0,off:false,hitBy:null,hitAt:0,fellBy:null});
+    steer:0,slip:0,vf:0,vr:0,stuck:0,rev:0,charge:0,chargeHold:0,boostT:0,slickT:0,shieldT:0,springT:0,gunN:0,gunT:0,hookT:0,hook:null,knockT:0,skL:null,skR:null,offT:0,off:false,hitBy:null,hitAt:0,fellBy:null});
   b.rel=((i-lastBase)%N+N)%N;b.lap=lap!==undefined?lap:(b.rel>N/2?-1:0);b.prog=b.lap*N+b.rel;
   b.mesh.root.visible=true;b.mesh.root.rotation.set(0,b.h,0);resetLook(b);
 }
@@ -69,7 +69,7 @@ function setupProps(){
 function clearItems(){
   for(const h of hazards)scene.remove(h.mesh);for(const p of missiles)scene.remove(p.mesh);
   for(const s of shots)scene.remove(s.mesh);for(const m of mortars){scene.remove(m.mesh);scene.remove(m.mark)}
-  for(const c of cars)c.gunN=0;
+  for(const c of cars){c.gunN=0;c.hookT=0;c.hook=null}
   hazards=[];missiles=[];shots=[];mortars=[];
 }
 let curTrack=null;
@@ -258,11 +258,11 @@ function startRound(base){
 // every power-up has its own icon and colour, used in the Help legend, the score chips and the tag above the car.
 // The order is the order the network sends them in.
 const ITEMS={
-  boost:{name:'Nitro',short:'speed burst',does:'a burst of speed. Mind the next corner',col:'#f07800',svg:'<rect x="7.5" y="6" width="9" height="15.5" rx="3"/><rect x="10" y="2.5" width="4" height="4" rx="1"/><path d="M13 9.5 10 14h3.2l-2 4.5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'},
+  hook:{name:'Grapple',short:'reel in the car ahead',does:'hooks the nearest car ahead on the road and reels you in toward it, dragging it back a little. Catch up, or close in for a shove',col:'#f07800',svg:'<path d="M9 3.5v10.5a4.2 4.2 0 0 1-8.4 0" fill="none" stroke-width="2.6" stroke-linecap="round"/><path d="M.6 14 3.4 11" fill="none" stroke-width="2.4" stroke-linecap="round"/><circle cx="9" cy="3.5" r="2.4"/><path d="M11.5 3.5h11" fill="none" stroke-width="2" stroke-dasharray="2.4 1.8" stroke-linecap="round"/>'},
   gun:{name:'Rattler',short:'forward gun burst',does:'fires a burst of rounds straight ahead; each hit shoves a car sideways, and the rounds set off mines and shoot down missiles',col:'#b8860b',svg:'<rect x="1.5" y="8.5" width="11" height="7" rx="1.6"/><rect x="11.5" y="9.6" width="6.5" height="1.8"/><rect x="11.5" y="12.6" width="6.5" height="1.8"/><circle cx="20.6" cy="10.5" r="1.3"/><circle cx="20.6" cy="13.5" r="1.3"/>'},
   missile:{name:'Seeker',short:'homing missile',does:'a missile that follows the road to the leader (in battle, the nearest rival) and blows up on the first car it touches. Swerve late, or shoot it down',col:'#47607a',svg:'<path d="M20.5 3.5c-4.5.3-8 2.6-11 6.5l4.5 4.5c3.9-3 6.2-6.5 6.5-11z"/><path d="M9.5 10 5 10.5 3 13l4 .5zM14 14.5l-.5 4.5-2.5 2-.5-4z"/><path d="M7.6 16.4 3.5 20.5" stroke="#ff8a1f" stroke-width="2.6" stroke-linecap="round" fill="none"/>'},
   mortar:{name:'Mortar',short:'lobbed shell',does:'lobs a shell at the car ahead (or down the road); a red ring shows where it will land a second later',col:'#5f7f1f',svg:'<path d="M3 19.5C5 10.5 11 6 19 6" fill="none" stroke-width="2" stroke-dasharray="2.6 2.2" stroke-linecap="round"/><circle cx="18.5" cy="6.5" r="3.6"/><rect x="1.5" y="17" width="8" height="4.5" rx="1.2"/>'},
-  shock:{name:'Shock pulse',short:'blasts nearby cars',does:'blasts away every car close to you',col:'#0b93a8',svg:'<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.500" fill="none" stroke-width="2.400"/><circle cx="12" cy="12" r="10.300" fill="none" stroke-width="2"/>'},
+  scatter:{name:'Scattergun',short:'close-range blast ahead',does:'one wide blast straight ahead at close range: throws every car in front of you along the shot and out to the side, toward the edge',col:'#a61e4d',svg:'<rect x="1" y="9.2" width="9.5" height="5.6" rx="1.4"/><path d="M11.5 12 21 5.5M11.5 12H22.5M11.5 12 21 18.5" fill="none" stroke-width="2.4" stroke-linecap="round"/>'},
   mine:{name:'Mine',short:'blast trap',does:'drops a mine behind you; once armed it blows up under the next car and throws everything near it',col:'#c92a2a',svg:'<circle cx="12" cy="12" r="6.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2" fill="none" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.2" fill="#ffe033"/>'},
   oil:{name:'Oil slick',short:'drops behind you',does:'pours a wide slick behind you; cars that hit it lose their grip and spin',col:'#1b1830',svg:'<path d="M12 2.5c2 3.5 5.5 6 5.5 10a5.5 5.5 0 0 1-11 0c0-4 3.5-6.5 5.5-10z"/><ellipse cx="12" cy="21" rx="9" ry="1.8"/><path d="M9.4 13.2a2.9 2.9 0 0 0 2.6 3" stroke="#9b8cff" stroke-width="1.6" fill="none" stroke-linecap="round"/>'},
   shield:{name:'Shield',short:'blocks hits',does:'blocks every weapon for 5 seconds and makes you hard to shove',col:'#2f6fe0',svg:'<path d="M12 2 20 5v6c0 5-3.500 9-8 11-4.500-2-8-6-8-11V5z"/><path d="M12 6.500v11M7.500 11.500h9" stroke="#fff" stroke-width="2.200" fill="none"/>'},

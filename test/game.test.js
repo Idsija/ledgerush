@@ -695,7 +695,7 @@ test.describe('browser', { skip }, () => {
         legend: document.getElementById('legend').textContent.includes(ITEMS[k].name) }));
     });
     assert.deepEqual(Object.fromEntries(r.map(x => [x.k, x.ok && x.legend])), Object.fromEntries(r.map(x => [x.k, true])));
-    assert.deepEqual(r.map(x => x.k).sort(), ['boost', 'gun', 'mine', 'missile', 'mortar', 'oil', 'shield', 'shock', 'spring']);
+    assert.deepEqual(r.map(x => x.k).sort(), ['gun', 'hook', 'mine', 'missile', 'mortar', 'oil', 'scatter', 'shield', 'spring']);
     await page.close();
   });
 
@@ -714,6 +714,49 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.hit.by, 'the shooter gets the knock-off');
     assert.equal(r.hit.left, 0, 'every round is gone after a second');
     assert.equal(r.shielded, 0);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('a Scattergun blast throws a close car along the shot and out to its side, misses one far away or behind, and a shield stops it', async () => {
+    const page = await armory();
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = straight(), k = i + Math.round(9 / SPACING);
+      const shot = (lat, gap, shield) => { park(a, i); park(b, i + Math.round(gap / SPACING)); const j = b.idx; b.x += NX[j] * lat; b.z += NZ[j] * lat; b.shieldT = shield ? 5 : 0; b.hitBy = null;
+        const v0 = [a.vx, a.vz]; fire(a, 'scatter'); return { along: b.vx * TX[j] + b.vz * TZ[j], side: (b.vx * NX[j] + b.vz * NZ[j]) * Math.sign(lat || 1), by: b.hitBy === a, kick: (a.vx - v0[0]) * TX[i] + (a.vz - v0[1]) * TZ[i] }; };
+      return { left: shot(2.2, 9), right: shot(-2.2, 9), far: shot(0, 30), behind: shot(0, -8), shielded: shot(0, 8, true) };
+    });
+    for (const s of ['left', 'right']) {
+      assert.ok(r[s].along > 8, `${s}: thrown ${r[s].along.toFixed(1)} along the shot`);
+      assert.ok(r[s].side > 5, `${s}: thrown ${r[s].side.toFixed(1)} out to its side`);
+      assert.ok(r[s].by, 'the shooter gets the knock-off');
+      assert.ok(r[s].kick < -1, 'the shooter is kicked back');
+    }
+    for (const s of ['far', 'behind', 'shielded']) assert.ok(Math.abs(r[s].along) < .01 && !r[s].by, `${s}: untouched`);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('a Grapple reels you in toward the car ahead on the road, drags it back, lets go when close, and never hooks across a gap', async () => {
+    const page = await armory();
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = straight(), k = i + Math.round(40 / SPACING);
+      park(a, i); park(b, k); fire(a, 'hook'); const hooked = a.hook === b;
+      let gap0 = Math.hypot(b.x - a.x, b.z - a.z), top = 0, bBack = 0;
+      for (let s = 0; s < 240 * .5; s++) { updateItems(STEP); top = Math.max(top, a.vx * TX[i] + a.vz * TZ[i]); bBack = Math.min(bBack, b.vx * TX[k] + b.vz * TZ[k]); }
+      const pulling = a.hookT > 0;
+      for (let s = 0; s < 240 * 1; s++) { a.x += a.vx * STEP; a.z += a.vz * STEP; updateItems(STEP); }
+      const done = a.hookT === 0;
+      // a car further round the track but close in a straight line (across the gap of a bend) is not hooked
+      park(a, i); park(b, k); b.idx = (i + N - 30) % N; fire(a, 'hook'); const noBack = !a.hook;
+      return { hooked, top, bBack, pulling, done, noBack, maxV: a.spec.maxV };
+    });
+    assert.ok(r.hooked, 'hooks the car ahead');
+    assert.ok(r.top > 20, `reels in at ${r.top.toFixed(1)}`);
+    assert.ok(r.top <= r.maxV * 1.3 + .01, 'never faster than the cap');
+    assert.ok(r.bBack < -3, 'drags the target back');
+    assert.ok(r.pulling && r.done, 'pulls for about a second, then lets go');
+    assert.ok(r.noBack, 'a car behind on the road is not hooked');
     assert.deepEqual(page.errors, []);
     await page.close();
   });
@@ -842,10 +885,10 @@ test.describe('browser', { skip }, () => {
   });
 
   test('saved power-up use from before the weapons carries over, so Full toolbox progress is kept', async () => {
-    const page = await openGame(browser, server.url + '/', { store: { 'lr2-stats': { v: 1, tot: {}, used: { ink: 1, plane: 1, eraser: 1, swap: 1, ramp: 1, boost: 1 } } } });
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-stats': { v: 1, tot: {}, used: { ink: 1, plane: 1, eraser: 1, swap: 1, ramp: 1, boost: 1, shock: 1 } } } });
     const r = await page.evaluate(() => ({ used: Object.keys(SD.used).filter(k => ITEMS[k]).sort(), have: ACHBY.toolbox.of(SD), goal: ACHBY.toolbox.goal }));
-    assert.deepEqual(r.used, ['boost', 'gun', 'missile', 'oil']);
-    assert.equal(r.have, 4); assert.equal(r.goal, 9);
+    assert.deepEqual(r.used, ['gun', 'hook', 'missile', 'oil', 'scatter']);
+    assert.equal(r.have, 5); assert.equal(r.goal, 9);
     assert.deepEqual(page.errors, []);
     await page.close();
   });
@@ -862,7 +905,7 @@ test.describe('browser', { skip }, () => {
     });
     assert.deepEqual(page.errors, []);
     assert.ok(r.finite);
-    for (const k of ['boost', 'gun', 'missile', 'mortar', 'shock', 'mine', 'oil', 'shield']) assert.ok(r.used[k] > 0, `${k} used (${JSON.stringify(r.used)})`);
+    for (const k of ['hook', 'gun', 'missile', 'mortar', 'scatter', 'mine', 'oil', 'shield']) assert.ok(r.used[k] > 0, `${k} used (${JSON.stringify(r.used)})`);
     await page.close();
   });
 
@@ -873,7 +916,7 @@ test.describe('browser', { skip }, () => {
     assert.equal(before.ctx, false, 'no AudioContext before a user gesture');
     await page.keyboard.press('Shift');
     const r = await page.evaluate(() => {
-      let t = 0; while (t < 900 && __game.state !== 'matchover') { __game.sim(1 / 30); __audio.tick(1 / 30); t += 1 / 30; }
+      let t = 0, kick = 0; while (t < 900 && __game.state !== 'matchover') { __game.sim(1 / 30); __audio.tick(1 / 30); t += 1 / 30; if (!kick && __game.state === 'race') { const c = __game.cars.find(c => c.alive && !c.falling); if (c) { c.boostT = 1; kick = 1; } } } // a drift boost, which CPUs rarely build up
       __audio.tick(1 / 30);
       return { state: __game.state, ctx: __audio.ctx.state, voices: __audio.voices, counts: __audio.counts };
     });
