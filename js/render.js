@@ -70,7 +70,7 @@ function drawView(dt,v,multi){
   const tl=multi?(v.car?[v.car]:[]):cars.slice();tl.multi=multi;placeTags(dt,tl);
   scene.fog.near=(dist+(state==='lobby'?140:45))*TH.fogK;scene.fog.far=(dist+(state==='lobby'?420:250))*TH.fogK;
   const ct=state==='lobby'?origin:v?v.t:camT;
-  sun.position.set(ct.x+52,98,ct.z-32);sun.target.position.copy(ct);
+  const sa=TH.sunAt||SUN_AT;sun.position.set(ct.x+sa[0],sa[1],ct.z+sa[2]);sun.target.position.copy(ct);
   const sc=sun.shadow.camera,e=state==='lobby'?170:v&&v.over?Math.min(280,v.H*1.3):Math.min(280,Math.max(60,viewReach*1.05));
   if(sc.right!==e){sc.left=-e;sc.right=e;sc.top=e;sc.bottom=-e;sc.updateProjectionMatrix()}
   if(look==='clean'){const x=VR.x*W,y=(1-VR.y-VR.h)*Hh,w=VR.w*W,h=VR.h*Hh;
@@ -169,6 +169,7 @@ function sync(dt){
   }
   ghostSync();trialHud();
   waterTex.offset.y=(waterTex.offset.y-dt*.03)%1;
+  if(TH.toy&&toyTrackGroup.userData.river){const t=toyTrackGroup.userData.river;t.offset.y=(t.offset.y-dt*.05)%1}
   cloudGroup.rotation.y+=dt*.004;
   themeTick(dt);
   updateFx(dt);
@@ -183,7 +184,7 @@ function sync(dt){
   if(clock){const left=Math.max(0,Math.ceil(battleWin-roundTime)),s=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
     if(clock.textContent!==s){clock.textContent=s;clock.classList.toggle('low',left<=10)}}
 }
-const origin=new THREE.Vector3();
+const origin=new THREE.Vector3(),SUN_AT=[52,98,-32];
 // PS1 pass: draw the scene small, then blow it up with hard pixels, ordered dithering and 15-bit-style colour
 const rt=new THREE.WebGLRenderTarget(320,180,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
 // depth and stencil: the stencil keeps see-through car silhouettes off the cars' own visible pixels

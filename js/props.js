@@ -1,7 +1,11 @@
 // Ledge Rush · Meshes for pickups, weapons and hazards on the road, particles and tyre marks.
 // pickup: a folded paper gem that spins above the road
 const gemG=new THREE.OctahedronGeometry(1,0);
-function gemMesh(){const root=new THREE.Group(),g=new THREE.Mesh(gemG,lam(0xb04be0));g.castShadow=true;root.add(g);root.scale.setScalar(1.25);
+function gemMesh(){
+  if(TH.toy){const root=new THREE.Group(),g=new THREE.Mesh(toyModel('gem')[0].g,toyMat('gem'));g.castShadow=true;g.scale.set(.95,1.1,.95);root.add(g);
+    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:srgb(0xc277ff),transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false}));
+    glow.scale.setScalar(5.2);root.add(glow);root.scale.setScalar(1.15);scene.add(root);return root}
+  const root=new THREE.Group(),g=new THREE.Mesh(gemG,lam(0xb04be0));g.castShadow=true;root.add(g);root.scale.setScalar(1.25);
   bx(1.5,.16,.16,WHITE,0,0,0,root);bx(.16,.16,1.5,WHITE,0,0,0,root);scene.add(root);return root}
 // Seeker missile: slate body, red nose, four fins and a glowing tail; it flies nose first along +z
 const misBodyG=new THREE.CylinderGeometry(.32,.36,2.3,8),misNoseG=new THREE.ConeGeometry(.32,.8,8),misFinG=new THREE.BoxGeometry(1.25,.08,.5),

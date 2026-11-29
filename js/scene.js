@@ -61,6 +61,7 @@ const grain=canvasTex(128,(g,S)=>{
 grain.anisotropy=4;
 function crateMesh(s=1,parent=scene){
   const root=new THREE.Group(),w=2*s,h=1.7*s;
+  if(TH.toy){for(const p of toyModel('crate')){const m=new THREE.Mesh(p.g,toyMat(p.m));m.scale.set(w,h,w);m.castShadow=m.receiveShadow=true;root.add(m)}parent.add(root);return{root}}
   bx(w,h,w,0xd8a768,0,h/2,0,root);bx(w*.3,.04,w+.04,0xf8edd0,0,h+.01,0,root);bx(w+.04,.04,w*.3,0xf8edd0,0,h+.02,0,root);
   bx(w*.3,h*.4,w+.04,0xf8edd0,0,h*.8,0,root);
   parent.add(root);return{root};
@@ -80,6 +81,7 @@ function hillY(x,z){
   return FLOOR+1.1+undul+channel+outer;
 }
 function groundAt(x,z){
+  if(TH.toy)return{y:TOY_FLOOR,water:toyRiver(x,z),onBoard:true}; // the playroom floor is flat, with a strip of toy river (js/toy.js)
   const h=hillY(x,z);
   return h<WATER_Y?{y:WATER_Y,water:true,onBoard:true}:{y:h,water:false,onBoard:true};
 }
@@ -113,6 +115,7 @@ const rockG=new THREE.DodecahedronGeometry(1.8,0);
 const sceneryGroup=new THREE.Group();scene.add(sceneryGroup);
 function buildScenery(T){
   while(sceneryGroup.children.length)sceneryGroup.remove(sceneryGroup.children[0]);
+  if(TH.toy){buildToyScenery(T);themeDecor(T);return}
   const r=mulberry(91+(T.seed||0)*31);
   const nearTrack=(x,z,pad)=>{
     for(let i=0;i<T.n;i+=3){const dx=x-T.px[i],dz=z-T.pz[i],lim=T.hw[i]+pad;if(dx*dx+dz*dz<lim*lim)return true}
