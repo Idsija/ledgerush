@@ -247,6 +247,10 @@ function pvInit(){
   // a kraft paper turntable for the car to sit on
   const disc=PV.disc=new THREE.Mesh(new THREE.CylinderGeometry(3.6,3.6,.22,20),lam(0xd9b77e));disc.position.y=-.11;disc.receiveShadow=true;PV.scene.add(disc);
   const rim=PV.rim=new THREE.Mesh(new THREE.CylinderGeometry(3.75,3.75,.16,20),lam(0x2b2622));rim.position.y=-.2;PV.scene.add(rim);
+  // in the toy themes the car stands on a round wooden plinth with a softly rounded top edge
+  const prof=[[0,-1.1],[3.05,-1.1],[3.12,-1.02],[3.12,-.3],[3.08,-.12],[2.96,-.02],[2.8,0],[0,0]].map(([x,y])=>new THREE.Vector2(x,y));
+  const pl=PV.plinth=new THREE.Mesh(new THREE.LatheGeometry(prof,48),new THREE.MeshStandardMaterial({map:woodGrainTex(),color:srgb(0xe9c592),roughness:.5,metalness:0}));
+  pl.receiveShadow=true;pl.castShadow=true;PV.scene.add(pl);
   return r;
 }
 function pvCar(id,slot){ // one model per car type and colour, built with the same code as the race cars
@@ -257,22 +261,28 @@ function pvCar(id,slot){ // one model per car type and colour, built with the sa
   m.root.visible=false;PV.scene.add(m.root);return PV.cars[k]=m;
 }
 function pvShot(id,slot,w,h,ang,s,thumb){
-  const r=pvInit(),m=pvCar(id,slot);
-  PV.disc.visible=PV.rim.visible=!thumb;
-  if(thumb)PV.cam.position.set(0,6.2,6.4);else PV.cam.position.set(0,5.1,8.9);PV.cam.lookAt(0,thumb?.9:.95,0);
+  const r=pvInit(),m=id&&pvCar(id,slot),toy=!!TH.toy;
+  PV.disc.visible=PV.rim.visible=!thumb&&!toy;PV.plinth.visible=!thumb&&toy;
+  r.toneMappingExposure=toy?.95:1.05;PV.scene.environment=toy?toyEnvMap():null;
+  if(thumb)PV.cam.position.set(0,6.2,6.4);else if(toy)PV.cam.position.set(0,4.6,9.4);else PV.cam.position.set(0,5.1,8.9);PV.cam.lookAt(0,thumb?.9:toy?.6:.95,0);
   for(const k in PV.cars)PV.cars[k].root.visible=PV.cars[k]===m;
-  m.root.rotation.y=ang;m.root.scale.setScalar(s||1);
+  if(m){m.root.rotation.y=ang;m.root.scale.setScalar(s||1)}
   r.setSize(w,h,false);PV.cam.aspect=w/h;PV.cam.updateProjectionMatrix();r.render(PV.scene,PV.cam);return r.domElement;
 }
 const carThumb=(id,slot)=>PV.thumbs[id+slot]||(PV.thumbs[id+slot]=pvShot(id,slot,138,88,-.75,1,true).toDataURL());
-function pvTick(dt){ // spin the cars on the lobby cards
-  const cvs=document.querySelectorAll('#slots canvas[data-k]');if(!cvs.length)return;
+function pvTick(dt){ // spin the cars on the lobby cards; in the toy themes they sway on their plinths, three-quarters on
+  const cvs=document.querySelectorAll(TH.toy?'#slots canvas[data-k],#slots canvas[data-e]':'#slots canvas[data-k]');if(!cvs.length)return;
   const px=look!=='clean',w=px?192:384,h=px?120:240;
-  for(const cv of cvs){const k=+cv.dataset.k,s=slots[k];if(!s)continue;
+  for(const cv of cvs){
+    if(cv.width!==w){cv.width=w;cv.height=h}cv.classList.toggle('px',px);
+    const g=cv.getContext('2d');
+    if(cv.dataset.e!==undefined){if(cv.dataset.drawn===w+'')continue;cv.dataset.drawn=w; // an empty seat: just the plinth, drawn once
+      g.clearRect(0,0,w,h);g.drawImage(pvShot(null,0,w,h,0,1),0,0);continue}
+    const k=+cv.dataset.k,s=slots[k];if(!s)continue;
     if(PV.last[k]!==s.car){PV.last[k]=s.car;PV.pop[k]=1}
     PV.spin[k]+=dt*.7;PV.pop[k]=Math.max(0,PV.pop[k]-dt*3.5);
     const p=PV.pop[k],sc=1-.35*p*p+.12*Math.sin(p*Math.PI);
-    if(cv.width!==w){cv.width=w;cv.height=h}cv.classList.toggle('px',px);
-    const src=pvShot(SPECS[s.car].id,k,w,h,PV.spin[k]+k*1.4-.6,sc);
-    const g=cv.getContext('2d');g.clearRect(0,0,w,h);g.drawImage(src,0,0)}
+    const ang=TH.toy?-.62+Math.sin(PV.spin[k]*.8+k*1.7)*.42:PV.spin[k]+k*1.4-.6;
+    const src=pvShot(SPECS[s.car].id,k,w,h,ang,sc);
+    g.clearRect(0,0,w,h);g.drawImage(src,0,0)}
 }

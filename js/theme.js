@@ -35,6 +35,22 @@ const THEMES={
     ground:[0x4b5d47,0x3a5b40,0x4a6d4b,0x5d7e52],water:[0xffffff,0x5c6866,8],cloud:[0xfaf0df,0],
     pine:[0x2d533a,0x244530,0x274a33,0x1f3d2a],trunk:0x5b412e,rock:0x6d7579,roof:0x2a2f36,window:0xf6e6be,
     cam:{grid:34,base:52,wide:74,tilt:[34,41,54],chase:{dist:28,tilt:26}}}};
+// the lobby's theme picker in the toy themes: the toy themes first, each with a little drawing of its look
+const THEMEPICK=['playroom','wood','day','night','winter'];
+const svgPic=b=>`<svg viewBox="0 0 96 60" aria-hidden="true">${b}</svg>`;
+const THEMEPIC={
+  playroom:svgPic(`<rect width="96" height="60" fill="#d79a5c"/><path d="M0 12H96M0 26H96M0 40H96M0 54H96M30 0V12M70 12V26M20 26V40M58 40V54" stroke="#a86a36" stroke-width="1.4"/>
+    <rect x="6" y="34" width="38" height="20" rx="2" fill="#7cc35a"/><path d="M-4 48C22 46 30 18 52 16S86 26 100 10" fill="none" stroke="#f07c24" stroke-width="15"/><path d="M-4 48C22 46 30 18 52 16S86 26 100 10" fill="none" stroke="#3a3d44" stroke-width="11"/>
+    <rect x="66" y="36" width="12" height="12" fill="#d8382e"/><rect x="78" y="40" width="10" height="10" fill="#2f6fd0"/><rect x="70" y="27" width="10" height="9" fill="#f2b81f"/>`),
+  wood:svgPic(`<rect width="96" height="60" fill="#5a9c3e"/><path d="M58 60C60 44 74 40 96 42V60z" fill="#3f9adf"/><ellipse cx="22" cy="44" rx="24" ry="14" fill="#65a445" stroke="#f1d2a4" stroke-width="2"/><ellipse cx="22" cy="42" rx="15" ry="8" fill="#6fab4b" stroke="#f1d2a4" stroke-width="2"/>
+    <path d="M30 20V44M66 20V44" stroke="#e9c48f" stroke-width="4"/><ellipse cx="48" cy="20" rx="38" ry="12" fill="none" stroke="#f3d09c" stroke-width="12"/><ellipse cx="48" cy="20" rx="38" ry="12" fill="none" stroke="#3d3f45" stroke-width="8"/>
+    <path d="M84 52l5-14 5 14z" fill="#2f6b3a"/><path d="M6 24l4-12 4 12z" fill="#2f6b3a"/><rect x="74" y="26" width="9" height="6" fill="#8a4a2e"/><path d="M73 26l5.5-4 5.5 4z" fill="#55575c"/>`),
+  day:svgPic(`<rect width="96" height="60" fill="#e6d3b6"/><path d="M0 30C20 22 40 26 60 20S90 24 96 22V60H0z" fill="#4a6d4b"/><path d="M-4 56C30 52 40 34 100 36" fill="none" stroke="#373c44" stroke-width="10"/><path d="M-4 56C30 52 40 34 100 36" fill="none" stroke="#de4537" stroke-width="10" stroke-dasharray="3 3" opacity=".45"/>
+    <path d="M14 30l5-13 5 13zM70 24l4-11 4 11z" fill="#244530"/>`),
+  night:svgPic(`<rect width="96" height="60" fill="#111a33"/><circle cx="76" cy="12" r="6" fill="#f2f0e2"/><path d="M8 8h1M30 14h1M52 6h1M20 22h1M88 26h1" stroke="#dfe6ff" stroke-width="1.4"/><path d="M0 34C20 28 40 30 60 26S90 30 96 28V60H0z" fill="#264444"/>
+    <path d="M-4 56C30 52 40 38 100 40" fill="none" stroke="#2a2f36" stroke-width="10"/><path d="M34 46l20-3" stroke="#ffc45a" stroke-width="5" opacity=".7"/>`),
+  winter:svgPic(`<rect width="96" height="60" fill="#c9d6e1"/><path d="M0 30C20 22 40 26 60 20S90 24 96 22V60H0z" fill="#eaeff3"/><path d="M-4 56C30 52 40 34 100 36" fill="none" stroke="#4a5058" stroke-width="10"/>
+    <path d="M14 32l5-13 5 13zM74 26l4-11 4 11z" fill="#2c4a3d"/><path d="M16 26l3-7 3 7zM76 21l2-6 2 6z" fill="#fff"/>`)};
 // the camera settings each theme starts from (CAM in js/core.js); a theme's `cam` is laid over them
 const CAM_BASE=JSON.parse(JSON.stringify(CAM));
 function themeCam(){for(const k in CAM_BASE){const v=CAM_BASE[k],o=TH.cam&&TH.cam[k];
@@ -128,6 +144,7 @@ function applyTheme(id){
   const kind=()=>TH.wood?'wood':TH.toy?'toy':'paper',was=kind();
   themeId=THEMES[id]?id:'day';TH=THEMES[themeId];
   toyApply(!!TH.toy&&!TH.wood);woodApply(!!TH.wood);themeCam();renderer.toneMappingExposure=TH.exposure||1.02;document.body.classList.toggle('toy',!!TH.toy);
+  const tl=document.querySelector('.tagline');if(tl)tl.textContent=TH.toy?'Toybox party racing':'Party racing on a cardboard road. Mind the edges.';
   scene.background=srgb(TH.sky[0]);scene.fog.color=srgb(TH.fog);
   hemi.color=srgb(TH.hemi[0]);hemi.groundColor=srgb(TH.hemi[1]);hemi.intensity=TH.hemi[2];
   sun.color=srgb(TH.sun[0]);sun.intensity=TH.sun[1];

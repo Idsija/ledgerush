@@ -93,20 +93,22 @@ function renderSlots(){
   const solo=gameMode==='trial',gp=gameMode==='cup',tjoin=TOUCH.on&&!slots.some(s=>s.src==='tc0'&&(!guest||s.own));let tfirst=tjoin;
   $('slots').innerHTML=[0,1,2,3].map(k=>{const s=slots[k];
     if(!s){const tb=tfirst?`<button class="go tjoin" data-a="touch" data-k="${k}">Tap to join</button>`:'';tfirst=false;
-      return`<div class="slot empty" style="--c:${CSS[k]}"><b>${NAMES[k]}</b>${tb||`<div class="ghost">+</div>`}${TOUCH.on?'':'<span>Press any of your keys<br>or <kbd>A</kbd> on a pad to join</span>'}${guest||solo?'':`<button class="addcpu" data-a="cpu" data-k="${k}">Add CPU</button>`}</div>`}
+      return`<div class="slot empty" style="--c:${CSS[k]}"><b><i class="num">${k+1}</i>${NAMES[k]}</b><canvas class="plinth" data-e="${k}" width="192" height="120" aria-hidden="true"></canvas>${tb||`<div class="ghost">+</div>`}${TOUCH.on?'':'<span>Press any of your keys<br>or <kbd>A</kbd> on a pad to join</span>'}${guest||solo?'':`<button class="addcpu" data-a="cpu" data-k="${k}">Add CPU</button>`}</div>`}
     // a guest device only edits its own seats; the host edits local seats and can remove anyone
     const S=SPECS[s.car],cpu=isCpu(s.src),mine=guest?!!s.own:!isNet(s.src),pt=s.mode==='point',
       steer=STEERICON[pt?'point':'turn']+(pt?'Point the way':'Classic steering'),stTip=pt?'Hold the direction on screen you want to go':'Turn from the car’s own point of view';
-    return`<div class="slot" style="--c:${CSS[k]}"><div class="top"><b>${shapeIcon(k,15)} ${NAMES[k]}</b><span class="who">${whoTag(s.src)}</span>${mine||!guest?`<button class="x" data-a="leave" data-k="${k}" aria-label="Remove ${NAMES[k]}">×</button>`:''}</div>
+    return`<div class="slot" style="--c:${CSS[k]}"><div class="top"><b><i class="num">${k+1}</i>${shapeIcon(k,15)} ${NAMES[k]}</b><span class="who">${whoTag(s.src)}</span>${mine||!guest?`<button class="x" data-a="leave" data-k="${k}" aria-label="Remove ${NAMES[k]}">×</button>`:''}</div>
       <canvas data-k="${k}" width="192" height="120" role="img" aria-label="${NAMES[k]} ${S.name}" title="${S.blurb}"></canvas>
       <div class="pick">${mine?`<button class="mini" data-a="prev" data-k="${k}" aria-label="Previous car">◀</button>`:''}<strong title="${S.blurb}">${S.name}</strong>${mine?`<button class="mini" data-a="next" data-k="${k}" aria-label="Next car">▶</button>`:''}</div>
-      <div class="stats">${STATROWS.map(([n,key])=>{const v=statPips(key,S[key]);return`<span>${n}</span><span class="bar" aria-label="${n} ${v} of 5">${[1,2,3,4,5].map(i=>`<i${i<=v?' class="on"':''}></i>`).join('')}</span>`}).join('')}</div>
+      <div class="stats">${STATROWS.map(([n,key])=>{const v=statPips(key,S[key]);return`<span>${n}</span><span class="bar" style="--v:${v}" aria-label="${n} ${v} of 5">${[1,2,3,4,5].map(i=>`<i${i<=v?' class="on"':''}></i>`).join('')}</span>`}).join('')}</div>
       ${cpu?'':`<div class="opts">${mine?`<button class="mini steer" data-a="mode" data-k="${k}" title="${stTip}">${steer}</button>`:`<span class="steer mini" title="${stTip}">${steer}</span>`}${mine?`<button class="mini assist${s.assist?' on':''}" data-a="assist" data-k="${k}" aria-pressed="${!!s.assist}" aria-label="Assist ${s.assist?'on':'off'}" title="${ASSISTTIP}">Assist</button>`:s.assist?`<span class="assist mini on" title="${ASSISTTIP}">Assist</span>`:''}</div>`}</div>`}).join('');
   $('gmode').innerHTML='<small>Mode</small><span>'+MODENAME[gameMode]+'</span>';
   $('bwin').innerHTML='<small>Win by</small><span>'+winName(battleWin)+'</span>';$('bwin').hidden=gameMode!=='battle';
   $('tmode').innerHTML='<small>Track</small><span>'+TRACKNAME[trackMode]+(trackMode==='random'&&trackSeed?' #'+trackSeed:'')+'</span>';$('tmode').hidden=gp;
   $('cupb').innerHTML='<small>Cup</small><span>'+cupDef().name+'</span>';$('cupb').hidden=!gp;$('cupb').title=cupTrackNames(cupDef());
   $('theme').innerHTML='<small>Theme</small><span>'+TH.name+'</span>';
+  // the toy themes show every theme as a little picture to pick from (THEMEPIC in js/theme.js)
+  $('themes').innerHTML=THEMEPICK.map(id=>`<button role="radio" aria-checked="${id===themeId}" data-th="${id}"${guest?' disabled':''} title="${THEMES[id].name}">${THEMEPIC[id]}<span>${THEMES[id].name}</span></button>`).join('');
   $('reroll').hidden=trackMode!=='random'||guest||gp;
   $('start').textContent=guest?'Host starts':'Start '+(gameMode==='race'?'race':MODENAME[gameMode]);
   for(const id of['start','gmode','bwin','tmode','cupb','theme'])$(id).disabled=guest;
@@ -121,7 +123,7 @@ function renderSlots(){
   $('howto').innerHTML=`<p><b>Join:</b> press any of your keys (${layouts}) or <kbd>A</kbd> on a gamepad. On your card, left and right pick a car, down switches steering, up turns Assist on or off (it bounces new players back onto the road when they slide off an edge) and your drift key leaves.</p>`+
     `<p><b>Start:</b> `+(guest?'the host starts the race and picks the mode and the track.':'<kbd>Enter</kbd> or <kbd>Space</kbd> starts, <kbd>C</kbd> adds a CPU car, <kbd>Esc</kbd> comes back to the lobby.')+`</p>`+
     `<p><b>Modes:</b> Classic is one shared screen: fall off the road or stay off screen for 2 seconds and you are out; first to ${WIN} points wins. Battle gives everyone their own view: knock the others off the road, `+(battleWin==='lives'?LIVES+' crashes and you are out.':'and when the clock runs out the best score wins (+1 for a knock-off, −1 each time you fall).')+` Grand Prix is a cup of three or four tracks with ${GP_ROUNDS} classic knockout rounds on each: every round you score a point for each car you outlast, and the most points after the last track wins the cup. Time trial is you alone against the clock and a ghost of your best lap in that car on that track; your item key starts the lap again. Practice has no eliminations.</p>`+
-    `<p><b>Themes:</b> Day, Night or Winter change the look of any track, never how the cars handle. At night, watch for red brake lights ahead.</p>`+
+    `<p><b>Themes:</b> Day, Night, Winter, Playroom or Wooden Playset change the look of any track, never how the cars handle. At night, watch for red brake lights ahead.</p>`+
     (TOUCH.on?`<p><b>Touch:</b> tap <b>Tap to join</b> on an empty card. Your left thumb steers: put it down anywhere on the left half and push toward where you want to go. On the right, <b>Drift</b> and <b>Item</b>; with classic steering you also get <b>Gas</b> and <b>Brake</b>. <b>☰</b> top left, tapped twice, goes back to the lobby. Turn the phone sideways.</p>`:'')+
     `<p><b>Weapons:</b> purple gems hold a weapon or gadget. Grab one, then press your item key. A red ring on the road is a mortar about to land: get out of it.</p>`;
   netBar();netLobbyChanged();
@@ -154,6 +156,7 @@ $('gmode').onclick=()=>{do gameMode=MODES[(MODES.indexOf(gameMode)+1)%MODES.leng
 $('bwin').onclick=()=>{battleWin=WINS[(WINS.indexOf(battleWin)+1)%WINS.length];store.set('lr2-battle',battleWin);renderSlots()};
 $('tmode').onclick=()=>{trackMode=TRACKMODES[(TRACKMODES.indexOf(trackMode)+1)%TRACKMODES.length];store.set('lr2-track',trackMode);rollTrack();renderSlots()};
 $('theme').onclick=()=>{setTheme(THEMEORDER[(THEMEORDER.indexOf(themeId)+1)%THEMEORDER.length]);renderSlots()};
+$('themes').onclick=e=>{const b=e.target.closest('button[data-th]');if(b&&!b.disabled&&b.dataset.th!==themeId){setTheme(b.dataset.th);renderSlots()}};
 $('reroll').onclick=()=>{rollTrack();renderSlots()};
 $('fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}};
 // controls dialog
