@@ -14,10 +14,12 @@ const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.
    driftGrip  the same while holding drift   mass       weight in collisions (heavier shoves lighter)
    boost      drift-boost length multiplier  len / rad  collider: two circles of radius rad at +-len */
 const SPECS=[
-  {id:'rally', name:'Rally', blurb:'Balanced all-rounder.',                     maxV:45,  accel:56,brake:64,turn:3.3,driftTurn:4.3,grip:14,driftGrip:2,  mass:1,  boost:1,  len:.85,rad:1.05},
-  {id:'dart',  name:'Dart',  blurb:'Light and quick to turn. Easy to shove.',   maxV:44.8,accel:66,brake:70,turn:3.9,driftTurn:4.8,grip:16,driftGrip:2.6,mass:.62,boost:.9, len:.62,rad:.95},
-  {id:'hauler',name:'Hauler',blurb:'Slow off the line, heavy. Shoves everyone.',maxV:44.8,accel:52,brake:58,turn:3,  driftTurn:3.8,grip:15,driftGrip:2.8,mass:1.9,boost:.8, len:1.1,rad:1.2},
-  {id:'slider',name:'Slider',blurb:'Slides easily. Big boost out of drifts.',   maxV:45,  accel:54,brake:60,turn:3.4,driftTurn:5,  grip:10,driftGrip:1.4,mass:.9, boost:1.7,len:.9, rad:1}];
+  {id:'rally', name:'Rally', blurb:'Balanced all-rounder.',                                 maxV:45.4,accel:58,brake:64,turn:3.4,driftTurn:4.3,grip:14,  driftGrip:2,  mass:1,   boost:1,  len:.85,rad:1.05},
+  {id:'dart',  name:'Dart',  blurb:'Light, quick off the line and to turn. Lowest top speed.',maxV:43.6,accel:64,brake:70,turn:3.9,driftTurn:4.8,grip:14.5,driftGrip:2.6,mass:.62, boost:.9, len:.62,rad:.95},
+  {id:'hauler',name:'Hauler',blurb:'Heavy, slow off the line, highest top speed. Shoves everyone.',maxV:46,accel:54,brake:58,turn:3.1,driftTurn:3.8,grip:15,driftGrip:2.8,mass:1.9,boost:.8, len:1.1,rad:1.2},
+  {id:'slider',name:'Slider',blurb:'Slides easily. Biggest boost out of drifts.',            maxV:46,  accel:56,brake:60,turn:3.4,driftTurn:5,  grip:12.5,driftGrip:2,  mass:1.05,boost:2.1,len:.9, rad:1}];
+// Tuned with tools/balance.js (CPU-only races on every track): each car wins about a quarter of Classic rounds overall,
+// but not on every track. Dart does best on the twisty drop-off tracks, Hauler on long sweeps, Slider where it can drift.
 // Shared feel settings
 const FEEL={
   steerRate:18,      // how fast the wheels follow your input (1/s); higher is snappier

@@ -81,9 +81,11 @@ On your own machine, `npm start` and `http://localhost:3000` on the host device 
 | Car | Character |
 |---|---|
 | Rally | Balanced all-rounder |
-| Dart | Light and quick to turn, easy to shove |
-| Hauler | Slow off the line, heavy, shoves everyone |
-| Slider | Slides easily and gets a big boost out of drifts |
+| Dart | Light, quickest off the line and through the turns, lowest top speed, easy to shove |
+| Hauler | Heavy and slow off the line, highest top speed, shoves everyone |
+| Slider | Slides easily, high top speed, and the biggest boost out of drifts |
+
+The cars are tuned so each wins about a quarter of Classic rounds between CPU drivers across all the tracks, but not on every track: Dart does best on the twisty tracks with drop-offs (Ridge, Switchback), Hauler on long sweeps (Corkscrew), Slider where it can drift (Classic, random tracks). See **Tuning** for how this is measured.
 
 Hold a slide for about half a second and straighten up to get a drift boost. The smoke turns yellow, then orange, as the boost charges.
 
@@ -142,7 +144,7 @@ The **Track** button cycles through six hand-made tracks and Random. Every track
 - **Ridge** is a hand-made track built around height. A long ridge high above the valley curls down through a hairpin, passes under its own bridge and comes back low, right beside the ridge. The ridge's inner edge has no fence: steer off it and you drop onto the low road and skip the curl. Miss the low road and you fall like anywhere else.
 - **Corkscrew** is one endless left-hander with no straights. A long climbing sweep round the outside leads over a bridge into a tight, fenced curl that spirals down underneath it, then a low run home. Hold the line or drift.
 - **Pretzel** has three lobes in a row and two bridges. You go up over the right-hand bridge, round the right lobe and under it, through the middle, under the left-hand bridge, and climb the left lobe to cross over it. Lots of up and down, and the bridge approaches are fenced.
-- **Leap** climbs to a high mesa that ends in a hump, right where the road ducks down into a narrow fenced canyon bend. Brake and take the bend, or hit the hump at top speed and fly across the canyon onto the low road on the far side, which skips about a fifth of the lap. Anything much slower than top speed drops into the canyon.
+- **Leap** climbs to a high mesa that ends in a hump, right where the road ducks down into a narrow fenced canyon bend. Brake and take the bend, or hit the hump at top speed and fly across the canyon onto the low road on the far side, which skips about a fifth of the lap. The jump comes down across the low road, so that stretch has a fence on its far side to catch the slide. Anything much slower than top speed drops into the canyon.
 - **Switchback** climbs the outside and then zigzags down a hillside through two hairpins. Just before each hairpin the next terrace runs right below the open edge: drop onto it to skip the hairpin, or miss it and fall to the valley.
 - **Random** generates a new figure-8 for every match from a seed shown in the lobby; **New track** re-rolls it. Every random track gets rolling hills. Where it crosses itself there is usually a bridge and sometimes a flat crossroads, and about half of them get a hump. When two stretches happen to run side by side at different heights, that is a drop like the one on Ridge.
 
@@ -163,6 +165,8 @@ All tuning numbers live in three tables in `js/core.js`:
 - `SPECS`: one row per car (top speed, acceleration, grip, drift grip, mass, boost length, collider size).
 - `FEEL`: shared settings (steering response, drift-boost timing, collision bounce, how long a hit loosens grip, how hard hills pull).
 - `CAM`: camera height when the pack is tight and when it is spread out, how much of the screen the pack may fill, and the off-screen grace time in seconds.
+
+`node tools/balance.js` checks car balance. It runs CPU-only races in headless Chromium (Playwright needed, as for the tests) on every hand-made track and a random one, and prints per car and track: the solo lap time, the share of Classic rounds won with one car of each type on the grid (25% is even), and knock-offs scored and crashes per Battle match. Options: `--level easy|normal|hard`, `--rounds 120`, `--battles 10`, `--tracks classic,leap`, `--only lap,win,battle`, and `--specs '{"dart":{"maxV":44}}'` or `--feel '{"hill":.5}'` to try new numbers without editing the file. A full run takes about three minutes.
 
 ## Look
 
@@ -200,6 +204,8 @@ CPU drivers read everything from the track data, so they handle hand-made and ra
 - jumps that cut a corner: a crest that, taken flat out with the wheel held straight, flies the car onto a road further round (the Leap canyon). The plan simulates the flight the way the physics does and works out the slowest speed that still makes it; a hard CPU car sometimes goes for it and brakes for the bend instead when it is not fast enough.
 
 While racing they steer around slower cars, crates and dropped hazards, ram rivals toward an open edge in classic and battle (never in practice), and use power-ups when they help: a boost on a clear straight, a mine or ink when someone is right behind, a shield when a plane is coming. A sharp driver keeps a Folded spring to bounce back after sliding off.
+
+In battle they hunt. Each CPU car picks the nearest rival along the road (a person a little sooner than another CPU car), runs it down when it is ahead and eases off to let it come when it is behind (`BATTLE_WAIT`), then rams it once it is close. Two cars that pick each other always meet, so the field bunches up instead of spreading round the track.
 
 The lobby's CPU button sets the level for every CPU car (`lr2-cpu` in localStorage): easy drives slower and a little sloppy, never drifts or rams and eases off when it is far ahead of every person; hard drives the full plan. Tune the levels in `BOTLEVEL`.
 
@@ -252,10 +258,10 @@ npm test
 `test/game.test.js` runs the game in headless Chromium through Playwright, which is not a dependency of the game. Install it once with `npm i --no-save playwright && npx playwright install chromium`; without it these checks are skipped. They start `server.js`, also open `index.html` as a local file and as the single-file bundle, and serve Three.js from the `three` npm package so no internet is needed. `Math.random` is seeded and the frame loop is held, so every run is the same. They check:
 
 - the page loads with no errors each way, and the server serves the game files and nothing else;
-- every car nears but never passes its top speed on the level and brakes to a stop, hills pull, a head-on hit keeps momentum and moves the lighter car more, rails hold, open edges drop you to the ground, bridges and the road under them each keep their car, a drop off Ridge or Switchback lands on the road below and counts as a short cut, the Leap hump clears the canyon at top speed and not at 30, and a drop that skips too much of a lap costs a lap;
+- every car nears but never passes its top speed on the level and brakes to a stop, hills pull, a head-on hit keeps momentum and moves the lighter car more, rails hold, open edges drop you to the ground, bridges and the road under them each keep their car, a drop off Ridge or Switchback lands on the road below and counts as a short cut, the Leap hump clears the canyon at top speed (and the car stays on the low road after landing) and not at 30, and a drop that skips too much of a lap costs a lap;
 - the lobby Track button reaches every track, and a record set on a hand-made track goes into that track's own book;
 - the Theme button cycles day, night and winter and is remembered; night and winter draw without errors in classic and four-way split-screen battle, night cars have their headlights on, cars drive exactly the same in every theme, and a network guest takes the host's theme without saving it;
-- four CPU cars (one of each type) each do two laps at racing pace on every hand-made track and on five random tracks, hard CPU drivers lap faster than easy ones, a hard one takes the Ridge and Switchback drops on purpose, the plan finds the drops and the Leap jump in the track data, the lobby's CPU button cycles and is remembered, and a classic match and a two-minute battle run to the end;
+- four CPU cars (one of each type) each do two laps at racing pace on every hand-made track and on five random tracks, hard CPU drivers lap faster than easy ones, a hard one takes the Ridge and Switchback drops on purpose, the plan finds the drops and the Leap jump in the track data, the lobby's CPU button cycles and is remembered, a classic match and a two-minute battle run to the end, and battle CPU cars spend most of their time near a rival and score knock-offs;
 - a car under a bridge shows through the deck in its colour while a car in the open looks the same with its silhouette on; the round-winning slow motion slows frames but not the game clock; the countdown numbers bounce in;
 - sound waits for a key press, then a whole match plays engines, countdown, stings, hits and item sounds; the Sound button setting survives a reload; and in split-screen each player's car is panned to their side.
 
