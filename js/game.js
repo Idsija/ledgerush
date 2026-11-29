@@ -98,8 +98,13 @@ function drawArenaThumbs(){
     g.strokeStyle='#868c94';g.lineWidth=6;g.beginPath();g.moveTo(20,50);g.lineTo(158,50);g.stroke();
     g.strokeStyle='#eaf4fb';g.lineWidth=14;g.beginPath();g.moveTo(126,10);g.bezierCurveTo(116,32,140,48,132,68);g.stroke();
     g.strokeStyle='#2b7cd4';g.lineWidth=10;g.beginPath();g.moveTo(126,10);g.bezierCurveTo(116,32,140,48,132,68);g.stroke();
-    for(const[x,y,w,h,c]of[[24,18,16,10,'#e03b2e'],[26,28,12,9,'#f2c124'],[142,20,16,10,'#2b6de0'],[36,48,14,8,'#2ea84b']]){
+    for(const[x,y,w,h,c]of[[24,18,16,9,'#e03b2e'],[26,27,14,8,'#f2c124'],[142,20,16,9,'#2b6de0'],[36,49,14,8,'#2ea84b']]){
       g.fillStyle=c;g.fillRect(x,y,w,h);g.fillStyle='rgba(255,255,255,.32)';g.fillRect(x,y,w,2);
+      g.fillStyle=c;for(let s=2;s<w-2;s+=5)g.fillRect(x+s,y-2,3,2);
+    }
+    for(const[tx,ty,s]of[[54,24,.9],[152,48,.85],[18,52,.78]]){
+      g.fillStyle='#6e4220';g.fillRect(tx-1.5*s,ty+3*s,3*s,4*s);
+      g.fillStyle='#2a943c';g.beginPath();g.moveTo(tx,ty-9*s);g.lineTo(tx+6*s,ty+4*s);g.lineTo(tx-6*s,ty+4*s);g.fill();
     }
     g.lineCap='round';
     g.strokeStyle='rgba(0,0,0,.3)';g.lineWidth=22;g.beginPath();g.moveTo(-6,54);g.bezierCurveTo(46,14,116,14,186,48);g.stroke();

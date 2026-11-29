@@ -19,7 +19,7 @@ function stencilMark(mt){return Object.assign(mt,{stencilWrite:true,stencilRef:1
 // silMat: the car drawn flat in its player colour, only where something is in front of it (depth test reversed)
 // and where none of the car's own pixels are showing (stencil not 1), so it never paints over the visible car.
 const silMats={};
-function silMat(color){return silMats[color]||(silMats[color]=new THREE.MeshBasicMaterial({color:srgb(color),transparent:true,opacity:.62,depthWrite:false,depthFunc:THREE.GreaterDepth,
+function silMat(color){return silMats[color]||(silMats[color]=new THREE.MeshBasicMaterial({color:srgb(color).multiplyScalar(1.38),transparent:true,opacity:.78,toneMapped:false,depthWrite:false,depthFunc:THREE.GreaterDepth,
   stencilWrite:true,stencilWriteMask:0,stencilRef:1,stencilFunc:THREE.NotEqualStencilFunc,stencilZPass:THREE.KeepStencilOp,stencilFail:THREE.KeepStencilOp,stencilZFail:THREE.KeepStencilOp}))}
 function showSil(m,on){if(!m.sil||m.silOn===on)return;m.silOn=on;for(const g of m.sil)g.visible=on}
 const springSlatG=new THREE.BoxGeometry(1.15,.08,.75);
