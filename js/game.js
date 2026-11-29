@@ -13,7 +13,7 @@ const TRACKMODES=[...Object.keys(TRACKS),'random'],savedTrack=()=>{const t=store
 let gameMode=savedMode(),trackMode=savedTrack(),trackId=trackMode,trackSeed=0,practice=false;
 const prefs=store.get('lr2-prefs',{})||{};
 const camT=new THREE.Vector3(),camLook=new THREE.Vector3();
-let camD=71,camWin=0,winYaw=Math.PI,winOrbit=0,winCar=null,shake=0,lobbyAng=0,cpuN=0,uid=0;
+let camD=71,camYaw=Math.PI,camWin=0,winYaw=Math.PI,winOrbit=0,winCar=null,shake=0,lobbyAng=0,cpuN=0,uid=0;
 const isCpu=src=>src.startsWith('cpu');
 // sources: kb0..kb4 keyboard layouts, gp0.. gamepads, cpu.. CPU drivers, n<device>:<source> a player on another device (host side),
 // x.. a player on another device as seen by a guest
@@ -251,7 +251,7 @@ function startRound(base){
   for(const p of pickups){const d=((p.i-base)%N+N)%N;p.t=d>N-15||d<22?4:0;if(trial){p.t=1e9;p.mesh.visible=false}}
   clearItems();
   leader=cars[0];
-  base=wrapI(base);camT.set(PX[base]+TX[base]*8,PY[base],PZ[base]+TZ[base]*8);camD=CAM.grid;camWin=0;
+  base=wrapI(base);camT.set(PX[base]+TX[base]*8,PY[base],PZ[base]+TZ[base]*8);camD=CAM.grid;camWin=0;camYaw=roadYaw(base);
   for(const v of views)if(v.car){v.t.set(v.car.x,v.car.gy,v.car.z);v.yaw=v.car.h}
   roundTime=0;timer=3;state='countdown';renderChips();
 }

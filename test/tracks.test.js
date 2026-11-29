@@ -44,6 +44,7 @@ const FEATURES = {
   pretzel: { bridges: 2, flat: 0, drops: false, hump: false },
   leap: { bridges: 0, flat: 0, drops: false, hump: true },
   switchback: { bridges: 0, flat: 0, drops: true, hump: false },
+  pier: { bridges: 1, flat: 0, drops: false, hump: true },
 };
 // share of a lap a drop from upper sample u to lower sample l skips, when it counts as a short cut. A drop backwards
 // costs time, and one that skips more than SKIP (35%, js/physics.js) counts as a lap behind, so neither is a short cut.

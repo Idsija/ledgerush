@@ -45,9 +45,18 @@ const SWITCHBACK=[
   [-66,-86,7,0,10.4],[-40,-91.5,7,0,9.8],[-18,-91.5,7,1,9.4],[28,-58.5,7,0,8.6],[50,-58.5,7,0,8.2],[76,-64,6.5,1,7.8],
   [85.9,-59.9,6.5,1,6.8],[90,-50,6.5,1,5.8],[85.9,-40.1,6.5,1,4.8],[76,-36,7,1,3.8],[50,-41.5,7,0,3.2],[28,-41.5,7,0,2.8],[-25,-20,7.5,0,2.4],
   [-80,5,8,0,1.6],[-108,40,8,0,.8],[-100,72,8,0,.3],[-78,94,8.5,0,0]];
+// Frost Pier: a harbour of long, narrow, unfenced piers. Along the quay, out to the end of the east pier and round its
+// head, then back up its twin, climbing onto a railed loading gantry that crosses the harbour. Down the west pier,
+// round its head and back underneath the gantry to the quay. Six car widths of road and open water on both sides:
+// a nudge on a pier is a swim. Pick the Winter look for ice on the water.
+const PIER=[
+  [-70,128,7,0,0],[-10,128,7,0,0],[60,128,7,0,0],[96,112,6.5,0,0],[105,60,6,0,.5,2.6],[105,-15,6,0,.5],[103,-55,6,0,.5],
+  [94,-80,6,0,.5],[72,-88,6,0,.5],[58,-70,6,0,1],[55,-25,6,0,2.5],[42,8,6.5,0,5],[0,20,6.5,1,9],[-40,20,6.5,1,9],
+  [-75,10,6.5,0,7],[-90,-30,6,0,3],[-92,-70,6,0,.5],[-78,-94,6,0,0],[-55,-94,6,0,0],[-38,-72,6,0,0],[-35,-20,6.5,0,0],
+  [-35,40,6.5,0,0],[-55,66,7,0,0],[-100,74,7,0,0],[-135,92,7,0,0],[-130,118,7,0,0]];
 // the Track button in the lobby steps through these in order, then Random
-const TRACKS={classic:CLASSIC,ridge:RIDGE,corkscrew:CORKSCREW,pretzel:PRETZEL,leap:LEAP,switchback:SWITCHBACK},
-  TRACKNAME={classic:'Classic',ridge:'Ridge',corkscrew:'Corkscrew',pretzel:'Pretzel',leap:'Leap',switchback:'Switchback',random:'Random'};
+const TRACKS={classic:CLASSIC,ridge:RIDGE,corkscrew:CORKSCREW,pretzel:PRETZEL,leap:LEAP,switchback:SWITCHBACK,pier:PIER},
+  TRACKNAME={classic:'Classic',ridge:'Ridge',corkscrew:'Corkscrew',pretzel:'Pretzel',leap:'Leap',switchback:'Switchback',pier:'Frost Pier',random:'Random'};
 const CLEAR=8,LEDGE=4.5; // height between the two decks of a bridge, and the least drop from a ridge to the road beside it
 const circDist=(n,a,b)=>{const d=Math.abs(a-b);return Math.min(d,n-d)};
 function sampleLoop(CP){

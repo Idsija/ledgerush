@@ -296,10 +296,10 @@ test.describe('browser', { skip }, () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-track': 'classic' } });
     const names = await page.evaluate(() => {
       const out = [];
-      for (let k = 0; k < 7; k++) { out.push(document.querySelector('#tmode span').textContent.replace(/ #\d+$/, '')); document.getElementById('tmode').click(); }
+      for (let k = 0; k < 8; k++) { out.push(document.querySelector('#tmode span').textContent.replace(/ #\d+$/, '')); document.getElementById('tmode').click(); }
       return out;
     });
-    assert.deepEqual(names, ['Classic', 'Ridge', 'Corkscrew', 'Pretzel', 'Leap', 'Switchback', 'Random']);
+    assert.deepEqual(names, ['Classic', 'Ridge', 'Corkscrew', 'Pretzel', 'Leap', 'Switchback', 'Frost Pier', 'Random']);
     assert.deepEqual(page.errors, []);
     await page.close();
   });
@@ -1063,7 +1063,7 @@ test.describe('browser', { skip }, () => {
     const r = await page.evaluate(() => {
       join('kb0'); join('cpu0'); join('cpu1');
       const cards = document.querySelectorAll('#slots .slot:not(.empty) svg.shape').length;
-      startMatch(); __game.sim(5); sync(1 / 60);
+      startMatch(); __game.sim(4); sync(1 / 60); // a second after GO, while the idle person's car is still in view
       const chips = document.querySelectorAll('#chips svg.shape').length;
       const pins = cars.map(c => c.pin.style.display === 'flex');
       notice('Achievement unlocked', 'Test', 'held'); noteTick();
@@ -1137,7 +1137,8 @@ test.describe('browser', { skip }, () => {
       const tap = document.querySelector('#slots button.tjoin'); tap.click();
       startMatch(); const c = cars.find(c => c.src === 'tc0'), out = { mode: c.mode, ctl: ctl(c), drive: false };
       document.body.classList.add('playing');
-      c.h = 0; TOUCH.x = 0; TOUCH.y = 1; out.ahead = readInput(c); // screen down is +z, the way the car faces
+      camYaw = Math.PI; c.h = 0; TOUCH.x = 0; TOUCH.y = 1; out.ahead = readInput(c); // view facing north: screen down is +z, the way the car faces
+      camYaw = Math.PI / 2; c.h = Math.PI / 2; TOUCH.x = 0; TOUCH.y = -1; out.turned = readInput(c); // the view turned to face +x: screen up is +x
       TOUCH.x = 0; TOUCH.y = 0; out.idle = readInput(c);
       TOUCH.btn.drift.add(1); TOUCH.btn.item.add(2); out.btns = readInput(c); touchRelease(); out.released = readInput(c);
       c.mode = 'turn'; TOUCH.x = 1; TOUCH.btn.gas.add(3); out.classic = readInput(c); touchRelease();
@@ -1145,6 +1146,7 @@ test.describe('browser', { skip }, () => {
     });
     assert.equal(r.mode, 'point'); assert.equal(r.ctl, 'Touch');
     assert.ok(r.ahead.thr > .9 && Math.abs(r.ahead.steer) < .01, JSON.stringify(r.ahead));
+    assert.ok(r.turned.thr > .9 && Math.abs(r.turned.steer) < .01, JSON.stringify(r.turned));
     assert.equal(r.idle.thr, 0);
     assert.ok(r.btns.hb && r.btns.item); assert.ok(!r.released.hb && !r.released.item);
     assert.equal(r.classic.thr, 1); assert.equal(r.classic.steer, 1);
