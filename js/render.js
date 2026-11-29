@@ -49,12 +49,13 @@ function placeTags(dt,list){
     const on=state!=='lobby'&&c.alive&&!c.falling&&!c.off,hasItem=on&&!!c.item,hunted=on&&missiles.some(p=>p.t===c&&!p.missed),edge=state==='race'&&c.alive&&c.off;
     // a small shape pin over every person's car (not CPU cars) on a shared screen, so you can find yours without telling colours apart
     const pin=on&&!c.bot&&!list.multi&&!c.phased;
-    show(c.tag,hasItem);show(c.warn,hunted);show(c.edge,edge);show(c.pin,pin);
+    const aim=state!=='lobby'&&!c.alive&&!!c.strike; // out of the round: the tag rides the airstrike crosshair
+    show(c.tag,hasItem||aim);show(c.warn,hunted);show(c.edge,edge);show(c.pin,pin);
     let dy=0;
     if(pin){tagAt(c.pin,c,dy);dy-=20}
     // holding an item for a long time: say again what it is and which key uses it
     if(hasItem&&c.mine){c.heldT=(c.heldT||0)+dt;if(c.heldT>10){c.heldT=-5;showItem(c,c.item)}}else c.heldT=0;
-    if(hasItem){tagAt(c.tag,c,dy);dy-=34;if(c.tagT>0&&(c.tagT-=dt)<=0)c.tag.classList.remove('open')}
+    if(hasItem||aim){tagAt(c.tag,aim?c.strike:c,aim?0:dy);if(!aim)dy-=34;if(c.tagT>0&&(c.tagT-=dt)<=0)c.tag.classList.remove('open')}
     if(hunted){tagAt(c.warn,c,dy);dy-=30}
     if(edge){const raw=NAMES[c.slot].toUpperCase()+' '+Math.max(0,graceOf(c)-c.offT).toFixed(1)+'s',
         t=c.edgeX<-.75?'◂ '+raw:c.edgeX>.75?raw+' ▸':c.edgeY>.7?raw+' ▴':raw+' ▾';
@@ -162,13 +163,7 @@ function sync(dt){
     if(c.boostT>0&&Math.random()<dt*60)puff(c.x-fx*(bk+.6),c.gy+.7,c.z-fz*(bk+.6),Math.random()<.5?0xff8a1f:0xf7d21c,-fx*6+(Math.random()-.5)*3,1+Math.random()*2,-fz*6+(Math.random()-.5)*3,.3,.45,0);
   }
   for(const m of mortars){const f=clamp(m.t/m.T,0,1);m.mark.scale.setScalar(MORTAR_R*(1+.06*Math.sin(roundTime*(12+f*36))));m.mark.rotation.y+=dt*2}
-  for(const h of hazards)if(h.k===1&&h.mesh.userData&&h.mesh.userData.cap){
-    const armed=net.role==='guest'?!!h.armed:h.arm<=0;
-    const {cap,zone}=h.mesh.userData,blink=armed&&Math.floor(roundTime*6)%2===0;
-    zone.material=armed?mineZoneHotM:mineZoneArmM;
-    zone.scale.setScalar(armed?(blink?1.04:.94):.55);
-    cap.scale.setScalar(blink?1.22:1);
-  }
+  arsenalSync(dt); // laser sights, flames, mine lights, barrels, airstrike crosshairs and the flash (js/arsenal.js)
   ghostSync();trialHud();
   waterTex.offset.y=(waterTex.offset.y-dt*.03)%1;
   if(TH.toy&&toyTrackGroup.userData.river){const t=toyTrackGroup.userData.river;t.offset.y=(t.offset.y-dt*.05)%1}
