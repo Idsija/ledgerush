@@ -1,5 +1,7 @@
 // Ledge Rush · Drawing: syncing meshes to the simulation, tags and badges, the PS1 post filter and the frame loop.
 // ================= render =================
+// the system's reduce-motion setting: no camera shake and no speed lines (the countdown bounce is already off in style.css)
+let calmView=false;try{const q=matchMedia('(prefers-reduced-motion: reduce)');calmView=q.matches;q.addEventListener('change',()=>calmView=q.matches)}catch(e){}
 function show(el,on){if(el&&el._on!==on){el._on=on;el.style.display=on?'flex':'none'}}
 function tagAt(el,c,dy){tv.set(c.x,c.y+3.4,c.z).project(camera);
   if(Math.abs(tv.z)>1){show(el,false);return} // behind the camera
@@ -23,7 +25,7 @@ function aimCamera(dt,v){
     if(!v)shake*=Math.pow(.02,dt);
     // shake: hits, a light tremble near top speed, stronger while boosting
     const sp=c?Math.hypot(c.vx,c.vz):0,amp=(v?(c&&c.knockT>0?.6:0):shake*1.6)+clamp((sp-36)/12,0,1)*.16+(c&&c.boostT>0?.22:0);
-    const sx=(Math.random()-.5)*amp,sz=(Math.random()-.5)*amp,tall=camera.aspect<1?1.25/camera.aspect*.8+.2:1;
+    const sx=calmView?0:(Math.random()-.5)*amp,sz=calmView?0:(Math.random()-.5)*amp,tall=camera.aspect<1?1.25/camera.aspect*.8+.2:1;
     let T=v?v.t:camT,D=(v?v.D:camD)*tall,th=v&&chaseView(v)?CAM.chase.tilt*DEG:tiltFor(v?v.D:camD),yaw=v?v.yaw:Math.PI;
     if(!v&&camWin>.002&&winCar){ // round over: swoop down behind the winner
       const e=camWin*camWin*(3-2*camWin),w=winCar;
@@ -153,7 +155,7 @@ function sync(dt){
       const s=Math.random()<.5?-1:1,col=c.slickT>0?0x1b1830:c.charge>=1.1?0xff8a1f:c.charge>=FEEL.driftMin?0xf7d21c:0xf6ead4;
       puff(c.x-fx*bk+rx*s*sd,c.gy+.4,c.z-fz*bk+rz*s*sd,col,(Math.random()-.5)*2,1.5,(Math.random()-.5)*2,.7,.7,0);
     }
-    if(c.boostT>0&&state!=='lobby')for(let n=dt*55;n>=1||Math.random()<n;n--)speedLine(c);
+    if(c.boostT>0&&state!=='lobby'&&!calmView)for(let n=dt*55;n>=1||Math.random()<n;n--)speedLine(c);
     if(c.boostT>0&&Math.random()<dt*60)puff(c.x-fx*(bk+.6),c.gy+.7,c.z-fz*(bk+.6),Math.random()<.5?0xff8a1f:0xf7d21c,-fx*6+(Math.random()-.5)*3,1+Math.random()*2,-fz*6+(Math.random()-.5)*3,.3,.45,0);
   }
   for(const m of mortars){const f=clamp(m.t/m.T,0,1);m.mark.scale.setScalar(MORTAR_R*(1+.06*Math.sin(roundTime*(12+f*36))));m.mark.rotation.y+=dt*2}
