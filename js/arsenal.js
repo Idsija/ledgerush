@@ -43,10 +43,14 @@ function useArsenal(c,it){
 // the things that come out one after another: mortar shells, mines, oil pools and barrels
 function fireShell(c,k){
   const fx=Math.sin(c.h),fz=Math.cos(c.h),t=rivalAhead(c,10,85),sc=()=>(Math.random()-.5)*2*MOR.spread;let tx,ty,tz;
-  if(t){ // roughly where the car will be: the three shells walk along its way, a few metres apart, never quite exact
-    const lead=MOR.T*.5,step=(k-1)*5;tx=t.x+t.vx*lead+fx*step+sc();tz=t.z+t.vz*lead+fz*step+sc();ty=t.gy}
+  if(t){ // where the car will be when the shell lands: the three shells walk on ahead of it, a few metres apart, never quite exact
+    const step=k*MOR.walk;tx=t.x+t.vx*MOR.T+fx*step+sc();tz=t.z+t.vz*MOR.T+fz*step+sc();ty=t.gy;
+    // never on the shooter's own nose: the ring stays clear ahead of where the shooter will be by then
+    const ax=c.x+c.vx*MOR.T,az=c.z+c.vz*MOR.T,gap=(tx-ax)*fx+(tz-az)*fz,need=MORTAR_R+MOR.clear;
+    if(gap<need){tx+=fx*(need-gap);tz+=fz*(need-gap)}}
   else{ // nobody ahead: down the road, each shell a little further
-    const dir=c.vx*TX[c.idx]+c.vz*TZ[c.idx]<0?-1:1,i=wrapI(c.idx+dir*Math.round(Math.min(80,30+k*10+Math.max(0,c.vf)*.6)/SPACING));
+    const v=Math.max(0,c.vf),d=Math.min(85,Math.max(30+k*10+v*.6,v*MOR.T+MORTAR_R+MOR.clear+k*MOR.walk)); // clear of where the shooter will be
+    const dir=c.vx*TX[c.idx]+c.vz*TZ[c.idx]<0?-1:1,i=wrapI(c.idx+dir*Math.round(d/SPACING));
     const lat=clamp((c.x-PX[c.idx])*NX[c.idx]+(c.z-PZ[c.idx])*NZ[c.idx]+sc(),-HW[i]*.6,HW[i]*.6);
     tx=PX[i]+NX[i]*lat;tz=PZ[i]+NZ[i]*lat;ty=PY[i];
   }

@@ -3,7 +3,7 @@
 // Every item has a use and a counter. Grapple: reels you in toward the car ahead, only along the road. Rattler: a long
 // machine-gun stream with a laser sight that turns red on a lock; dodge out of the beam. Seeker: locks on with its laser
 // and homes in, but turns only so fast, so a late swerve makes it miss; it also blows up on the first car it touches,
-// and rounds shoot it down. Mortar: three shells, each landing ring shows a second early. Mines (armed after a second,
+// and rounds shoot it down. Mortar: three shells, each landing ring shows just before it lands. Mines (armed after a second,
 // a red light) and the Oil slick trail: dropped behind, so drive round them or hop them. Scattergun: blasts out of both
 // sides, so don't sit beside a car. Flamethrower, Barrel bomb and Flash: see js/arsenal.js. Shield blocks all of them.
 // Pogo spring hops, or saves a fall. Knocked-out cars get an Airstrike (js/arsenal.js).
@@ -89,8 +89,9 @@ const GUN={rounds:50,every:.045,speed:125,life:.45,push:1.25,spin:.45,aim:.12,ra
   SCAT={range:15,cone:.72,pow:34,lift:13},                       // Scattergun: a blast out of each side (cone: half-angle, radians); lift: how high a light car flies
   HOOK={reach:75,T:1.1,pull:70,drag:.35,max:1.3},                 // Grapple: how far it reaches (along the road), how long it pulls, how hard
   MIS={speed:64,turn:4.2,life:8,R:8,pow:1.3,range:120},          // Seeker missile; range: how far its laser sight locks on
-  MOR={T:1.15,pow:1.1,n:3,every:.28,spread:3,direct:2.6,hit:1.7}, // Mortar: flight time, shells, seconds between them, aim scatter; a shell
-                                                                  // landing within `direct` of a car hits it with `hit` times the power
+  MOR={T:.7,pow:1.1,n:3,every:.22,spread:2.5,walk:4,clear:3,direct:2.6,hit:1.7}, // Mortar: flight time, shells, seconds between them, aim
+       // scatter, metres each shell lands past the one before, and how far past the shooter's own blast reach a ring must stay; a shell
+       // landing within `direct` of a car hits it with `hit` times the power
   MINE={n:3,every:.32,arm:1},                                    // Mines: how many, seconds between them, seconds before each is armed
   OIL={n:8,every:.11,r:2.5,life:14,hits:3};                      // Oil slick: a trail of n small pools
 function useItem(c){
