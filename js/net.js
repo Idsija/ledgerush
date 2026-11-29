@@ -16,7 +16,7 @@ const NETCFG={
   lost:5000,                                     // a guest that hears nothing from the host this long (ms) starts getting back in
   drop:10000,                                    // the host hands the cars of a device it has not heard from this long to CPU drivers
   retry:30000};                                  // how long a guest keeps trying to get back into the game
-const NETV=8,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
+const NETV=9,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
 const LOBBYKINDS=['open','password','local'];
 const net={role:null,kind:'',sig:null,pending:null,pick:null,form:false,code:'',name:'',lk:'open',pw:'',status:'',warn:false,busy:false,peers:new Map(),host:null,
   me:0,mid:0,seq:0,lastSeq:0,sendT:0,snapT:0,fxq:[],fresh:false,lobbyOk:false,joinT:0,ui:['','',''],
@@ -294,7 +294,7 @@ function netRestore(p,rec){
 }
 const netSeat=s=>({o:isCpu(s.src)?-1:netNo(s.src),ls:s.src[0]==='n'?s.src.slice(s.src.indexOf(':')+1):'',car:s.car,mode:s.mode,as:s.assist?1:0});
 const netLobbyMsg=p=>({t:'lobby',v:NETV,gv:net.gv,you:p.no,gm:gameMode,bw:battleWin,tm:trackMode,cu:cupId,seed:trackSeed,th:themeId,open:state==='lobby',slots:slots.map(netSeat)});
-const netTrackMsg=()=>({t:'track',cp:curTrack.cp,shift:curTrack.shift,seed:curTrack.seed|0,id:trackId});
+const netTrackMsg=()=>({t:'track',cp:curTrack.cp,shift:curTrack.shift,seed:curTrack.seed|0,id:trackId,meta:curTrack.meta||null});
 const netStartMsg=p=>Object.assign(netLobbyMsg(p),{t:'start',mid:net.mid,practice,cr:cupOn&&cup?cup.race:0}); // cr: the track of a grand prix
 function netAll(make,reliable){for(const p of net.peers.values())if(p.ready)netSend(p,make(p),reliable)}
 function netLobbyChanged(){
@@ -509,9 +509,10 @@ function netMsg(p,m){
     switch(m.t){
       case'track':{const cp=m.cp;
         if(!Array.isArray(cp)||cp.length<4||cp.length>40||!cp.every(q=>Array.isArray(q)&&q.length>=4&&q.length<=7&&q.slice(0,6).every(Number.isFinite)&&(q[6]===undefined||/^[owl]{2}$/.test(q[6]))&&Math.abs(q[0])<1000&&Math.abs(q[1])<1000))return;
-        const key=JSON.stringify([cp,m.shift|0,m.seed|0,m.id]);if(key===net.trackKey&&curTrack)return; // same track as before (after getting back in)
+        const key=JSON.stringify([cp,m.shift|0,m.seed|0,m.id,m.meta||null]);if(key===net.trackKey&&curTrack)return; // same track as before (after getting back in)
         const T=sampleLoop(cp.map(q=>[q[0],q[1],clamp(q[2],3,14),q[3]?1:0,clamp(q[4]||0,-12,30),clamp(q[5]||0,0,6),...(q[6]?[q[6]]:[])]));
         if(T.n<50||T.n>4000)return;
+        if(m.meta&&typeof m.meta==='object')T.meta={solid:!!m.meta.solid,...(Number.isFinite(m.meta.sea)?{sea:clamp(m.meta.sea,-30,10)}:{})}; // a low random track: its sea level and quay
         shiftLoop(T,((m.shift|0)%T.n+T.n)%T.n);T.seed=trackSeed=m.seed|0;trackId=TRACKMODES.includes(m.id)?m.id:trackMode;setTrack(T);net.trackKey=key;break}
       case'pw':{const code=net.code;netLeave(m.bad?'Wrong password.':'That game needs a password.');
         net.pick={kind:'broker',rooms:[],pw:{code,name:''}};netBar();try{$('npass').focus()}catch(e){}return}

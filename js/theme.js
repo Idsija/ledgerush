@@ -43,17 +43,15 @@ const THEMES={
     sky:[0xf1e4cc,0xf1e4cc,0xf6ecda],fog:0xead9bd,fogK:1.6,
     hemi:[0xfff3e0,0x8a5832,.74],sun:[0xffdca8,1.34],sunAt:[-70,105,-45],exposure:.90,rim:.24,
     ground:[0x4b5d47,0x3a5b40,0x4a6d4b,0x5d7e52],water:[0xffffff,0x5c6866,8],cloud:[0xfaf0df,0],
-    pine:[0x2d533a,0x244530,0x274a33,0x1f3d2a],trunk:0x5b412e,rock:0x6d7579,roof:0x2a2f36,window:0xf6e6be,
-    // a closer, lower camera, so the toy cars read bigger and the blocks show under the road (it also means less road ahead)
-    cam:{grid:26,base:39,wide:68,tilt:[34,41,58],chase:{dist:21,tilt:26}}},
+    pine:[0x2d533a,0x244530,0x274a33,0x1f3d2a],trunk:0x5b412e,rock:0x6d7579,roof:0x2a2f36,window:0xf6e6be},
   // a wooden toy track over a model landscape board: terraced hills, cone trees, block houses and a river (js/wood.js)
   wood:{name:'Wooden Playset',toy:true,wood:true,
     sky:[0xf4ecdd,0xf2e8d6,0xf7f1e6],fog:0xf1e7d5,fogK:1.7,
     hemi:[0xfff4e2,0x8a6a48,.5],sun:[0xffe2b8,1.5],sunAt:[-80,120,-30],exposure:.86,
     ground:[0x4b5d47,0x3a5b40,0x4a6d4b,0x5d7e52],water:[0xffffff,0x5c6866,8],cloud:[0xfaf0df,0],
-    pine:[0x2d533a,0x244530,0x274a33,0x1f3d2a],trunk:0x5b412e,rock:0x6d7579,roof:0x2a2f36,window:0xf6e6be,
-    cam:{grid:26,base:39,wide:58,tilt:[34,41,54],chase:{dist:21,tilt:26}}}};
-// the camera settings each theme starts from (CAM in js/core.js); a theme's `cam` is laid over them
+    pine:[0x2d533a,0x244530,0x274a33,0x1f3d2a],trunk:0x5b412e,rock:0x6d7579,roof:0x2a2f36,window:0xf6e6be}};
+// the camera settings each look starts from (CAM in js/core.js); a row's `cam` would be laid over them, but every
+// look now uses the same camera, the toy ones included
 const CAM_BASE=JSON.parse(JSON.stringify(CAM));
 function themeCam(){for(const k in CAM_BASE){const v=CAM_BASE[k],o=TH.cam&&TH.cam[k];
   CAM[k]=v&&typeof v==='object'&&!Array.isArray(v)?Object.assign({},v,o||{}):o!==undefined?o:Array.isArray(v)?v.slice():v}}
@@ -120,7 +118,7 @@ let[sceneryId,timeId,weatherId]=parseLook(store.get('lr2-theme','playroom'));
 let themeId=lookId(sceneryId,timeId,weatherId),TH=lookTheme(sceneryId,timeId,weatherId);
 // the road surface: the track's own (META in js/track.js) or the weather's, whichever is slicker. True when it changed.
 function refreshSurface(){
-  const order=Object.keys(SURFACES),a=typeof trackId!=='undefined'&&(META[trackId]||{}).surface||'dry',b=WEATHERS[weatherId].surface||'dry',was=surfId;
+  const order=Object.keys(SURFACES),a=trackMeta(typeof curTrack!=='undefined'?curTrack:null).surface||'dry',b=WEATHERS[weatherId].surface||'dry',was=surfId;
   setSurface(order.indexOf(a)>=order.indexOf(b)?a:b);return was!==surfId;
 }
 
