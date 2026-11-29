@@ -13,6 +13,8 @@ function aimCamera(dt,v){
   if(state==='lobby'){
     lobbyAng+=dt*.05;const R=190;
     camera.position.set(Math.sin(lobbyAng)*R,170,Math.cos(lobbyAng)*R);camera.lookAt(0,-10,0);dist=250;
+  }else if(state==='podium'&&podium&&!v){
+    podiumCamera(dt);setNear(2);dist=40;viewReach=40;
   }else if(v&&v.over){
     camera.position.set(v.t.x,v.H,v.t.z+v.H*.3);camera.lookAt(v.t.x,0,v.t.z);dist=v.H*1.05;
   }else{
@@ -162,6 +164,7 @@ function sync(dt){
     zone.scale.setScalar(armed?(blink?1.04:.94):.55);
     cap.scale.setScalar(blink?1.22:1);
   }
+  ghostSync();trialHud();
   waterTex.offset.y=(waterTex.offset.y-dt*.03)%1;
   cloudGroup.rotation.y+=dt*.004;
   themeTick(dt);

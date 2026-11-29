@@ -203,3 +203,20 @@ body.touch.playing #fs,body.touch.playing #fx,body.touch.playing #snd{display:no
   #msg{padding-top:9vh}#small{font-size:13px;padding:5px 10px}
   #dlg,#sdlg{padding:6px;place-items:start center}
 }
+/* grand prix points table: between tracks in the middle, at the end low down so the podium shows above it */
+#cup{position:fixed;inset:0;z-index:6;display:grid;place-items:center;padding:16px;background:rgba(43,38,34,.35);overflow:auto}
+#cup[hidden]{display:none}
+#cup .panel{width:min(560px,100%)}
+#cup.final{place-items:end center;background:none}
+#cup.final .panel{transform:rotate(-.6deg)}
+#cup h2{font-size:22px}
+#cupwin{margin:0;font:clamp(22px,4vw,34px)/1.1 Bungee,Impact,sans-serif;text-shadow:0 2px 0 var(--ink)}#cupwin:empty{display:none}
+#cup tbody tr{border-left:6px solid var(--c)}#cup tbody tr:nth-child(odd){background:rgba(227,197,146,.35)}
+#cup td.pl{font:18px Bungee,sans-serif;width:2em}#cup img.car{width:52px;height:33px;display:block;margin:-4px 0}
+#cup tbody th{font:15px Bungee,sans-serif}#cup td b{font:800 18px Rubik,sans-serif}
+.chip.clock.good{color:#1e8a3a}
+#cup.final .panel{width:min(430px,100%);margin:auto auto 0 0}
+#cup.final .inner{padding:12px 16px}
+#cup.final h2{font-size:16px;margin:0}#cup.final #cupwin{font-size:clamp(18px,3vw,26px)}
+#cup.final table{font-size:13px}#cup.final td,#cup.final th{padding:2px 6px}#cup.final .c-track{display:none}
+#cup.final .note{margin-top:4px}

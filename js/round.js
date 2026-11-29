@@ -38,7 +38,7 @@ function frameCamera(dt){
   }
   const i=leader.idx,lx=leader.x+TX[i]*5+leader.vx*.22,lz=leader.z+TZ[i]*5+leader.vz*.22;
   // late in a round the widest view closes in, so somebody has to drop out
-  const wide=Math.max(41,CAM.wide-(!practice&&roundTime>25?(roundTime-25)*1.4:0)),base=Math.min(CAM.base,wide);
+  const wide=Math.max(41,CAM.wide-(!practice&&!trial&&roundTime>25?(roundTime-25)*1.4:0)),base=Math.min(CAM.base,wide);
   const R=reach(tiltFor(camD)),k=CAM.leadKeep,ax=R.x*CAM.margin*Math.max(1,camera.aspect),aT=R.top*CAM.margin,aB=R.bot*CAM.margin;
   let minx=0,maxx=0,minz=0,maxz=0; // spread of the other cars, measured from the leader's look point
   for(const c of cars)if(c.alive&&!c.falling&&c!==leader){
@@ -75,6 +75,7 @@ function update(dt){
   pollPads();
   if(state==='lobby')return;
   if(net.role==='guest'){netGuestUpdate(dt);return} // another device runs the race; this one only draws it
+  if(state==='cuptable'||state==='podium')return; // a grand prix between tracks, or at its end: everything holds still
   const live=state==='race'||state==='roundover';
   if(state==='countdown'){timer-=dt;say(String(Math.ceil(timer)),cars.filter(c=>c.mine).map(c=>NAMES[c.slot]+': '+ctl(c)).join('   '));if(timer<=0){state='race';say('GO!','');timer=.8}}
   else if(state==='race'){roundTime+=dt;if(timer>0){timer-=dt;if(timer<=0)say('','')}}
@@ -91,7 +92,7 @@ function update(dt){
     }
     const inp=live?readInput(c):NOINPUT;
     drive(c,inp,dt);
-    if(state==='race'&&inp.item&&!c.itemPrev)useItem(c);
+    if(state==='race'&&inp.item&&!c.itemPrev){if(trial)trialReset(c,'Lap restarted');else useItem(c)}
     c.itemPrev=inp.item;
   }
   const allCrates=crates.concat(dropCrates);
@@ -100,7 +101,7 @@ function update(dt){
   for(let a=0;a<active.length;a++)for(let b=a+1;b<active.length;b++)if(!active[a].falling&&!active[b].falling)collide(active[a],active[b]);
   // Keep stepping falling/crashed cars too so off-screen falls still pancake & burn on the mat
   for(const b of cars.concat(allCrates))if(b.alive||b.falling)track(b,dt);
-  if(live)updateItems(dt);
+  if(live&&!trial)updateItems(dt);
   // leader & camera
   let best=null;for(const c of cars)if(c.alive&&!c.falling&&(!best||c.prog>best.prog))best=c;
   if(best)leader=best;
@@ -108,6 +109,8 @@ function update(dt){
   if(battle)frameViews(dt);else frameCamera(dt);
   if(state!=='race')return;
   if(battle){battleRules();return}
+  if(trial){trialRules();return}
+  const outBefore=cars.filter(c=>!c.alive).length; // grand prix: a car that goes out now outlasted these
   for(const c of cars){if(!c.alive)continue;
     ndc.set(c.x,c.y+.6,c.z).project(camera);
     // off screen starts a countdown instead of ending your round on the spot; get back in view and it runs back down
@@ -118,18 +121,23 @@ function update(dt){
       else if(c.offT>CAM.grace&&!c.falling){statsDeath(c,'offscreen');respawn(c)}
     }else if(c.crashed)eliminate(c,false,true);       // hit the mat: out, and the wreck stays where it landed
     else if(c.offT>CAM.grace){if(!c.falling)statsDeath(c,'offscreen');eliminate(c,!c.falling,c.falling)}
+    if(cupOn&&!c.alive)cupAward(c,outBefore);
   }
   if(practice)return;
   const alive=cars.filter(c=>c.alive);
   if(alive.length<=1){
     const w=alive[0];if(w)sev(w,'roundWin');statsRoundEnd();state='roundover';timer=2.8;roundWinner=w;if(w)slowMo();
-    if(w){w.points++;renderChips();say(NAMES[w.slot]+' scores!',w.points>=WIN?'':`${w.points} of ${WIN} points`);$('big').style.color=CSS[w.slot]}
+    if(cupOn){
+      if(w){cupAward(w,cars.length-1);w.rWins++;renderChips();say(NAMES[w.slot]+' wins the round','+'+(cars.length-1)+' · '+w.score+' points in the cup');$('big').style.color=CSS[w.slot]}
+      else say('Nobody survived','Round '+(cup.round+1)+' of '+GP_ROUNDS);
+    }else if(w){w.points++;renderChips();say(NAMES[w.slot]+' scores!',w.points>=WIN?'':`${w.points} of ${WIN} points`);$('big').style.color=CSS[w.slot]}
     else say('Nobody survived','No point this round');
   }
 }
 function endRound(){
   $('big').style.color='';
   const w=roundWinner;
+  if(cupOn){cupRoundDone();return}
   if(w&&w.points>=WIN){statsMatchEnd(w);state='matchover';say(NAMES[w.slot]+' wins!','Enter or Start for a rematch, Esc for the lobby');$('big').style.color=CSS[w.slot];return}
   startRound(w&&!w.falling?w.idx:(leader?leader.safe:lastBase));
 }

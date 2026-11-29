@@ -24,6 +24,7 @@
     <button class="opt" id="gmode"></button>
     <button class="opt" id="bwin" hidden></button>
     <button class="opt" id="tmode"></button>
+    <button class="opt" id="cupb" hidden></button>
     <button class="opt" id="cpulvl"></button>
     <button class="opt" id="theme"></button>
     <button class="opt" id="reroll" hidden><small>Random</small><span>New track</span></button>
@@ -68,6 +69,13 @@
   <div id="rbody"></div>
   <div class="row"><button id="rreset">Reset records</button><button class="go" id="rclose">Done</button></div>
 </div></div></div>
+<div id="cup" hidden><div class="panel"><div class="curb"></div><div class="inner">
+  <h2 id="cuphead"></h2>
+  <p id="cupwin"></p>
+  <table><thead><tr><th>#</th><th></th><th>Driver</th><th class="c-track">This track</th><th>Total</th></tr></thead><tbody id="cuprows"></tbody></table>
+  <p class="note" id="cupnote"></p>
+  <div class="row"><button id="cupquit">Lobby</button><button class="go" id="cupgo"></button></div>
+</div></div></div>
 <div id="notes" aria-live="polite"></div>
 <button id="snd" aria-pressed="false"></button>
 <button id="fx"></button>
@@ -85,6 +93,8 @@
 <script src="js/theme.js"></script>
 <script src="js/input.js"></script>
 <script src="js/game.js"></script>
+<script src="js/cup.js"></script>
+<script src="js/trial.js"></script>
 <script src="js/records.js"></script>
 <script src="js/net.js"></script>
 <script src="js/bots.js"></script>

@@ -172,7 +172,7 @@ function engineFor(c){
 function engines(){
   if(AU.engCars!==cars){for(const e of AU.eng)e.stop();AU.eng=[];AU.engCars=cars;
     if(AU.ctx)AU.eng=cars.map(engineFor)}
-  const x=AU.ctx,t=x.currentTime,run=state!=='lobby'&&!(state==='matchover'&&!winnerShot());
+  const x=AU.ctx,t=x.currentTime,run=state!=='lobby'&&state!=='cuptable'&&!(state==='matchover'&&!winnerShot());
   const mineN=cars.filter(c=>c.mine).length;
   for(const e of AU.eng){const c=e.c;
     const on=run&&c.alive&&!c.crashed&&c.mesh.root.visible,h=on?hear(c.x,c.z,c.y):H1;
@@ -197,7 +197,7 @@ function audioTick(dt){
   if(st==='countdown'){const n=Math.ceil(timer);if(AU.st!=='countdown'||n!==AU.cd){if(n>0&&n<=3)sfx('count',H1,0);AU.cd=n}}
   else if(st==='race'&&AU.st==='countdown')sfx('count',H1,1);
   if(st==='roundover'&&AU.st==='race'){const w=roundWinner||(cars.filter(c=>c.alive).length===1);sfx(w?'win':'nobody')}
-  if(st==='matchover'&&AU.st!=='matchover'&&AU.st!=='lobby')sfx('match');
+  if((st==='matchover'||st==='podium')&&AU.st!==st&&AU.st!=='lobby')sfx('match');
   AU.st=st;
   // each car: what changed since the last frame
   for(const c of cars){let p=AU.prev.get(c);
