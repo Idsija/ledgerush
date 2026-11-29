@@ -207,6 +207,32 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('the Playroom and the Wooden Playset flood for Frost Pier: water just under the road, no stacks or pillars, and a splash off the edge', async () => {
+    for (const look of ['playroom', 'wood']) {
+      const page = await race('pier', [0], 'practice', { 'lr2-theme': look });
+      const r = await page.evaluate(() => {
+        const c = cars[0], low = () => new THREE.Box3().setFromObject(trackGroup).min.y;
+        let p = 0; while (p < N && !(EL[p] === 0 && ER[p] === 0 && !fenceAt(p) && EL[(p + 12) % N] === 0 && EL[(p + N - 12) % N] === 0)) p += 3;
+        const out = { sea: waterLevel(), shown: water.visible, at: water.position.y, wet: groundAt(PX[p] + NX[p] * 30, PZ[p] + NZ[p] * 30), low: low(), road: PY[p], surf: surfId };
+        place(c, p, .8); c.vx = NX[p] * 15; c.vz = NZ[p] * 15;
+        for (let t = 0; t < 4 && !c.crashed; t += STEP) track(c, STEP);
+        out.crashed = c.crashed; out.y = c.y;
+        trackId = 'classic'; setTrack(sampleLoop(TRACKS.classic));
+        out.back = { sea: waterLevel(), shown: water.visible, low: low(), surf: surfId };
+        return out;
+      });
+      assert.equal(r.sea, -2.7, look); assert.equal(r.at, -2.7, look); assert.equal(r.shown, true, `${look}: the water is drawn`);
+      assert.ok(r.wet.water && r.wet.y === -2.7, `${look}: open water beside the pier`);
+      assert.ok(r.low > -8, `${look}: nothing reaches down to the floor (${r.low.toFixed(1)})`);
+      assert.equal(r.surf, 'ice', `${look}: the pier is still ice`);
+      assert.ok(r.crashed && r.y > r.sea - 4 && r.y < r.road, `${look}: the car splashed at ${r.y.toFixed(1)}`);
+      assert.equal(r.back.shown, false, `${look}: the water sheet goes away with the next track`);
+      assert.ok(r.back.sea < -20 && r.back.surf === 'dry', `${look}: classic is dry over the floor again (${r.back.sea}, ${r.back.surf})`);
+      assert.deepEqual(page.errors, []);
+      await page.close();
+    }
+  });
+
   test('a low random track sits at sea level on a quay, tells guests so, and a high one stands over the valley as before', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-track': 'random', 'lr2-mode': 'practice' } });
     const r = await page.evaluate(() => {

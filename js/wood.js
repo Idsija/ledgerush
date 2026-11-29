@@ -169,6 +169,7 @@ function woodRoad({pt,insideOther}){
 }
 // round wooden pillars under the road, standing on whatever terrace is below
 function woodPillars(T){
+  if(SOLID)return; // a quay stands in the water on its own walls
   const onLower=(x,z,i)=>{for(let j=0;j<N;j+=2){if(circDist(N,i,j)<30||PY[j]>PY[i]-1)continue;
     const dx=x-PX[j],dz=z-PZ[j];if(dx*dx+dz*dz<(HW[j]+4)**2)return true}return false};
   const list=[];

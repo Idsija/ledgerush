@@ -150,7 +150,7 @@ const TRAIN_COLS=[0xd8322a,0x2668cc,0x2b9444,0xebaa1a];
 // the road's supports: stacks of wooden blocks and books from the floor up to the underside of the deck at sample i.
 // Called by js/road.js in place of the timber trestles; `blocks`/`books` are toyBatch()es it flushes afterwards.
 function toyStack(i,blocks,books,cyls,r){
-  const top=PY[i]-2.05,H=top-TOY_FLOOR;if(H<2)return;
+  const top=PY[i]-2.05,H=top-TOY_FLOOR;if(H<2||SOLID)return; // a quay stands in the water on its own walls
   const x0=PX[i],z0=PZ[i],ry=Math.atan2(TX[i],TZ[i]),S=clamp(HW[i]*.78,5.4,7.2);
   let y=TOY_FLOOR;
   const bookAt=(t,len)=>{books.add(x0+(r()-.5)*.6,y,z0+(r()-.5)*.6,len,t/.15,len*.95,ry+Math.PI/2+(r()-.5)*.35,BOOK_COLS[r()*BOOK_COLS.length|0]);y+=t};
@@ -172,6 +172,7 @@ function toyStack(i,blocks,books,cyls,r){
 function buildToyScenery(T){
   buildToyRoom();
   for(const o of[...toyTrackGroup.children]){toyTrackGroup.remove(o);if(o.geometry&&o.isInstancedMesh)o.dispose&&o.dispose()}
+  if(seaY!==null)return; // a sea-level track floods the room: the toys on the floor are under water
   const r=mulberry(515+(T.seed||0)*13);
   let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
   for(let i=0;i<T.n;i++){x0=Math.min(x0,T.px[i]);x1=Math.max(x1,T.px[i]);z0=Math.min(z0,T.pz[i]);z1=Math.max(z1,T.pz[i])}
