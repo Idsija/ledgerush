@@ -999,6 +999,36 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('Assist eases a person away from an open edge and bounces them back once if they slide off', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'practice', 'lr2-track': 'classic' } });
+    const r = await page.evaluate(() => {
+      join('kb0'); join('kb1'); slotAction(0, 'assist');
+      const card = document.querySelector('#slots .slot button.assist.on') !== null;
+      startMatch(); __game.sim(3.5);
+      let i = 0; // an open, level stretch with nothing below it
+      for (let k = 60; k < N; k++) if (!RAIL[k] && !CROSS[k] && Math.abs(slopeAt(k)) < .02 && deckAt(PX[k] + NX[k] * (HW[k] + 3), PZ[k] + NZ[k] * (HW[k] + 3), FLOOR + 1, PY[k] - 1) < 0) { i = k; break; }
+      readInput = c => ({ thr: 0, steer: 0, hb: false, item: false });
+      const slide = c => { // a car rolling toward the edge at an angle, nobody steering
+        for (const o of cars) place(o, o === c ? i : i + 200, .55);
+        const h = Math.atan2(TX[i] + NX[i] * .45, TZ[i] + NZ[i] * .45); c.h = h; c.vx = Math.sin(h) * 22; c.vz = Math.cos(h) * 22;
+        let fell = false; for (let k = 0; k < 240 * 1.5; k++) { update(STEP); fell = fell || c.falling || c.crashed; } return fell;
+      };
+      const [a, b] = cars, kept = !slide(a), plain = slide(b);
+      // sliding off anyway: bounced back, then not again until the cool-down is over
+      place(a, i, 0); a.assistT = 0; a.falling = true; a.fallT = .1; a.x += NX[i] * (HW[i] + 2); a.z += NZ[i] * (HW[i] + 2); a.y = PY[i] - .5;
+      const save1 = assistSave(a); a.falling = true; a.fallT = .1; const save2 = assistSave(a);
+      return { card, i, kept, plain, save1, save2, grace: graceOf(a) / graceOf(b) };
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.card, 'the card shows Assist on');
+    assert.ok(r.i > 0);
+    assert.ok(r.kept, 'the assisted car stays on the road');
+    assert.ok(r.plain, 'the same slide without Assist goes over the edge');
+    assert.equal(r.save1, true); assert.equal(r.save2, false);
+    assert.equal(r.grace, 1.5);
+    await page.close();
+  });
+
   // ---------- touch ----------
   test('a touch seat joins with point-the-way steering, and the stick and buttons drive it', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'practice' } });

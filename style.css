@@ -79,6 +79,9 @@ h2{margin:0 0 6px;font:28px/1.1 Bungee,Impact,sans-serif}
 .bar{display:flex;gap:3px}.bar i{flex:1;height:7px;border-radius:2px;background:rgba(43,38,34,.14)}.bar i.on{background:var(--ink)}
 .slot .steer{white-space:nowrap;overflow:hidden;margin-top:auto;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;background:transparent;color:var(--ink);border:2px solid var(--ink);box-shadow:none;min-height:30px;font-size:12px}
 .slot .steer svg{flex:none}
+.slot .opts{display:flex;gap:5px;margin-top:auto;width:100%}.slot .opts .steer{flex:1;min-width:0;margin-top:0;width:auto}
+.slot .assist{flex:none;padding:0 9px;font-size:12px;background:transparent;color:var(--soft);border:2px dashed rgba(43,38,34,.45);box-shadow:none;display:flex;align-items:center;justify-content:center;border-radius:4px}
+.slot .assist.on{background:#1b9e77;color:#fff;border:2px solid #1b9e77}
 .slot span.steer{border-style:dashed;border-radius:4px}
 .slot .addcpu{margin-top:6px;background:transparent;color:var(--ink);border:2px solid var(--ink);box-shadow:none;min-height:32px;font-size:13px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}

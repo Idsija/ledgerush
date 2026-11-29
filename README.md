@@ -15,7 +15,7 @@ npm install
 npm start
 ```
 
-In the lobby, each player presses any of their keys to join (or A on a gamepad). On your own card, left and right pick a car, down switches steering style, and your drift key leaves. `C` adds a CPU car. `Enter` or `Space` starts; if you're alone, it puts you on WASD against a CPU car. `Esc` goes back to the lobby.
+In the lobby, each player presses any of their keys to join (or A on a gamepad). On your own card, left and right pick a car, down switches steering style, up turns **Assist** on or off (X on a gamepad), and your drift key leaves. `C` adds a CPU car. `Enter` or `Space` starts; if you're alone, it puts you on WASD against a CPU car. `Esc` goes back to the lobby.
 
 ## Controls
 
@@ -36,6 +36,16 @@ Every key can be changed in the lobby under **Help & keys**. Each player also pi
 ### Phones and tablets
 
 On a touch screen the lobby shows **Tap to join** on the first empty card. That seats one touch player per device, goes fullscreen and asks for landscape where the browser allows it (iPhone Safari has no fullscreen for pages; adding the game to the home screen gets close). Touch players start with point-the-way steering: put your left thumb down anywhere on the left half of the screen and push toward where you want to go. **Drift** and **Item** sit on the right, plus a small **Brake** (stop and reverse). With classic steering the stick only steers and **Gas** and **Brake** appear. **☰** at the top left, tapped twice, goes back to the lobby; at the end of a match **Rematch** and **Lobby** buttons appear. A phone can join a network game the same way as any other device: Network play, Join, then Tap to join. Pinch zoom, double-tap zoom and pull-to-refresh are switched off on the game, and sound starts with the first tap. On Android a hard hit buzzes the phone.
+
+### Assist
+
+Each person's card has an **Assist** button for new players, younger kids and anyone who wants an easier time; it is remembered per keyboard layout, gamepad or touch seat. With Assist on:
+
+- near an open edge (no fence) the car is eased back toward the middle of the road: sliding outward is damped and a gentle push brings it in;
+- if it slides off anyway, it bounces back onto the road like a Pogo spring ledge save, once every 5 seconds;
+- in classic and grand prix it may stay off screen for 3 seconds instead of 2.
+
+Assist leaves fences, bridges, drop shortcuts onto a road below and time trial alone, and it does nothing to CPU cars. The numbers are in `ASSIST` in `js/items.js`. In the persona sessions (below) it cut the falls of the five beginner drivers from 18 to 6 over the same play time, and their rounds lasted about twice as long.
 
 ## Modes
 

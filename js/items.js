@@ -83,14 +83,8 @@ function useItem(c){
   else if(it==='shield'){c.shieldT=5;emit('ring',c.x,c.z,4,0x58c8ff)}
   else if(it==='spring'){
     c.springT=.38;c.charge=0;
-    if(c.falling){ // coyote ledge save: cancel the fall and arc back toward the road it slid off
-      c.falling=false;c.fallT=0;c.y=Math.max(c.y,c.gy+.35);c.vy=21;
-      if(c.mesh.rig){c.mesh.rig.rotation.set(0,0,0);c.mesh.contact.visible=true}
-      const sup=c.idx,dx=PX[sup]-c.x,dz=PZ[sup]-c.z,d=Math.hypot(dx,dz)||1,ux=dx/d,uz=dz/d;
-      const inward=c.vx*ux+c.vz*uz;
-      if(inward<18){c.vx+=ux*(18-inward);c.vz+=uz*(18-inward)}
-      emit('hop',c.x,c.z,.3);rumble(c,.55,180);c.dead=false;sev(c,'save');
-    }else{
+    if(c.falling)ledgeSave(c);
+    else{
       c.vy=20;c.y=Math.max(c.y,c.gy+.15);
       if(c.vf<22){c.vx+=fx*8;c.vz+=fz*8}
       emit('hop',c.x,c.z,Math.max(.2,c.y-c.gy));rumble(c,.4,150);
@@ -101,6 +95,32 @@ function useItem(c){
     emit('burst',x,z,0xe0392d,6,8,.5);rumble(c,.25,90);
   }
   sev(c,'item',ITEMKEYS.indexOf(it));c.item=null;renderChips();
+}
+// coyote ledge save (Pogo spring, or Assist): cancel the fall and arc back toward the road it slid off
+function ledgeSave(c){
+  c.springT=.38;c.falling=false;c.fallT=0;c.y=Math.max(c.y,c.gy+.35);c.vy=21;
+  if(c.mesh.rig){c.mesh.rig.rotation.set(0,0,0);c.mesh.contact.visible=true}
+  const sup=c.idx,dx=PX[sup]-c.x,dz=PZ[sup]-c.z,d=Math.hypot(dx,dz)||1,ux=dx/d,uz=dz/d;
+  const inward=c.vx*ux+c.vz*uz;
+  if(inward<18){c.vx+=ux*(18-inward);c.vz+=uz*(18-inward)}
+  emit('hop',c.x,c.z,.3);rumble(c,.55,180);c.dead=false;sev(c,'save');
+}
+// Assist, for new players who turn it on: near an open edge the car is eased back toward the middle of the road
+// (outward sliding is damped and a gentle push brings it in), and sliding off anyway bounces it back once every
+// ASSIST.save seconds. Not when a road below would catch the car (a drop shortcut, the road under a bridge), and not in time trial.
+const ASSIST={save:5,zone:3,push:26};
+function assistKeep(c,dt){
+  if(!c.assist||trial||c.y-c.gy>1)return;
+  const i=c.idx;if(RAIL[i])return;
+  const lat=(c.x-PX[i])*NX[i]+(c.z-PZ[i])*NZ[i],room=HW[i]-Math.abs(lat);if(room>ASSIST.zone)return;
+  const s=Math.sign(lat),k=1-Math.max(0,room)/ASSIST.zone,out=(c.vx*NX[i]+c.vz*NZ[i])*s; // out > 0: sliding toward the edge
+  const dv=(out>0?out*Math.min(1,dt*8*k):0)+ASSIST.push*k*dt;
+  c.vx-=NX[i]*s*dv;c.vz-=NZ[i]*s*dv;
+}
+function assistSave(c){
+  if(!c.assist||trial||c.crashed||c.fallT<.06||c.fallT>.25||roundTime<(c.assistT||0))return false;
+  if(deckAt(c.x,c.z,FLOOR+1,c.y-1.2)>=0)return false;
+  c.assistT=roundTime+ASSIST.save;ledgeSave(c);return true;
 }
 // one Rattler round from c's nose, from alternating barrels
 function fireRound(c){
