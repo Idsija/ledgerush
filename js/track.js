@@ -34,8 +34,8 @@ const PRETZEL=[
 // The jump comes down across that low road, so its stretch from [-43,-82] has a fence to catch the slide.
 const LEAP=[
   [-40,115,8.5,0,0],[20,118,8.5,0,0],[80,110,8,0,1],[125,75,8,1,3],[140,20,8,1,5.5],[130,-40,8,1,8],[100,-92,8,0,10.5],[50,-116,8,0,12.5],
-  [8,-116,8,0,13,3.3],[-11,-104,7,0,12.5],[-15,-80,6.5,0,10],[-15,-58,6,1,8.2],[-19.1,-48.1,5.5,1,7.4],[-29,-44,5.5,1,6.6],[-38.9,-48.1,5.5,1,5.9],
-  [-43,-58,6,0,5.3],[-43,-82,7,1,4.6],[-49,-108,7.5,0,4.2],[-72,-122,8,0,4],[-112,-122,8,0,3.5],[-140,-95,8,1,2.5],[-148,-35,8,1,2],[-135,30,8,0,1],
+  [8,-116,8,0,13,3.95],[-11,-104,7,0,12.5],[-15,-80,6.5,0,10],[-15,-58,6,1,8.2],[-19.1,-48.1,5.5,1,7.4],[-29,-44,5.5,1,6.6],[-38.9,-48.1,5.5,1,5.9],
+  [-43,-58,7,0,5.3],[-43,-82,9,1,4.6],[-49,-108,9,0,4.2],[-72,-122,8,0,4],[-112,-122,8,0,3.5],[-140,-95,8,1,2.5],[-148,-35,8,1,2],[-135,30,8,0,1],
   [-110,80,8,0,.5],[-80,108,8.5,0,0]];
 // Switchback: climb the outside, then zigzag down a hillside in two hairpins. Just before each hairpin the next
 // terrace runs right below the open edge: drop onto it to skip the hairpin, or miss it and fall to the valley.
@@ -55,7 +55,10 @@ const PIER=[
 // tracks that sit just above the sea instead of high over the valley: the water's height, a few metres under the road
 const SEA={pier:-3.2};
 // the Track button in the lobby steps through these in order, then Random
-const TRACKS={classic:CLASSIC,ridge:RIDGE,corkscrew:CORKSCREW,pretzel:PRETZEL,leap:LEAP,switchback:SWITCHBACK,pier:PIER},
+// WIDE: every recipe above was drawn for a road about seven cars wide. The game now plays on roads about nine cars wide,
+// so each layout and its road widths are scaled up together (heights stay, which also makes the slopes a little gentler).
+const WIDE=1.2,widen=CP=>CP.map(p=>[Math.round(p[0]*WIDE*10)/10,Math.round(p[1]*WIDE*10)/10,Math.round(p[2]*WIDE*10)/10,...p.slice(3)]);
+const TRACKS={classic:widen(CLASSIC),ridge:widen(RIDGE),corkscrew:widen(CORKSCREW),pretzel:widen(PRETZEL),leap:widen(LEAP),switchback:widen(SWITCHBACK),pier:widen(PIER)},
   TRACKNAME={classic:'Classic',ridge:'Ridge',corkscrew:'Corkscrew',pretzel:'Pretzel',leap:'Leap',switchback:'Switchback',pier:'Frost Pier',random:'Random'};
 const CLEAR=8,LEDGE=4.5; // height between the two decks of a bridge, and the least drop from a ridge to the road beside it
 const circDist=(n,a,b)=>{const d=Math.abs(a-b);return Math.min(d,n-d)};
@@ -159,10 +162,10 @@ function randomTrack(seed){
       const th=(k/K)*6.283*dir,s=Math.sin(th),c=Math.cos(th),lobe=s>=0?asym:(2-asym),w=1+a2*Math.sin(2*th+p2);
       const lx=s*rx*lobe*w+(Math.abs(s)>.35?(r()-.5)*22:0),lz=s*c*rz*1.95*lobe*w+(Math.abs(s)>.35?(r()-.5)*18:0);
       const x=lx*cr-lz*sr,z=lx*sr+lz*cr;
-      cp.push([x,z,Math.hypot(x,z)<36?8.2:(r()<.22?5.3+r()*1.3:6.8+r()*2.2),0]);
+      cp.push([x*WIDE,z*WIDE,WIDE*(Math.hypot(x,z)<36?8.2:(r()<.22?5.3+r()*1.3:6.8+r()*2.2)),0]);
     }
     let T=sampleLoop(cp);
-    if(T.len<680||T.len>1280)continue;
+    if(T.len<680*WIDE||T.len>1280*WIDE)continue;
     // heights come from their own random stream, so a seed keeps the same layout it had before tracks had hills
     const hr=mulberry(seed*104723+att*7+3),amp=hr()<.2?1.2+hr()*1.5:2.5+hr()*3.5,ph=hr()*6.283,b2=hr()*2.5,ph2=hr()*6.283;
     cp.forEach((p,k)=>{const th=k/K*6.283;p[4]=Math.round((amp*(.4+Math.sin(th+ph))+b2*Math.sin(2*th+ph2))*10)/10});

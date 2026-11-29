@@ -9,7 +9,7 @@ $('stage').appendChild(renderer.domElement);
 const srgb=c=>new THREE.Color(c).convertSRGBToLinear();
 const scene=new THREE.Scene(),SKY=0xefe0c2;
 scene.background=srgb(SKY);scene.fog=new THREE.Fog(srgb(SKY),145,440);
-const camera=new THREE.PerspectiveCamera(42,1,20,1400);
+const camera=new THREE.PerspectiveCamera(CAM.fov,1,20,1400);
 const hemi=new THREE.HemisphereLight(srgb(0xeef6ff),srgb(0x7c5e3c),.72);scene.add(hemi);
 const sun=new THREE.DirectionalLight(srgb(0xffe8c2),1.32);
 sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);

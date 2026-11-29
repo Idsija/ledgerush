@@ -68,7 +68,7 @@ function drawView(dt,v,multi){
   const W=innerWidth,Hh=innerHeight;
   VR.x=v?v.x:0;VR.y=v?v.y:0;VR.w=v?v.w:1;VR.h=v?v.h:1;
   camera.aspect=VR.w*W/(VR.h*Hh);camera.updateProjectionMatrix();
-  if(v&&v.over)v.H=Math.max(v.bx/(.73*camera.aspect),v.bz/.66);
+  if(v&&v.over)v.H=Math.max(v.bx/(1.9*Math.tan(HALF_FOV)*camera.aspect),v.bz/(1.72*Math.tan(HALF_FOV)));
   const dist=aimCamera(dt,v);
   const tl=multi?(v.car?[v.car]:[]):cars.slice();tl.multi=multi;placeTags(dt,tl);
   scene.fog.near=(dist+(state==='lobby'?140:45))*TH.fogK;scene.fog.far=(dist+(state==='lobby'?420:250))*TH.fogK;

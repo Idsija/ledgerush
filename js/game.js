@@ -77,7 +77,7 @@ function setTrack(T){curTrack=T;seaY=SEA[trackId]??null;water.position.y=waterLe
 function rollTrack(){
   trackId=trackMode;
   if(trackMode==='random'){trackSeed=1+Math.floor(Math.random()*99999);const T=randomTrack(trackSeed);if(T){setTrack(T);return}}
-  trackSeed=0;setTrack(sampleLoop(TRACKS[trackMode]||CLASSIC));
+  trackSeed=0;setTrack(sampleLoop(TRACKS[trackMode]||TRACKS.classic));
 }
 
 // the two toy arenas, Playroom and Wooden Playset (js/wood.js); Day, Night and Winter are on the Theme button

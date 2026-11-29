@@ -65,7 +65,7 @@ for (const name of Object.keys(FEATURES)) {
     assert.equal(CP.some(p => +p[5] > 0), F.hump, 'hump');
     const open = info.ledges.filter(([u]) => !T.rail[u]);
     assert.equal(open.some(([u, l]) => skipOf(T, u, l) > 0), F.drops, 'open drops that are a short cut');
-    assert.ok(T.len >= 700 && T.len <= 1250, `length ${T.len.toFixed(0)} is within 700..1250`);
+    assert.ok(T.len >= 840 && T.len <= 1500, `length ${T.len.toFixed(0)} is within 840..1500`);
     // the grid at sample 0 sits away from every crossing and on a gentle stretch
     for (const c of info.crossings) assert.ok(Math.min(circDist(T.n, 0, c.ci), circDist(T.n, 0, c.cj)) >= 30, 'start is clear of crossings');
     for (let i = -24; i < 16; i++) assert.ok(Math.abs(T.py[(i + T.n) % T.n] - T.py[0]) < 3, 'the grid is on a gentle stretch');
@@ -80,7 +80,7 @@ for (const seed of SEEDS) {
     assert.ok(T, 'the generator found a track');
     assert.ok(finite(T), 'every sample is a finite number');
     assert.equal(T.seed, seed);
-    assert.ok(T.len >= 680 && T.len <= 1280, `length ${T.len.toFixed(0)} is within 680..1280`);
+    assert.ok(T.len >= 816 && T.len <= 1536, `length ${T.len.toFixed(0)} is within 816..1536`);
     const info = analyzeLoop(T);
     assert.equal(info.ok, true, `analyzeLoop says: ${info.why}`);
     assert.ok(info.crossings.length >= 1, 'it crosses itself');

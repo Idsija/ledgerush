@@ -27,14 +27,14 @@ const THEMES={
     ground:[0x4b5d47,0x3a5b40,0x4a6d4b,0x5d7e52],water:[0xffffff,0x5c6866,8],cloud:[0xfaf0df,0],
     pine:[0x2d533a,0x244530,0x274a33,0x1f3d2a],trunk:0x5b412e,rock:0x6d7579,roof:0x2a2f36,window:0xf6e6be,
     // a closer, lower camera, so the toy cars read bigger and the blocks show under the road (it also means less road ahead)
-    cam:{grid:34,base:52,wide:74,tilt:[34,41,54],chase:{dist:28,tilt:26}}},
+    cam:{grid:26,base:39,wide:58,tilt:[34,41,54],chase:{dist:21,tilt:26}}},
   // a wooden toy track over a model landscape board: terraced hills, cone trees, block houses and a river (js/wood.js)
   wood:{name:'Wooden Playset',toy:true,wood:true,
     sky:[0xf4ecdd,0xf2e8d6,0xf7f1e6],fog:0xf1e7d5,fogK:1.7,
     hemi:[0xfff4e2,0x8a6a48,.5],sun:[0xffe2b8,1.5],sunAt:[-80,120,-30],exposure:.86,
     ground:[0x4b5d47,0x3a5b40,0x4a6d4b,0x5d7e52],water:[0xffffff,0x5c6866,8],cloud:[0xfaf0df,0],
     pine:[0x2d533a,0x244530,0x274a33,0x1f3d2a],trunk:0x5b412e,rock:0x6d7579,roof:0x2a2f36,window:0xf6e6be,
-    cam:{grid:34,base:52,wide:74,tilt:[34,41,54],chase:{dist:28,tilt:26}}}};
+    cam:{grid:26,base:39,wide:58,tilt:[34,41,54],chase:{dist:21,tilt:26}}}};
 // the camera settings each theme starts from (CAM in js/core.js); a theme's `cam` is laid over them
 const CAM_BASE=JSON.parse(JSON.stringify(CAM));
 function themeCam(){for(const k in CAM_BASE){const v=CAM_BASE[k],o=TH.cam&&TH.cam[k];
