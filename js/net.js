@@ -11,7 +11,7 @@ const NETCFG={
   ice:[{urls:'stun:stun.l.google.com:19302'}],   // helps two devices find a direct route; [] to use none
   prefix:'ledgerush-',                           // room names on the public pairing server
   direct:true};                                  // false: never connect directly, always go through the game server
-const NETV=3,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover'];
+const NETV=4,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
 const net={role:null,kind:'',sig:null,pending:null,pick:null,code:'',status:'',busy:false,peers:new Map(),host:null,
   me:0,mid:0,seq:0,lastSeq:0,sendT:0,snapT:0,fxq:[],fresh:false,lobbyOk:false,joinT:0,ui:['','','']};
 const r1=v=>Math.round(v*10)/10,r2=v=>Math.round(v*100)/100,r3=v=>Math.round(v*1000)/1000;
@@ -174,9 +174,9 @@ function netDropPeer(id){
   renderSlots();
 }
 const netSeat=s=>({o:isCpu(s.src)?-1:netNo(s.src),ls:s.src[0]==='n'?s.src.slice(s.src.indexOf(':')+1):'',car:s.car,mode:s.mode});
-const netLobbyMsg=p=>({t:'lobby',v:NETV,you:p.no,gm:gameMode,bw:battleWin,tm:trackMode,seed:trackSeed,th:themeId,open:state==='lobby',slots:slots.map(netSeat)});
-const netTrackMsg=()=>({t:'track',cp:curTrack.cp,shift:curTrack.shift,seed:curTrack.seed|0});
-const netStartMsg=p=>Object.assign(netLobbyMsg(p),{t:'start',mid:net.mid,practice});
+const netLobbyMsg=p=>({t:'lobby',v:NETV,you:p.no,gm:gameMode,bw:battleWin,tm:trackMode,cu:cupId,seed:trackSeed,th:themeId,open:state==='lobby',slots:slots.map(netSeat)});
+const netTrackMsg=()=>({t:'track',cp:curTrack.cp,shift:curTrack.shift,seed:curTrack.seed|0,id:trackId});
+const netStartMsg=p=>Object.assign(netLobbyMsg(p),{t:'start',mid:net.mid,practice,cr:cupOn&&cup?cup.race:0}); // cr: the track of a grand prix
 function netAll(make,reliable){for(const p of net.peers.values())if(p.ready)netSend(p,make(p),reliable)}
 function netLobbyChanged(){
   if(net.role!=='host')return;
@@ -200,7 +200,7 @@ function netSnapshot(){
     hz:hazards.map(h=>[h.id,h.k,r1(h.x),r1(h.z),r2(h.rot),h.arm<=0?1:0,r2(h.y)]),
     pl:planes.map(p=>[p.id,r2(p.x),r2(p.z),r2(p.h),p.t.slot,r2(p.y)]),
     er:erasers.map(e=>[e.id,r2(e.x),r2(e.z),r2(e.spin),r2(e.y)]),
-    sw:swaps.map(s=>[s.a.slot,s.b.slot,r2(s.t)])};
+    sw:swaps.map(s=>[s.a.slot,s.b.slot,r2(s.t)]),gp:cupOn&&cupInfo?cupInfo:0};
 }
 
 // ---------- joining ----------
@@ -264,7 +264,7 @@ function netLeave(why){
   net.peers.clear();net.fxq.length=0;
   setTimeout(()=>{for(const s of sigs)if(s)s.close();for(const pc of pcs)try{pc.close()}catch(e){}},300);
   if(role==='guest'){ // back to this device's own lobby and settings
-    slots=[];gameMode=savedMode();battleWin=store.get('lr2-battle','lives');if(!WINS.includes(battleWin))battleWin='lives';trackMode=savedTrack();
+    slots=[];gameMode=savedMode();cupId=store.get('lr2-cup','meadow');if(!CUPS.some(k=>k.id===cupId))cupId='meadow';battleWin=store.get('lr2-battle','lives');if(!WINS.includes(battleWin))battleWin='lives';trackMode=savedTrack();
     applyTheme(store.get('lr2-theme','day'));
     if(state!=='lobby')toLobby();
     rollTrack();
@@ -301,23 +301,25 @@ function netMsg(p,m){
         if(!Array.isArray(cp)||cp.length<4||cp.length>40||!cp.every(q=>Array.isArray(q)&&q.length>=4&&q.length<=6&&q.every(Number.isFinite)&&Math.abs(q[0])<1000&&Math.abs(q[1])<1000))return;
         const T=sampleLoop(cp.map(q=>[q[0],q[1],clamp(q[2],3,14),q[3]?1:0,clamp(q[4]||0,-12,30),clamp(q[5]||0,0,6)]));
         if(T.n<50||T.n>4000)return;
-        shiftLoop(T,((m.shift|0)%T.n+T.n)%T.n);T.seed=trackSeed=m.seed|0;setTrack(T);break}
+        shiftLoop(T,((m.shift|0)%T.n+T.n)%T.n);T.seed=trackSeed=m.seed|0;trackId=TRACKMODES.includes(m.id)?m.id:trackMode;setTrack(T);break}
       case'lobby':case'start':
         if(m.v!==NETV){netLeave('This device runs a different version of the game than the host. Reload the page on both.');return}
         net.lobbyOk=true;clearTimeout(net.joinT);net.me=m.you|0;
         gameMode=MODES.includes(m.gm)?m.gm:'race';battleWin=WINS.includes(m.bw)?m.bw:'lives';trackMode=TRACKMODES.includes(m.tm)?m.tm:'classic';trackSeed=m.seed|0;
         if(THEMES[m.th]&&m.th!==themeId)applyTheme(m.th); // the host's look, not saved as this device's own choice
+        if(CUPS.some(k=>k.id===m.cu))cupId=m.cu;
         slots=(Array.isArray(m.slots)?m.slots:[]).slice(0,4).map((s,k)=>{s=s||{};const own=s.o===net.me&&/^(kb|gp|tc)\d$/.test(s.ls);
           return{src:own?s.ls:s.o<0?'cpu'+k:'x'+(s.o|0),own,car:clamp(s.car|0,0,SPECS.length-1),mode:s.mode==='point'?'point':'turn'}});
         for(const s of slots)if(s.own)prefs[s.src]={car:s.car,mode:s.mode};
         store.set('lr2-prefs',prefs);
         if(m.t==='start'){if(!slots.length)return;
-          practice=gameMode==='practice';battle=gameMode==='battle';net.mid=m.mid|0;net.lastSeq=0;net.fresh=true;net.ui=['','',''];
-          clearItems();makeCars();state='countdown';timer=3;roundTime=0;leader=cars[0];say('','');renderChips()}
+          practice=gameMode==='practice';battle=gameMode==='battle';trial=false;cupOn=gameMode==='cup';net.mid=m.mid|0;net.lastSeq=0;net.fresh=true;net.ui=['','',''];
+          cupClear();clearItems();makeCars(cupOn&&(m.cr|0)>0);state='countdown';timer=3;roundTime=0;leader=cars[0];say('','');renderChips()}
         else if(m.open&&state!=='lobby'){net.mid=0;toLobby()}
         else if(state==='lobby')renderSlots();
         break;
       case's':netSnap(m);break;
+      case'cup':netCupMsg(m);break;
       case'fx':
         if(state!=='lobby'&&m.mid===net.mid&&Array.isArray(m.e))for(const e of m.e.slice(0,80))
           if(Array.isArray(e)&&Object.prototype.hasOwnProperty.call(FX,e[0])&&e.slice(1).every(Number.isFinite))FX[e[0]](...e.slice(1,7));
@@ -346,6 +348,7 @@ function netSnap(m){
     if(alive!==c.alive||a[16]!==c.points||a[19]!==c.crashes||a[20]!==c.score){c.alive=alive;c.points=clamp(a[16]|0,0,WIN);c.crashes=a[19]|0;c.score=a[20]|0;dirty=true}
     c.mesh.root.visible=!!(a[7]&16)});
   leader=cars[clamp(m.ld|0,0,cars.length-1)];
+  if(Array.isArray(m.gp)&&m.gp.length===3&&m.gp.every(Number.isFinite)&&(!cupInfo||m.gp.some((v,i)=>v!==cupInfo[i]))){cupInfo=m.gp.map(v=>v|0);dirty=true}
   if(Array.isArray(m.b))m.b.forEach((a,i)=>{const b=crates[i];if(!b||!Array.isArray(a)||a.length<5||!a.every(Number.isFinite))return;
     const fell=b.falling,wreck=b.crashed;b.x=a[0];b.y=a[1];b.z=a[2];b.h=a[3];b.alive=!!(a[4]&1);b.falling=!!(a[4]&2);b.crashed=!!(a[4]&8);b.mesh.root.visible=!!(a[4]&16);
     if(b.falling&&!fell)b.spin=spinOf();

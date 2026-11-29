@@ -18,10 +18,11 @@ const RECS=[
   {id:'quickOut',name:'Quickest wipeout',          fmt:'sec',  low:true},
   {id:'mDeaths', name:'Most crashes in a match',   fmt:'n',    noPractice:true},
   {id:'mKos',    name:'Most knock-offs in a match',fmt:'n',    noPractice:true}];
+const calm=()=>practice||trial; // no rivals and no eliminations: the match records and survival times do not count
 const RECBY=Object.fromEntries(RECS.map(r=>[r.id,r]));
 const ACHS=[
   {id:'lap1',     name:'Off the line',       does:'Finish a lap.'},
-  {id:'lap100',   name:'Grand tourer',       does:'Finish 100 laps.',                       goal:100, of:d=>d.tot.laps},
+  {id:'lap100',   name:'Grand tourer',      does:'Finish 100 laps.',                       goal:100, of:d=>d.tot.laps},
   {id:'sunday',   name:'Sunday driver',      does:'Take more than 90 seconds over one lap.'},
   {id:'win',      name:'Winner\'s tape',     does:'Win a classic match.'},
   {id:'sweep',    name:'Clean sweep',        does:'Win a classic match '+WIN+' to 0.'},
@@ -43,7 +44,14 @@ const ACHS=[
   {id:'toolbox',  name:'Full toolbox',       does:'Use every kind of power-up.',            goal:Object.keys(ITEMS).length, of:d=>Object.keys(ITEMS).filter(k=>d.used[k]).length},
   {id:'trip',     name:'Road trip',          does:'Drive 50 km.',                           goal:50, of:d=>Math.floor(d.tot.dist/1000)},
   {id:'explorer', name:'Explorer',           does:'Race on 10 different random tracks.',    goal:10, of:d=>d.seeds.length},
-  {id:'modes',    name:'All-rounder',        does:'Play classic, battle and practice.',     goal:3, of:d=>MODES.filter(m=>d.modes[m]).length},
+  {id:'modes',    name:'All-rounder',        does:'Play every mode.',                       goal:MODES.length, of:d=>MODES.filter(m=>d.modes[m]).length},
+  {id:'trial',    name:'Against the clock',  does:'Set a lap in time trial.'},
+  {id:'ghost',    name:'Faster than yourself',does:'Beat your own ghost in time trial.'},
+  {id:'tour',     name:'Stopwatch collector',does:'Set a time trial lap on every hand-made track.', goal:Object.keys(TRACKS).length, of:d=>Object.keys(TRACKS).filter(k=>d.trials[k]).length},
+  {id:'cup',      name:'Cup winner',         does:'Win a Grand Prix.'},
+  {id:'podium',   name:'On the podium',      does:'Finish a four-car Grand Prix in the top three.'},
+  {id:'giant',    name:'Giant killer',       does:'Win a Grand Prix against hard CPU drivers.'},
+  {id:'cabinet',  name:'Trophy cabinet',     does:'Win every cup.',                         goal:CUPS.length, of:d=>CUPS.filter(k=>d.cups[k.id]).length},
   {id:'couch',    name:'Couch crowd',        does:'Play a match with 4 players on this device.'},
   {id:'far',      name:'Long distance',      does:'Play a network game.'}];
 const ACHBY=Object.fromEntries(ACHS.map(a=>[a.id,a]));
@@ -51,16 +59,16 @@ const ACHBY=Object.fromEntries(ACHS.map(a=>[a.id,a]));
 const EV=['lap','pancake','splash','offscreen','ko','item','gem','air','drift','speed','life','save','dist','time','roundWin','matchEnd'];
 const EVI=Object.fromEntries(EV.map((e,i)=>[e,i]));
 const TOT0={matches:0,wins:0,roundWins:0,laps:0,deaths:0,pancake:0,splash:0,offscreen:0,kos:0,items:0,gems:0,saves:0,dist:0,time:0,net:0};
-function freshStats(){return{v:1,id:'p-'+Math.random().toString(36).slice(2,10),since:Date.now(),tot:Object.assign({},TOT0),used:{},carWins:{},modes:{},seeds:[],books:{},ach:{},log:[]}}
+function freshStats(){return{v:1,id:'p-'+Math.random().toString(36).slice(2,10),since:Date.now(),tot:Object.assign({},TOT0),used:{},carWins:{},modes:{},seeds:[],books:{},ach:{},trials:{},cups:{},log:[]}}
 let SD=STATS_STORE.load();
 if(!SD||SD.v!==1||typeof SD.tot!=='object')SD=freshStats();
-for(const k of['used','carWins','modes','books','ach'])if(!SD[k]||typeof SD[k]!=='object')SD[k]={};
+for(const k of['used','carWins','modes','books','ach','trials','cups'])if(!SD[k]||typeof SD[k]!=='object')SD[k]={};
 for(const k of['seeds','log'])if(!Array.isArray(SD[k]))SD[k]=[];
 SD.tot=Object.assign({},TOT0,SD.tot);
 let saveT=0;
 const statsSave=()=>{clearTimeout(saveT);saveT=setTimeout(()=>STATS_STORE.save(SD),400)};
 addEventListener('pagehide',()=>STATS_STORE.save(SD));
-const bookKey=()=>TRACKMODES.includes(trackMode)?trackMode:'classic';
+const bookKey=()=>TRACKMODES.includes(trackId)?trackId:'classic';
 const whoOf=c=>NAMES[c.slot]+' ('+ctl(c)+')';
 const fmtTime=ms=>{const s=ms/1000,m=Math.floor(s/60);return m+':'+(s-m*60).toFixed(1).padStart(4,'0')};
 const fmtRec=(r,v)=>r.fmt==='time'?fmtTime(v):r.fmt==='sec'?(v/1000).toFixed(2)+' s':r.fmt==='speed'?Math.round(v/10*3.6)+' km/h':String(v);
@@ -80,7 +88,7 @@ function unlock(c,id){
 function checkGoals(c){for(const a of ACHS)if(a.goal&&!SD.ach[a.id]&&a.of(SD)>=a.goal)unlock(c,a.id)}
 // a new value for record id: kept if it beats the track's record (and, except for laps, the all-tracks record)
 function record(c,id,v){
-  const R=RECBY[id];if(!R||!(v>0)||(R.noPractice&&practice))return;
+  const R=RECBY[id];if(!R||!(v>0)||(R.noPractice&&calm()))return;
   const len=curTrack?Math.round(curTrack.len):0,books=R.lap?[bookKey()]:[bookKey(),'all'];
   let told=null;
   for(const b of books){
@@ -106,8 +114,8 @@ function applyEv(c,type,v){
     case'lap':T.laps++;m.laps++;if(!m.best||v<m.best)m.best=v;unlock(c,'lap1');if(v>=90000)unlock(c,'sunday');record(c,'fastLap',v);record(c,'slowLap',v);break;
     case'pancake':case'splash':case'offscreen':
       T.deaths++;T[type]++;m.deaths++;unlock(c,type);if(v<=3000)unlock(c,'quick');
-      record(c,'quickOut',v);record(c,'life',v);if(v>=60000&&!practice)unlock(c,'survive');break;
-    case'life':record(c,'life',v);if(v>=60000&&!practice)unlock(c,'survive');break;
+      record(c,'quickOut',v);record(c,'life',v);if(v>=60000&&!calm())unlock(c,'survive');break;
+    case'life':record(c,'life',v);if(v>=60000&&!calm())unlock(c,'survive');break;
     case'ko':T.kos++;m.kos++;if(m.kos>=3)unlock(c,'bully');break;
     case'item':{const k=ITEMKEYS[v];T.items++;if(k)SD.used[k]=1;break}
     case'gem':T.gems++;break;
@@ -119,10 +127,16 @@ function applyEv(c,type,v){
     case'time':T.time+=v;break;
     case'roundWin':T.roundWins++;break;
     case'matchEnd':{ // v: 0 played, 1 won, 2 won classic without a rival scoring, 3 won a lives battle without a crash
-      if(v>0){T.wins++;SD.carWins[c.spec.id]=(SD.carWins[c.spec.id]||0)+1;unlock(c,battle?'bwin':'win');if(v===2)unlock(c,'sweep');if(v===3)unlock(c,'untouch')}
+      // grand prix: v = place + 10 * cars + 100 * (raced hard CPU drivers) + 1000 * cup number (see cupCode)
+      const gp=gameMode==='cup',place=gp?v%10:0,won=gp?place===1:v>0;
+      if(won){T.wins++;SD.carWins[c.spec.id]=(SD.carWins[c.spec.id]||0)+1}
+      if(gp){
+        if(won){unlock(c,'cup');const k=CUPS[Math.floor(v/1000)];if(k)SD.cups[k.id]=1;if(Math.floor(v/100)%10)unlock(c,'giant')}
+        if(place&&place<=3&&Math.floor(v/10)%10>=4)unlock(c,'podium');
+      }else if(won){unlock(c,battle?'bwin':'win');if(v===2)unlock(c,'sweep');if(v===3)unlock(c,'untouch')}
       record(c,'mDeaths',m.deaths);record(c,'mKos',m.kos);
-      SD.log.push({at:Date.now(),mode:gameMode,win:battle?battleWin:WIN,track:bookKey(),seed:trackSeed,net:net.role||'',who:whoOf(c),car:c.spec.id,
-        result:v>0?'won':'lost',deaths:m.deaths,kos:m.kos,laps:m.laps,bestLap:m.best});
+      SD.log.push({at:Date.now(),mode:gameMode,win:battle?battleWin:gameMode==='cup'?cupId:WIN,track:bookKey(),seed:trackSeed,net:net.role||'',who:whoOf(c),car:c.spec.id,
+        result:won?'won':gp?'place '+place:'lost',deaths:m.deaths,kos:m.kos,laps:m.laps,bestLap:m.best});
       if(SD.log.length>50)SD.log.splice(0,SD.log.length-50);
       c.sm=freshMatch();break}
   }
@@ -134,7 +148,7 @@ function statsMatch(){
   for(const c of cars)c.sm=freshMatch();
   if(!mine.length)return;
   SD.tot.matches++;SD.modes[gameMode]=1;
-  if(trackMode==='random'&&trackSeed&&!SD.seeds.includes(trackSeed)){SD.seeds.push(trackSeed);if(SD.seeds.length>500)SD.seeds.shift()}
+  if(trackId==='random'&&trackSeed&&!SD.seeds.includes(trackSeed)){SD.seeds.push(trackSeed);if(SD.seeds.length>500)SD.seeds.shift()}
   if(net.role)SD.tot.net++;
   if(net.role)unlock(mine[0],'far');
   if(mine.length>=4)unlock(mine[0],'couch');
@@ -147,7 +161,7 @@ function runStats(c,dt){
   if(c.falling||c.crashed){c.airT=0;c.drT=0;return}
   const v=Math.hypot(c.vx,c.vz);
   c.distAcc=(c.distAcc||0)+v*dt;c.timeAcc=(c.timeAcc||0)+dt;
-  if(c.prog>=c.lapN*N){if(c.lapOk&&roundTime-c.lapAt>3)sev(c,'lap',(roundTime-c.lapAt)*1000);c.lapN=Math.floor(c.prog/N)+1;c.lapAt=roundTime;c.lapOk=true}
+  if(c.prog>=c.lapN*N){const ok=c.lapOk&&roundTime-c.lapAt>3;if(ok)sev(c,'lap',(roundTime-c.lapAt)*1000);if(trial)trialLap(c,(roundTime-c.lapAt)*1000,ok);c.lapN=Math.floor(c.prog/N)+1;c.lapAt=roundTime;c.lapOk=true}
   if(v>c.vPk)c.vPk=v;else if(v<c.vPk-3){if(c.vPk>(c.vSent||0)+.5){c.vSent=c.vPk;sev(c,'speed',c.vPk*10)}c.vPk=v}
   if(c.y-c.gy>.05)c.airT+=dt;else{if(c.airT>.3)sev(c,'air',c.airT*1000);c.airT=0}
   if(c.slip>5&&c.vf>12&&c.slickT<=0&&c.y-c.gy<=.15){c.drT+=dt;c.drGap=.2}
@@ -168,8 +182,14 @@ function statsFlush(){
   }
 }
 function statsRoundEnd(){for(const c of cars)if(c.alive&&!c.falling&&!c.dead)sev(c,'life',(roundTime-(c.spawnAt||0))*1000);statsFlush()}
+// a grand prix result as one number, so it can travel to a guest device as a stat event (decoded in applyEv)
+function cupCode(c,order){
+  const hard=cpuLevel==='hard'&&cars.some(k=>k.bot);
+  return order.indexOf(c)+1+10*Math.min(9,cars.length)+(hard?100:0)+1000*Math.max(0,CUPS.indexOf(cup?cup.def:null));
+}
 function statsMatchEnd(w){
   if(battle)statsRoundEnd(); // a classic match ends with its last round, which already counted
+  if(cupOn){const order=cupOrder();for(const c of cars)sev(c,'matchEnd',cupCode(c,order));return}
   for(const c of cars){let r=0;
     if(c===w)r=!battle&&cars.every(k=>k===w||!k.points)?2:battle&&battleWin==='lives'&&!c.crashes?3:1;
     sev(c,'matchEnd',r)}
@@ -195,7 +215,7 @@ function renderRecs(){
         return`<tr><th>${r.name}</th><td><b>${fmtRec(r,e.v)}</b>${r.lap&&recBook==='random'&&e.seed?` <span class="dim">track #${e.seed}</span>`:''}</td><td>${e.who}</td><td>${car}</td><td>${MODENAME[e.mode]||''}</td><td>${date(e.at)}</td></tr>`}).join('')+
       '</tbody></table></div>'+
       `<p class="note">${recBook==='random'?'Random tracks change every match, so they share one record book. Lap records there are ranked by pace (time per metre of track), so a short track and a long one compare fairly; the track number is shown with each lap.':
-        recBook==='all'?'The best of every track and mode. Lap times are kept per track only.':'Records on the hand-made '+TRACKNAME[recBook]+' track, in every mode.'} Slowest lap, longest on the road and the match records do not count practice.</p>`;
+        recBook==='all'?'The best of every track and mode. Lap times are kept per track only.':'Records on the hand-made '+TRACKNAME[recBook]+' track, in every mode.'} Slowest lap, longest on the road and the match records do not count practice or time trial.</p>`;
   }else{
     const hm=ms=>{const m=Math.round(ms/60000);return Math.floor(m/60)+' h '+(m%60)+' min'};
     const rows=[['Matches played',T.matches],['Matches won',T.wins],['Rounds won (classic)',T.roundWins],['Laps finished',T.laps],

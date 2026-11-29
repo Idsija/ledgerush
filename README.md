@@ -39,13 +39,17 @@ On a touch screen the lobby shows **Tap to join** on the first empty card. That 
 
 ## Modes
 
-The **Mode** button in the lobby switches between three modes.
+The **Mode** button in the lobby switches between five modes.
 
 - **Classic**: 2 to 4 cars on one shared screen. Fall off the road or stay off screen for 2 seconds and you are out of the round. The last car left scores a point, and the first to 5 points wins.
 - **Battle**: everyone gets their own view, so nobody is out for falling behind. On one device the screen splits per player; with three players the fourth quarter shows an overview. The **Win** button picks how a battle ends:
   - **3 crashes**: every fall costs a life, the third one puts you out, and the last car left wins.
   - **2, 3 or 5 minutes**: when the clock runs out the best score wins. You get 1 point for knocking a rival off the road and lose 1 each time you fall. A fall counts as a knock-off for the last car that hit you in the 3.5 seconds before it. Ties go to the car with fewer crashes.
+- **Grand Prix**: a cup of tracks for 2 to 4 cars, people and CPU cars, on one device or over the network. The **Cup** button (in place of the Track button) picks the cup: **Meadow cup** (Classic, Corkscrew, Pretzel), **Cliff cup** (Ridge, Leap, Switchback) or **Random cup** (four random tracks). Each track is 3 classic knockout rounds. Every round, a car scores 1 point for each car it outlasts, so with four cars the last one on the road gets 3, then 2, 1 and 0; cars that go out in the same moment share the place. A points table shows after each track and a podium at the end. Ties on points go to the car with more round wins.
+- **Time trial**: one driver alone on the track, against the clock, with no power-ups, crates or CPU cars. A lap timer runs at the top, the lap is split in thirds and each split shows how far ahead (green) or behind (red) your best lap you are, and a see-through ghost car replays your best lap in that car on that track. Fall off and you are back on the line with a fresh lap; your item key restarts the lap on purpose. Only the first person in the lobby drives, and time trial is not offered during network play.
 - **Practice**: no eliminations. Fall off or stay off screen and you are put back on the road. Works solo.
+
+Ghosts are saved in the browser (`localStorage`, key `lr2-ghosts`), one per track and car type. On a random track the ghost is kept under its track number for the 8 most recently driven random tracks, and starting the trial again keeps the same random track (the lobby's **New track** button rolls a new one). A trial lap is a normal lap for the records: it goes into the fastest-lap record of its track, and on random tracks into the pace-ranked random book.
 
 A car that falls off the road lands on the cardboard terrace below as a flattened, flaming wreck — or splashes into the turquoise river with a floating ripple. In classic it stays there for the rest of the round. In battle and practice the car is put back on the road a moment later.
 
@@ -116,17 +120,17 @@ Track records are kept in four books: **Classic track**, **Ridge track**, **Rand
 
 | Record | Notes |
 |---|---|
-| Fastest lap, slowest lap | Per track only. The slowest lap does not count practice. |
+| Fastest lap, slowest lap | Per track only. Time trial laps count for the fastest lap. The slowest lap does not count practice or time trial. |
 | Top speed | |
 | Longest jump | Time in the air off a hump, ramp, spring or blast |
 | Longest drift | One unbroken slide |
-| Longest on the road | Time from the start (or a respawn) to a crash or the end of the round; not practice |
+| Longest on the road | Time from the start (or a respawn) to a crash or the end of the round; not practice or time trial |
 | Quickest wipeout | Time from the start (or a respawn) to falling off or being left off screen |
-| Most crashes in a match, most knock-offs in a match | Finished classic and battle matches only |
+| Most crashes in a match, most knock-offs in a match | Finished classic, battle and grand prix matches only (a whole cup is one match) |
 
 Random tracks change every match, so they share one book. Lap records there are ranked by pace (time per metre of track), so a lap on a short track and one on a long track compare fairly, and the track number is shown with the lap.
 
-There are 26 achievements, from finishing a lap and landing in the river to winning a classic match 5 to 0, winning a battle without crashing and using every power-up. The totals tab counts matches, wins, laps, crashes (on the terrace, in the river, off screen), knock-offs, power-ups, distance and time.
+There are 33 achievements, from finishing a lap and landing in the river to winning a classic match 5 to 0, winning a battle without crashing, using every power-up, beating your own ghost in time trial and winning a Grand Prix against hard CPU drivers. The totals tab counts matches, wins, laps, crashes (on the terrace, in the river, off screen), knock-offs, power-ups, distance and time.
 
 Only human players count; CPU cars set no records. Everything is saved in the browser (`localStorage`, key `lr2-stats`), so each device keeps the records of the players who sit at it. In a network game the host passes each stat on to the device the player is on. **Reset records** in the dialog erases them.
 
@@ -224,6 +228,8 @@ There is no build step. `index.html` holds the page markup and loads `style.css`
 | `js/theme.js` | Track themes (`THEMES`): sky, fog, lights and scenery colours, night car lights and lamps, snow |
 | `js/input.js` | Keyboard layouts (`KB`), key binding, gamepads, steering styles, `readInput` |
 | `js/game.js` | Game state, the lobby, modes and track choice, the help dialog, the power-up table (`ITEMS`) |
+| `js/cup.js` | Grand Prix: the cups (`CUPS`), round scoring (`cupAward`), the points table, the podium and its camera |
+| `js/trial.js` | Time trial: ghosts (`lr2-ghosts`), lap and split timing (`trialRules`, `trialLap`), the ghost car (`ghostSync`) |
 | `js/records.js` | Records, achievements and totals (`STATS_STORE`) |
 | `js/net.js` | Effects (`emit`, which the host plays and passes on) and network play (`NETCFG`, pairing, hosting, joining, messages) |
 | `js/bots.js` | CPU drivers: the difficulty levels (`BOTLEVEL`, the lobby's CPU button), the plan worked out from the track data (`makePlan`: racing line, corner speeds, crests, drift bends, ridge shortcuts), and driving and power-up choices (`botInput`, `botWantsItem`) |

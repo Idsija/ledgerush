@@ -468,6 +468,196 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.kos >= 3, `${r.kos} knock-offs in a minute`);
     await page.close();
   });
+
+  // ---------- grand prix and time trial ----------
+  test('the Mode button steps through classic, battle, grand prix, time trial and practice, and each shows only its own options', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'race' } });
+    const r = await page.evaluate(() => {
+      join('kb0'); join('cpu0');
+      const seen = [], vis = id => !document.getElementById(id).hidden;
+      for (let k = 0; k < 5; k++) {
+        seen.push({ mode: $('gmode').textContent, track: vis('tmode'), cup: vis('cupb'), cpu: vis('cpulvl'), addCpu: !!document.querySelector('.addcpu'), start: $('start').textContent });
+        $('gmode').click();
+      }
+      const cups = []; for (let k = 0; k < 3; k++) { cups.push($('cupb').textContent); $('cupb').click(); }
+      return { seen, saved: JSON.parse(localStorage.getItem('lr2-mode')) };
+    });
+    assert.deepEqual(r.seen.map(s => s.mode), ['Modeclassic', 'Modebattle', 'Modegrand prix', 'Modetime trial', 'Modepractice']);
+    const [classic, , cup, trial] = r.seen;
+    assert.deepEqual([classic.track, classic.cup, classic.cpu, classic.addCpu], [true, false, true, true]);
+    assert.deepEqual([cup.track, cup.cup, cup.cpu, cup.start], [false, true, true, 'Start grand prix']);
+    assert.deepEqual([trial.track, trial.cup, trial.cpu, trial.addCpu, trial.start], [true, false, false, false, 'Start time trial']);
+    assert.equal(r.saved, 'race');
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  // drives the people on this device with the CPU brain, so a check can run laps without pressing keys
+  const autopilot = () => { readInput = c => c.net ? NOINPUT : { ...botInput(c), item: false }; };
+
+  test('time trial: one driver, no power-ups or crates, laps leave a ghost per track and car that replays the best lap', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'trial', 'lr2-track': 'corkscrew' } });
+    const r = await page.evaluate(autopilot => {
+      eval('(' + autopilot + ')')();
+      join('kb0'); join('cpu0'); quickStart();
+      const out = { cars: cars.length, gems: pickups.filter(p => p.mesh.visible).length, crates: crates.filter(b => b.alive).length };
+      __game.sim(3 + 70);
+      const g = JSON.parse(localStorage.getItem('lr2-ghosts'));
+      out.keys = Object.keys(g); out.ghost = g['corkscrew|' + cars[0].spec.id];
+      out.laps = SD.tot.laps; out.rec = SD.books.corkscrew.fastLap; out.ach = ['trial', 'ghost', 'lap1'].map(a => !!SD.ach[a]);
+      out.items = cars[0].item; out.hazards = hazards.length;
+      // the ghost sits exactly where the recorded lap was at the same time into the lap
+      const c = cars[0], d = ghost.d; roundTime = c.lapAt + 5; ghostSync();
+      const p = ghostCar.mesh.root.position;
+      out.ghostAt = [p.x - d[200] / 10, p.z - d[202] / 10].map(v => Math.abs(v) < 1e-6);
+      out.ghostSeen = ghostCar.mesh.root.visible;
+      return out;
+    }, autopilot.toString());
+    assert.equal(r.cars, 1, 'only the person drives');
+    assert.equal(r.gems, 0);
+    assert.equal(r.crates, 0);
+    assert.equal(r.items, null);
+    assert.equal(r.hazards, 0);
+    assert.deepEqual(r.keys, [r.keys[0]]);
+    assert.ok(r.laps >= 2, `laps ${r.laps}`);
+    assert.ok(r.ghost.t > 15000 && r.ghost.t < 60000, `ghost lap ${r.ghost.t}`);
+    assert.equal(r.ghost.sp.length, 2, 'two splits');
+    assert.ok(Math.abs(r.ghost.d.length / 4 * 100 - r.ghost.t) < 250, 'a sample every tenth of a second');
+    assert.equal(r.rec.v, r.ghost.t, 'the best trial lap is the fastest-lap record');
+    assert.equal(r.rec.mode, 'trial');
+    assert.deepEqual(r.ach, [true, true, true]);
+    assert.deepEqual(r.ghostAt, [true, true]);
+    assert.equal(r.ghostSeen, true);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('time trial: a crash or the item key puts you back on the line with a fresh lap', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'trial', 'lr2-track': 'classic' } });
+    const r = await page.evaluate(autopilot => {
+      eval('(' + autopilot + ')')();
+      join('kb0'); quickStart(); __game.sim(3 + 6);
+      const c = cars[0], out = { away: c.prog > 50 };
+      c.falling = c.crashed = true; c.crashT = 1; update(STEP);
+      out.crash = [c.prog, c.crashed, c.lapAt === roundTime, c.alive];
+      __game.sim(4); out.moved = c.prog > 20;
+      readInput = () => ({ thr: 0, steer: 0, hb: false, item: true }); update(STEP);
+      out.restart = [c.prog, Math.hypot(c.vx, c.vz), c.lapAt === roundTime];
+      return out;
+    }, autopilot.toString());
+    assert.equal(r.away, true);
+    assert.deepEqual(r.crash, [0, false, true, true]);
+    assert.equal(r.moved, true);
+    assert.deepEqual(r.restart, [0, 0, true]);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('time trial on a random track keeps the track for a retry and its ghost under the track number', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'trial', 'lr2-track': 'random' } });
+    const r = await page.evaluate(() => {
+      join('kb0'); const seed = trackSeed; quickStart(); toLobby(); quickStart();
+      const out = { same: trackSeed === seed, key: ghostKey('rally') === 'random#' + seed + '|rally' };
+      toLobby(); // a few more random tracks: only the newest GHOST_RANDOM keep their ghosts
+      for (let s = 1; s <= GHOST_RANDOM + 2; s++) { trackSeed = 1000 + s; trackId = 'random'; ghostSave('rally', { t: 30000, sp: [], at: s, d: [0, 0, 0, 0, 1, 1, 1, 1] }) }
+      trackId = 'ridge'; ghostSave('rally', { t: 30000, sp: [], at: 0, d: [0, 0, 0, 0, 1, 1, 1, 1] });
+      out.kept = Object.keys(ghostsAll()).sort();
+      return out;
+    });
+    assert.equal(r.same, true);
+    assert.equal(r.key, true);
+    assert.equal(r.kept.length, 8 + 1);
+    assert.ok(r.kept.includes('ridge|rally') && r.kept.includes('random#1010|rally') && !r.kept.includes('random#1001|rally'));
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('grand prix: each round scores a point per car outlasted, cars out together share their place', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'cup', 'lr2-cup': 'meadow' } });
+    const r = await page.evaluate(() => {
+      for (let k = 0; k < 4; k++) join('cpu' + k);
+      quickStart(); __game.sim(4);
+      const [a, b, c, d] = cars;
+      a.offT = b.offT = CAM.grace + 1; update(STEP); // two out in the same moment: neither outlasted anyone
+      c.offT = CAM.grace + 1; update(STEP);           // then one more: it outlasted those two
+      return { pts: cars.map(k => k.score), state, track: trackId, chips: $('chips').textContent };
+    });
+    assert.deepEqual(r.pts, [0, 0, 2, 3]);
+    assert.equal(r.state, 'roundover');
+    assert.equal(r.track, 'classic');
+    assert.match(r.chips, /1\/3 · round 1/);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('grand prix: three tracks of three rounds, a table between tracks, a podium and the cup achievements at the end', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'cup', 'lr2-cup': 'cliff', 'lr2-cpu': 'hard' } });
+    const r = await page.evaluate(() => {
+      join('kb0'); for (let k = 0; k < 3; k++) join('cpu' + k);
+      const out = { tracks: [], tables: [], matches: SD.tot.matches };
+      quickStart();
+      for (let round = 0; round < 9; round++) {
+        while (state !== 'race') update(STEP);
+        out.tracks.push(trackId);
+        for (const c of cars) if (c.bot) c.offT = CAM.grace + 1; // the person outlasts every CPU car
+        update(STEP); __game.sim(3);
+        if (state === 'cuptable') { out.tables.push([$('cuphead').textContent, $('cup').hidden, $('cuprows').querySelectorAll('tr').length]); cupNext(); }
+      }
+      out.end = [state, $('cup').hidden, $('cup').classList.contains('final'), $('cupwin').textContent, !!podMesh, cars[0].score];
+      out.ach = ['cup', 'giant', 'podium'].map(a => !!SD.ach[a]); out.cups = SD.cups; out.matches = SD.tot.matches - out.matches;
+      out.log = SD.log[SD.log.length - 1];
+      out.onPodium = cars[0].y - podium.y;
+      onKey('Escape'); out.lobby = [state, $('cup').hidden, trackId, !!podMesh];
+      return out;
+    });
+    assert.deepEqual(r.tracks, ['ridge', 'ridge', 'ridge', 'leap', 'leap', 'leap', 'switchback', 'switchback', 'switchback']);
+    assert.deepEqual(r.tables, [['Cliff cup · after Ridge (1 of 3)', false, 4], ['Cliff cup · after Leap (2 of 3)', false, 4]]);
+    assert.deepEqual(r.end, ['podium', false, true, 'Red wins the Cliff cup!', true, 27]);
+    assert.ok(Math.abs(r.onPodium - 3.2) < .01, 'the winner stands on the top block');
+    assert.deepEqual(r.ach, [true, true, true]);
+    assert.deepEqual(r.cups, { cliff: 1 });
+    assert.equal(r.matches, 1, 'a whole cup is one match');
+    assert.equal(r.log.result, 'won');
+    assert.deepEqual(r.lobby, ['lobby', true, 'classic', false]);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('grand prix over the network: a guest sees each points table and the podium, and counts the cup once', async () => {
+    const wait = ms => new Promise(res => setTimeout(res, ms));
+    const host = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'cup', 'lr2-cup': 'meadow' } });
+    const guest = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'trial' }, seed: 777 });
+    await host.evaluate(() => netHost());
+    for (let k = 0; k < 40 && !(await host.evaluate(() => net.role === 'host')); k++) await wait(100);
+    await guest.evaluate(() => netJoin());
+    for (let k = 0; k < 60 && !(await guest.evaluate(() => net.lobbyOk)); k++) await wait(100);
+    await guest.evaluate(() => join('kb0'));
+    for (let k = 0; k < 40 && (await host.evaluate(() => slots.length)) < 1; k++) await wait(100);
+    const lobby = await guest.evaluate(() => [gameMode, $('cupb').hidden, $('cupb').disabled, $('cupb').textContent]);
+    await host.evaluate(() => { join('cpu0'); quickStart(); });
+    const seen = [];
+    // the host runs each round to its end (the CPU car goes out), then goes on from each table
+    for (let round = 0; round < 9; round++) {
+      await host.evaluate(() => { while (state !== 'race') update(STEP); for (const c of cars) if (c.bot) c.offT = CAM.grace + 1; update(STEP); for (let k = 0; k < 240 * 3; k++) update(STEP); netTick(); });
+      for (let k = 0; k < 40; k++) {
+        await wait(50);
+        const g = await guest.evaluate(() => [state, $('cup').hidden, $('cuphead').textContent]);
+        if (!g[1]) { seen.push(g[2]); break; }
+        if (round % 3 !== 2) break;
+      }
+      await host.evaluate(() => { if (state === 'cuptable') cupNext(); netTick(); });
+      await wait(100);
+    }
+    for (let k = 0; k < 40 && (await guest.evaluate(() => state)) !== 'podium'; k++) { await host.evaluate(() => netTick()); await wait(50); }
+    const end = await guest.evaluate(() => [state, !!podMesh, $('cupwin').textContent, $('cupgo').hidden, SD.tot.matches, SD.log[SD.log.length - 1].result]);
+    assert.deepEqual(lobby, ['cup', false, true, 'CupMeadow cup']);
+    assert.deepEqual(seen, ['Meadow cup · after Classic (1 of 3)', 'Meadow cup · after Corkscrew (2 of 3)', 'Meadow cup · final standings']);
+    assert.deepEqual(end, ['podium', true, 'Red wins the Meadow cup!', true, 1, 'won']);
+    assert.deepEqual(host.errors, []);
+    assert.deepEqual(guest.errors, []);
+    await host.close(); await guest.close();
+  });
+
   // ---------- sound ----------
   test('sound starts after a key press, plays the race through, and stays quiet until then', async () => {
     const page = await race('classic', [0, 1, 2, 3], 'race');
