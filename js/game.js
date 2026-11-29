@@ -83,6 +83,7 @@ function rollTrack(){
 const STEERICON={turn:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3.5 10h17M12 12v9"/></svg>',
   point:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3m3-3 3 3M21 12l-3-3m3 3-3 3"/></svg>'};
 // card stats, from the car table: each bar is 1 to 5 relative to the other cars
+const ASSISTTIP='For new players: eases your car away from open edges, and bounces you back onto the road if you slide off anyway';
 const STATROWS=[['Top speed','maxV'],['Pickup','accel'],['Turning','turn'],['Weight','mass'],['Drift boost','boost']];
 const statPips=(key,v)=>{const vs=SPECS.map(S=>S[key]),lo=Math.min(...vs),hi=Math.max(...vs);return 1+Math.round((v-lo)/((hi-lo)||1)*4)};
 const whoTag=src=>isCpu(src)?'CPU':src[0]==='k'?kbShort(KB[+src[2]]):src[0]==='g'?'Pad '+(+src[2]+1):src[0]==='t'?'Touch':srcLabel(src).replace(' · keyboard','').replace(' · gamepad',' pad').replace(' · touch',' touch');
@@ -100,7 +101,7 @@ function renderSlots(){
       <canvas data-k="${k}" width="192" height="120" role="img" aria-label="${NAMES[k]} ${S.name}" title="${S.blurb}"></canvas>
       <div class="pick">${mine?`<button class="mini" data-a="prev" data-k="${k}" aria-label="Previous car">◀</button>`:''}<strong title="${S.blurb}">${S.name}</strong>${mine?`<button class="mini" data-a="next" data-k="${k}" aria-label="Next car">▶</button>`:''}</div>
       <div class="stats">${STATROWS.map(([n,key])=>{const v=statPips(key,S[key]);return`<span>${n}</span><span class="bar" aria-label="${n} ${v} of 5">${[1,2,3,4,5].map(i=>`<i${i<=v?' class="on"':''}></i>`).join('')}</span>`}).join('')}</div>
-      ${cpu?'':mine?`<button class="mini steer" data-a="mode" data-k="${k}" title="${stTip}">${steer}</button>`:`<span class="steer mini" title="${stTip}">${steer}</span>`}</div>`}).join('');
+      ${cpu?'':`<div class="opts">${mine?`<button class="mini steer" data-a="mode" data-k="${k}" title="${stTip}">${steer}</button>`:`<span class="steer mini" title="${stTip}">${steer}</span>`}${mine?`<button class="mini assist${s.assist?' on':''}" data-a="assist" data-k="${k}" aria-pressed="${!!s.assist}" aria-label="Assist ${s.assist?'on':'off'}" title="${ASSISTTIP}">Assist</button>`:s.assist?`<span class="assist mini on" title="${ASSISTTIP}">Assist</span>`:''}</div>`}</div>`}).join('');
   $('gmode').innerHTML='<small>Mode</small><span>'+MODENAME[gameMode]+'</span>';
   $('bwin').innerHTML='<small>Win by</small><span>'+winName(battleWin)+'</span>';$('bwin').hidden=gameMode!=='battle';
   $('tmode').innerHTML='<small>Track</small><span>'+TRACKNAME[trackMode]+(trackMode==='random'&&trackSeed?' #'+trackSeed:'')+'</span>';$('tmode').hidden=gp;
@@ -117,7 +118,7 @@ function renderSlots(){
     gameMode==='battle'?(battleWin==='lives'?'Battle: own screen each. Knock rivals off. '+LIVES+' crashes and you are out.':'Battle: own screen each. +1 per knock-off, −1 per fall. Best score at the bell wins.'):
     'Classic: one shared screen. Stay on the road and on screen. First to '+WIN+' points wins.';
   const layouts=KB.map(m=>`<kbd>${kbKeys(m,' ')}</kbd>`).join(' ');
-  $('howto').innerHTML=`<p><b>Join:</b> press any of your keys (${layouts}) or <kbd>A</kbd> on a gamepad. On your card, left and right pick a car, down switches steering and your drift key leaves.</p>`+
+  $('howto').innerHTML=`<p><b>Join:</b> press any of your keys (${layouts}) or <kbd>A</kbd> on a gamepad. On your card, left and right pick a car, down switches steering, up turns Assist on or off (it bounces new players back onto the road when they slide off an edge) and your drift key leaves.</p>`+
     `<p><b>Start:</b> `+(guest?'the host starts the race and picks the mode and the track.':'<kbd>Enter</kbd> or <kbd>Space</kbd> starts, <kbd>C</kbd> adds a CPU car, <kbd>Esc</kbd> comes back to the lobby.')+`</p>`+
     `<p><b>Modes:</b> Classic is one shared screen: fall off the road or stay off screen for 2 seconds and you are out; first to ${WIN} points wins. Battle gives everyone their own view: knock the others off the road, `+(battleWin==='lives'?LIVES+' crashes and you are out.':'and when the clock runs out the best score wins (+1 for a knock-off, −1 each time you fall).')+` Grand Prix is a cup of three or four tracks with ${GP_ROUNDS} classic knockout rounds on each: every round you score a point for each car you outlast, and the most points after the last track wins the cup. Time trial is you alone against the clock and a ghost of your best lap in that car on that track; your item key starts the lap again. Practice has no eliminations.</p>`+
     `<p><b>Themes:</b> Day, Night or Winter change the look of any track, never how the cars handle. At night, watch for red brake lights ahead.</p>`+
@@ -129,10 +130,10 @@ function join(src,pref){
   if(state!=='lobby')return;
   if(net.role==='guest'){ // ask the host for a seat
     if(isCpu(src)||slots.some(s=>s.own&&s.src===src))return;
-    const p=prefs[src]||{};netSend(net.host,{t:'join',src,car:p.car|0,mode:p.mode==='point'?'point':'turn'},true);return}
+    const p=prefs[src]||{};netSend(net.host,{t:'join',src,car:p.car|0,mode:p.mode==='point'?'point':'turn',as:p.assist?1:0},true);return}
   if(slots.length>=4||slots.some(s=>s.src===src))return;
   const p=pref||prefs[src]||{};
-  slots.push({src,car:isCpu(src)?Math.floor(Math.random()*SPECS.length):clamp(p.car|0,0,SPECS.length-1),mode:p.mode==='point'?'point':'turn'});renderSlots();
+  slots.push({src,car:isCpu(src)?Math.floor(Math.random()*SPECS.length):clamp(p.car|0,0,SPECS.length-1),mode:p.mode==='point'?'point':'turn',assist:!isCpu(src)&&!!p.assist});renderSlots();
 }
 function slotAction(k,a){
   const s=slots[k];if(!s||state!=='lobby')return;
@@ -142,7 +143,8 @@ function slotAction(k,a){
   else if(a==='prev')s.car=(s.car+SPECS.length-1)%SPECS.length;
   else if(a==='next')s.car=(s.car+1)%SPECS.length;
   else if(a==='mode'&&!isCpu(s.src))s.mode=s.mode==='point'?'turn':'point';
-  if(a!=='leave'&&!isCpu(s.src)&&!isNet(s.src)){prefs[s.src]={car:s.car,mode:s.mode};store.set('lr2-prefs',prefs)}
+  else if(a==='assist'&&!isCpu(s.src))s.assist=!s.assist;
+  if(a!=='leave'&&!isCpu(s.src)&&!isNet(s.src)){prefs[s.src]={car:s.car,mode:s.mode,assist:!!s.assist};store.set('lr2-prefs',prefs)}
   renderSlots();
 }
 $('slots').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;if(b.dataset.a==='touch')touchJoin();else slotAction(+b.dataset.k,b.dataset.a)};
@@ -173,7 +175,7 @@ function onKey(code){
     const hit=findBind(code);
     if(hit){const src='kb'+hit.i,k=slots.findIndex(s=>s.src===src);
       if(k<0)join(src);else if(hit.a==='left')slotAction(k,'prev');else if(hit.a==='right')slotAction(k,'next');
-      else if(hit.a==='down')slotAction(k,'mode');else if(hit.a==='drift')slotAction(k,'leave');
+      else if(hit.a==='down')slotAction(k,'mode');else if(hit.a==='up')slotAction(k,'assist');else if(hit.a==='drift')slotAction(k,'leave');
       return}
     if(code==='KeyC')join('cpu'+cpuN++);
   }else{
@@ -185,12 +187,12 @@ function onKey(code){
 function pollPads(){
   padList.forEach((g,p)=>{if(!g)return;
     const b=i=>!!(g.buttons[i]&&g.buttons[i].pressed),ax=g.axes[0]||0;
-    const now={a:b(0),b:b(1),y:b(3),st:b(9),l:b(14)||ax<-.6,r:b(15)||ax>.6},pr=padPrev[p]||{},hit=k=>now[k]&&!pr[k];
+    const now={a:b(0),b:b(1),x:b(2),y:b(3),st:b(9),l:b(14)||ax<-.6,r:b(15)||ax>.6},pr=padPrev[p]||{},hit=k=>now[k]&&!pr[k];
     padPrev[p]=now;
     if(state==='lobby'&&!dlgOpen()){const src='gp'+p,k=slots.findIndex(s=>s.src===src);
       if(hit('st'))quickStart();
       else if(k<0){if(hit('a'))join(src)}
-      else if(hit('l'))slotAction(k,'prev');else if(hit('r'))slotAction(k,'next');else if(hit('y'))slotAction(k,'mode');else if(hit('b'))slotAction(k,'leave');
+      else if(hit('l'))slotAction(k,'prev');else if(hit('r'))slotAction(k,'next');else if(hit('y'))slotAction(k,'mode');else if(hit('x'))slotAction(k,'assist');else if(hit('b'))slotAction(k,'leave');
     }else if((state==='matchover'||state==='podium')&&hit('st'))startMatch(true);
     else if(state==='cuptable'&&hit('st'))cupNext()});
 }
@@ -216,7 +218,7 @@ function makeCars(keepStats){
   // mine: driven from this device, so it gets the on-screen help; net: driven from another device (host side)
   cars=slots.map((s,k)=>{if(solo&&s!==solo)return null;const S=SPECS[s.car];
     return newBody({spec:S,m:S.mass,I:S.mass*1.6,circles:[-S.len,S.len],cr:S.rad,reach:S.len+S.rad,rr:S.rad+.2,
-      src:s.src,bot:isCpu(s.src),net:netNo(s.src),mine:net.role==='guest'?!!s.own:!isCpu(s.src)&&!isNet(s.src),mode:s.mode,slot:k,points:0,crashes:0,kos:0,score:0,item:null,itemPrev:false,botItemT:0,mesh:carMesh(S.id,COLORS[k]),lane:0,care:16+Math.random()*6})}).filter(Boolean);
+      src:s.src,bot:isCpu(s.src),assist:!isCpu(s.src)&&!!s.assist,assistT:0,net:netNo(s.src),mine:net.role==='guest'?!!s.own:!isCpu(s.src)&&!isNet(s.src),mode:s.mode,slot:k,points:0,crashes:0,kos:0,score:0,item:null,itemPrev:false,botItemT:0,mesh:carMesh(S.id,COLORS[k]),lane:0,care:16+Math.random()*6})}).filter(Boolean);
   clearSkids();makeTags();setViews();
   if(keepStats)for(const c of cars){const o=old.find(k=>k.slot===c.slot);if(o&&o.sm)c.sm=o.sm} // the next track of a grand prix: same match
   else statsMatch();
@@ -242,7 +244,7 @@ function startRound(base){
   for(let k=0;k<40&&(CROSS[base]||CROSS[wrapI(base-7)]);k++)base=wrapI(base+2);
   lastBase=base;const i1=base-7,spots=[[base,-.4],[base,.4],[i1,-.4],[i1,.4]];
   const order=[0,1,2,3].sort(()=>Math.random()-.5);
-  cars.forEach((c,k)=>{if(trial)place(c,base,0,0);else place(c,spots[order[k]][0],spots[order[k]][1]);c.item=null;c.itemPrev=false;c.cupOut=false});
+  cars.forEach((c,k)=>{if(trial)place(c,base,0,0);else place(c,spots[order[k]][0],spots[order[k]][1]);c.assistT=0;c.item=null;c.itemPrev=false;c.cupOut=false});
   roundTime=0;for(const c of cars)runReset(c);
   for(const b of crates){const d=((b.home[0]-base)%N+N)%N;place(b,b.home[0],b.home[1]);b.h=0;b.mesh.root.rotation.set(0,0,0);
     if(d>N-20||d<40||trial){b.alive=false;b.mesh.root.visible=false}} // a time trial has the road to itself

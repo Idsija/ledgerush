@@ -54,7 +54,7 @@ function placeTags(dt,list){
     if(hasItem&&c.mine){c.heldT=(c.heldT||0)+dt;if(c.heldT>10){c.heldT=-5;showItem(c,c.item)}}else c.heldT=0;
     if(hasItem){tagAt(c.tag,c,dy);dy-=34;if(c.tagT>0&&(c.tagT-=dt)<=0)c.tag.classList.remove('open')}
     if(hunted){tagAt(c.warn,c,dy);dy-=30}
-    if(edge){const t=NAMES[c.slot]+' '+Math.max(0,CAM.grace-c.offT).toFixed(1);if(c.edge._t!==t){c.edge._t=t;c.edge.innerHTML=shapeIcon(c.slot,14)+t}
+    if(edge){const t=NAMES[c.slot]+' '+Math.max(0,graceOf(c)-c.offT).toFixed(1);if(c.edge._t!==t){c.edge._t=t;c.edge.innerHTML=shapeIcon(c.slot,14)+t}
       c.edge.style.transform=`translate(${((clamp(c.edgeX,-.92,.92)*.5+.5)*innerWidth).toFixed(1)}px,${((-clamp(c.edgeY,-.86,.86)*.5+.5)*innerHeight).toFixed(1)}px) translate(-50%,-50%) translateY(${(c.slot-1.5)*24}px)`}
   }
 }

@@ -54,6 +54,8 @@ function frameCamera(dt){
   camD+=(D-camD)*Math.min(1,dt*2.5);
 }
 const ndc=new THREE.Vector3(),ray=new THREE.Raycaster(),ground0=new THREE.Plane(new THREE.Vector3(0,1,0),0),hit=new THREE.Vector3();
+// seconds a car may stay off screen: half as long again with Assist on, for players who are still learning to keep up
+const graceOf=c=>CAM.grace*(c.assist?1.5:1);
 function eliminate(c,showBurst,keepWreck){
   c.alive=false;c.item=null;renderChips();emit('out',c.slot);rumble(c,1,500);
   if(showBurst){
@@ -92,10 +94,12 @@ function update(dt){
         if(inp.item&&!c.itemPrev)useItem(c);
         c.itemPrev=inp.item;
       }
+      if(c.falling&&state==='race')assistSave(c);
       continue;
     }
     const inp=live?readInput(c):NOINPUT;
     drive(c,inp,dt);
+    if(c.assist)assistKeep(c,dt);
     if(state==='race'&&inp.item&&!c.itemPrev){if(trial)trialReset(c,'Lap restarted');else useItem(c)}
     c.itemPrev=inp.item;
   }
@@ -121,9 +125,9 @@ function update(dt){
     c.offT=c.off?c.offT+dt:Math.max(0,c.offT-dt*2);
     if(practice){
       if(c.crashed){if(c.crashT>.85)respawn(c)}
-      else if(c.offT>CAM.grace&&!c.falling){statsDeath(c,'offscreen');respawn(c)}
+      else if(c.offT>graceOf(c)&&!c.falling){statsDeath(c,'offscreen');respawn(c)}
     }else if(c.crashed)eliminate(c,false,true);       // hit the mat: out, and the wreck stays where it landed
-    else if(c.offT>CAM.grace){if(!c.falling)statsDeath(c,'offscreen');eliminate(c,!c.falling,c.falling)}
+    else if(c.offT>graceOf(c)){if(!c.falling)statsDeath(c,'offscreen');eliminate(c,!c.falling,c.falling)}
     if(cupOn&&!c.alive)cupAward(c,outBefore);
   }
   if(practice)return;

@@ -86,6 +86,7 @@ async function run(browser, url, P) {
       }, h.pad);
     }
     if (h.car) for (let k = 0; k < h.car; k++) await page.evaluate(src => { const i = slots.findIndex(s => s.src === src); if (i >= 0) slotAction(i, 'next'); }, h.src);
+    if (h.assist) await page.evaluate(src => { const i = slots.findIndex(s => s.src === src); if (i >= 0 && !slots[i].assist) slotAction(i, 'assist'); }, h.src);
     if (h.mode) await page.evaluate(([src, m]) => { const s = slots.find(s => s.src === src); if (s && s.mode !== m) slotAction(slots.indexOf(s), 'mode'); }, [h.src, h.mode]);
   }
   for (let k = 0; k < (P.cpus || 0); k++) await page.evaluate(() => join('cpu' + cpuN++));
@@ -128,6 +129,7 @@ async function run(browser, url, P) {
       return out;
     };
     for (const c of cars) if (window.__pm[c.src]) c.pmName = window.__pm[c.src].name;
+    if (typeof assistSave === 'function') { const o = assistSave; window.__saves = {}; assistSave = c => { const r = o(c); if (r) window.__saves[c.src] = (window.__saves[c.src] || 0) + 1; return r; }; }
   }, Object.fromEntries(P.humans.map(h => [h.src, Object.assign({ name: h.name }, h.model)])));
 
   // ---- play ----
@@ -180,6 +182,7 @@ async function run(browser, url, P) {
   if (!log.final) { const f = await page.evaluate(() => cars.map(c => ({ name: NAMES[c.slot], src: c.src, points: c.points, score: c.score, crashes: c.crashes, kos: c.kos, lap: c.lap }))); log.final = f; await shot('09-end'); }
   if (P.mode === 'trial') log.trial = await page.evaluate(() => ({ chips: $('chips').innerText, laps: cars[0] && cars[0].lap }));
   for (const k in log.h || {}) { const L = log.h[k]; L.avgSpeed = +(L.speed / Math.max(1, L.n)).toFixed(1); L.top = +L.top.toFixed(1); delete L.speed; delete L.n; }
+  log.assistSaves = await page.evaluate(() => window.__saves || {});
   log.errors = page.errors;
   fs.writeFileSync(path.join(dir, 'log.json'), JSON.stringify(log, null, 1));
   await page.context().close();

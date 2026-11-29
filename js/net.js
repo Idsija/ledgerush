@@ -258,7 +258,7 @@ function netRestore(p,rec){
   }
   toast('Device '+(p.no+1)+' is back','#f7f0df');
 }
-const netSeat=s=>({o:isCpu(s.src)?-1:netNo(s.src),ls:s.src[0]==='n'?s.src.slice(s.src.indexOf(':')+1):'',car:s.car,mode:s.mode});
+const netSeat=s=>({o:isCpu(s.src)?-1:netNo(s.src),ls:s.src[0]==='n'?s.src.slice(s.src.indexOf(':')+1):'',car:s.car,mode:s.mode,as:s.assist?1:0});
 const netLobbyMsg=p=>({t:'lobby',v:NETV,gv:net.gv,you:p.no,gm:gameMode,bw:battleWin,tm:trackMode,cu:cupId,seed:trackSeed,th:themeId,open:state==='lobby',slots:slots.map(netSeat)});
 const netTrackMsg=()=>({t:'track',cp:curTrack.cp,shift:curTrack.shift,seed:curTrack.seed|0,id:trackId});
 const netStartMsg=p=>Object.assign(netLobbyMsg(p),{t:'start',mid:net.mid,practice,cr:cupOn&&cup?cup.race:0}); // cr: the track of a grand prix
@@ -443,8 +443,8 @@ function netMsg(p,m){
         netSend(p,netTrackMsg(),true);netSend(p,netLobbyMsg(p),true);
         if(state!=='lobby')netSend(p,netStartMsg(p),true); // a match is running: join it (or watch it)
         renderSlots();break}
-      case'join':if(state==='lobby'&&p.ready&&typeof m.src==='string'&&/^(kb|gp|tc)\d$/.test(m.src))join('n'+p.no+':'+m.src,{car:m.car|0,mode:m.mode});break;
-      case'slot':{const k=slots.findIndex(s=>s.src==='n'+p.no+':'+m.src);if(k>=0&&['leave','prev','next','mode'].includes(m.a))slotAction(k,m.a);break}
+      case'join':if(state==='lobby'&&p.ready&&typeof m.src==='string'&&/^(kb|gp|tc)\d$/.test(m.src))join('n'+p.no+':'+m.src,{car:m.car|0,mode:m.mode,assist:!!m.as});break;
+      case'slot':{const k=slots.findIndex(s=>s.src==='n'+p.no+':'+m.src);if(k>=0&&['leave','prev','next','mode','assist'].includes(m.a))slotAction(k,m.a);break}
       case'in':
         if(Array.isArray(m.i))for(const a of m.i.slice(0,4)){if(!Array.isArray(a))continue;
           const c=cars[a[0]|0];if(!c||c.net!==p.no)continue;
@@ -472,8 +472,8 @@ function netMsg(p,m){
         if(THEMES[m.th]&&m.th!==themeId)applyTheme(m.th); // the host's look, not saved as this device's own choice
         if(CUPS.some(k=>k.id===m.cu))cupId=m.cu;
         slots=(Array.isArray(m.slots)?m.slots:[]).slice(0,4).map((s,k)=>{s=s||{};const own=s.o===net.me&&/^(kb|gp|tc)\d$/.test(s.ls);
-          return{src:own?s.ls:s.o<0?'cpu'+k:'x'+(s.o|0),own,car:clamp(s.car|0,0,SPECS.length-1),mode:s.mode==='point'?'point':'turn'}});
-        for(const s of slots)if(s.own)prefs[s.src]={car:s.car,mode:s.mode};
+          return{src:own?s.ls:s.o<0?'cpu'+k:'x'+(s.o|0),own,car:clamp(s.car|0,0,SPECS.length-1),mode:s.mode==='point'?'point':'turn',assist:!!s.as}});
+        for(const s of slots)if(s.own)prefs[s.src]={car:s.car,mode:s.mode,assist:s.assist};
         store.set('lr2-prefs',prefs);
         if(m.t==='start'){if(!slots.length)return;
           practice=gameMode==='practice';battle=gameMode==='battle';trial=false;cupOn=gameMode==='cup';net.mid=m.mid|0;net.lastSeq=0;net.fresh=true;net.ui=['','',''];
