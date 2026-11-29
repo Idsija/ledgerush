@@ -4,22 +4,34 @@
 // The host's theme goes to guests with the lobby message (js/net.js).
 const THEMES={
   day:{name:'Day',
-    sky:[0xe6d3b6,0xc6d3d6,0x88aac2],fog:0xe6d3b6,fogK:1,
-    hemi:[0xfff0d4,0x2d4532,.68],sun:[0xffe1b0,1.08],
-    ground:[0x4b5d47,0x3a5b40,0x4a6d4b,0x5d7e52],water:[0xffffff,0x5c6866,8],cloud:[0xfaf0df,.68],
-    pine:[0x2d533a,0x244530,0x274a33,0x1f3d2a],trunk:0x5b412e,rock:0x6d7579,roof:0x2a2f36,window:0xf6e6be},
+    sky:[0xefe0c2,0xc8deea,0x80b2d4],fog:0xebd9bc,fogK:1.05,
+    hemi:[0xeef6ff,0x7c5e3c,.72],sun:[0xffe8c2,1.32],rim:.36,
+    ground:[0xc4a46b,0x6b965a,0x7aa664,0x90ba76],water:[0xffffff,0xc6ecff,70],cloud:[0xfaf2e2,.72],
+    pine:[0x2a5a38,0x356c42,0x224c30,0x1e4028],trunk:0xd8ae78,rock:0xa49b8c,roof:0x2d333b,window:0xf7ecd4},
   night:{name:'Night',
     sky:[0x1d2a4a,0x111a33,0x050913],fog:0x0e1426,fogK:.78,
-    hemi:[0x7d92d4,0x18202a,.78],sun:[0xa9bcff,.46],
+    hemi:[0x7d92d4,0x18202a,.78],sun:[0xa9bcff,.46],rim:.12,
     ground:[0x2a4048,0x264444,0x31504a,0x3c5a52],water:[0x5f7aa8,0x8aa2d8,30],cloud:[0x323c62,.42],
     pine:[0x1f3a2c,0x1a3226,0x1c3427,0x152a20],trunk:0x3a2a20,rock:0x4b5560,roof:0x1d2128,window:0xffc45a,
     glowWindows:true,lights:true,stars:true,lamps:true},
   winter:{name:'Winter',
     sky:[0xe4ebf0,0xc9d6e1,0x93afc8],fog:0xdce4ea,fogK:.72,
-    hemi:[0xf2f6ff,0x7d8a9a,.74],sun:[0xfff3e4,.92],
+    hemi:[0xf2f6ff,0x7d8a9a,.74],sun:[0xfff3e4,.92],rim:.40,
     ground:[0x9fb0bb,0xc9d4dc,0xdbe3e9,0xeaeff3],water:[0x9ec4d6,0xd8eef8,40],cloud:[0xe2e7ec,.85],
     pine:[0xe8eef2,0xdde6ec,0x2c4a3d,0x23402f],trunk:0x4e3a2c,rock:0x7f8a92,roof:0xeef2f6,window:0xf3dfae,
-    snow:true,banks:true,floes:true}};
+    snow:true,banks:true,floes:true},
+  // a toy track on the playroom floor: wooden blocks and books hold it up (js/toy.js)
+  playroom:{name:'Playroom',toy:true,
+    sky:[0xf1e4cc,0xf1e4cc,0xf6ecda],fog:0xead9bd,fogK:1.6,
+    hemi:[0xfff1dc,0x7a4a26,.42],sun:[0xffd9a6,1.45],sunAt:[-70,105,-45],exposure:.82,rim:.15,
+    ground:[0x4b5d47,0x3a5b40,0x4a6d4b,0x5d7e52],water:[0xffffff,0x5c6866,8],cloud:[0xfaf0df,0],
+    pine:[0x2d533a,0x244530,0x274a33,0x1f3d2a],trunk:0x5b412e,rock:0x6d7579,roof:0x2a2f36,window:0xf6e6be,
+    // a closer, lower camera, so the toy cars read bigger and the blocks show under the road (it also means less road ahead)
+    cam:{grid:34,base:52,wide:74,tilt:[34,41,54],chase:{dist:28,tilt:26}}}};
+// the camera settings each theme starts from (CAM in js/core.js); a theme's `cam` is laid over them
+const CAM_BASE=JSON.parse(JSON.stringify(CAM));
+function themeCam(){for(const k in CAM_BASE){const v=CAM_BASE[k],o=TH.cam&&TH.cam[k];
+  CAM[k]=v&&typeof v==='object'&&!Array.isArray(v)?Object.assign({},v,o||{}):o!==undefined?o:Array.isArray(v)?v.slice():v}}
 const THEMEORDER=Object.keys(THEMES);
 let themeId=store.get('lr2-theme','day');if(!THEMES[themeId])themeId='day';
 let TH=THEMES[themeId];
@@ -96,31 +108,45 @@ function themeDecor(T){
   if(TH.floes){ // ice floes drifting on the tarn
     const pts=[];
     for(let k=0;k<300&&pts.length<34;k++){const x=(r()-.5)*600,z=(r()-.5)*540;
-      if(hillY(x,z)>WATER_Y-.4)continue;let near=false;for(let i=0;i<N;i+=6)if((x-PX[i])**2+(z-PZ[i])**2<(HW[i]+8)**2){near=true;break}
+      if(hillY(x,z)>waterLevel()-.4)continue;let near=false;for(let i=0;i<N;i+=6)if((x-PX[i])**2+(z-PZ[i])**2<(HW[i]+8)**2){near=true;break}
       if(!near)pts.push([x,z])}
     const im=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,.3,6),lam(0xeef4f8),pts.length);im.receiveShadow=true;
-    pts.forEach(([x,z],k)=>{const s=2+r()*5;q.setFromEuler(eu.set(0,r()*Math.PI,0));sv.set(s,1,s*(.6+r()*.5));mx.compose(new THREE.Vector3(x,WATER_Y+.08,z),q,sv);im.setMatrixAt(k,mx)});
+    pts.forEach(([x,z],k)=>{const s=2+r()*5;q.setFromEuler(eu.set(0,r()*Math.PI,0));sv.set(s,1,s*(.6+r()*.5));mx.compose(new THREE.Vector3(x,waterLevel()+.08,z),q,sv);im.setMatrixAt(k,mx)});
     themeGroup.add(im);
   }
 }
 
 // ---------- switching ----------
 function applyTheme(id){
+  const wasToy=!!TH.toy;
   themeId=THEMES[id]?id:'day';TH=THEMES[themeId];
+  toyApply(!!TH.toy);themeCam();renderer.toneMappingExposure=TH.exposure||.96;document.body.classList.toggle('toy',!!TH.toy);
   scene.background=srgb(TH.sky[0]);scene.fog.color=srgb(TH.fog);
   hemi.color=srgb(TH.hemi[0]);hemi.groundColor=srgb(TH.hemi[1]);hemi.intensity=TH.hemi[2];
-  sun.color=srgb(TH.sun[0]);sun.intensity=TH.sun[1];
+  sun.color=srgb(TH.sun[0]);sun.intensity=TH.sun[1];rimLight.intensity=TH.rim!==undefined?TH.rim:.25;
   paintSky(...TH.sky);paintGround(...TH.ground);
-  waterMat.color=srgb(TH.water[0]);waterMat.specular=srgb(TH.water[1]);waterMat.shininess=TH.water[2];
+  waterMat.color=srgb(TH.water[0]);waterMat.specular=srgb(TH.water[1]);waterMat.shininess=TH.water[2];water.position.y=waterLevel();
   cloudMat.color=srgb(TH.cloud[0]);cloudMat.opacity=TH.cloud[1];
   TH.windowM=TH.glowWindows?glowWindowM:lam(TH.window);
   stars.visible=moon.visible=!!TH.stars;snow.visible=!!TH.snow;
   for(const s of spots){s.visible=!!TH.lights;s.intensity=0}
   // tail lights glow a little even off the brakes at night, so you can see who is ahead of you
   tailGlow.copy(srgb(TH.lights?0x6a120c:0x000000));tailIdleM.emissive.copy(tailGlow);
-  if(typeof curTrack!=='undefined'&&curTrack)buildScenery(curTrack); // curTrack is declared later, in js/game.js
+  if(typeof curTrack!=='undefined'&&curTrack){ // curTrack is declared later, in js/game.js
+    if(wasToy!==!!TH.toy){buildTrack(curTrack);refreshLooks()} // the playroom has its own road, supports, cars, crates and gems
+    else buildScenery(curTrack)}
 }
-function setTheme(id){applyTheme(id);store.set('lr2-theme',themeId)}
+// new meshes for the crates and gems on the road, and for the lobby car previews, after a switch to or from the playroom
+function refreshLooks(){
+  for(const b of crates){const v=b.mesh.root.visible;scene.remove(b.mesh.root);b.mesh=crateMesh();b.mesh.root.visible=v;b.mesh.root.position.set(b.x,b.y,b.z);b.mesh.root.rotation.y=b.h}
+  for(const p of pickups){const v=p.mesh.visible;scene.remove(p.mesh);p.mesh=gemMesh();p.mesh.visible=v;p.mesh.position.set(p.x,p.y+1.6,p.z)}
+  for(const k in PV.cars){PV.scene.remove(PV.cars[k].root);disposeCar(PV.cars[k]);delete PV.cars[k]}
+  for(const k in PV.thumbs)delete PV.thumbs[k];
+  PV.last=[-1,-1,-1,-1];
+}
+function setTheme(id){applyTheme(id);store.set('lr2-theme',themeId);
+  // the playroom is meant to be seen clean, without the PS1 filter (the Look button still switches it)
+  if(TH.toy&&typeof look!=='undefined'&&look!=='clean'){look='clean';store.set('lr2-look',look);resize()}}
 // car lights and snowfall; called once a frame from sync (js/render.js)
 function themeTick(dt){
   if(TH.snow){const B=snowBox,h=B.y1-B.y0,t=performance.now()*.001;

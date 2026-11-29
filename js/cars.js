@@ -65,7 +65,13 @@ function flamesMesh(){
   g.visible=false;return{group:g,layers};
 }
 const headLightM=new THREE.MeshBasicMaterial({color:srgb(0xfff5d4)});
-const tailIdleM=lam(0xa62620),tailBrakeM=new THREE.MeshBasicMaterial({color:srgb(0xff3e2e)});
+const tailIdleM=lam(0xa62620),tailBrakeM=new THREE.MeshBasicMaterial({color:srgb(0xff3e2e)}),toyTailIdleM=toyMat('tail');
+// the toy cars' wheels [x, z, radius, width], exhaust pipe ends, contact shadow size and dent size; the wheels match WHEELS in blender/build_assets.py
+const TOY_CARS={
+  rally:{wp:[[-1.02,1.2,.52,.46],[1.02,1.2,.52,.46],[-1.02,-1.2,.52,.46],[1.02,-1.2,.52,.46]],pipes:[[.62,.38,-2.2]],cw:3.2,cd:5.1,size:[1.05,1.9]},
+  hauler:{wp:[[-1.2,1.45,.72,.6],[1.2,1.45,.72,.6],[-1.2,-1.45,.72,.6],[1.2,-1.45,.72,.6]],pipes:[[.92,3.2,-.5]],cw:3.8,cd:6.2,size:[1.25,2.35]},
+  dart:{wp:[[-.98,.95,.5,.42],[.98,.95,.5,.42],[-1.02,-.95,.66,.6],[1.02,-.95,.66,.6]],pipes:[[-.3,1.5,-2.1],[.3,1.5,-2.1]],cw:2.8,cd:4.2,size:[.85,1.6]},
+  slider:{wp:[[-1.05,1.3,.48,.42],[1.05,1.3,.48,.42],[-1.08,-1.3,.54,.6],[1.08,-1.3,.54,.6]],pipes:[[-.22,.4,-2.25],[.22,.4,-2.25]],cw:3.4,cd:5.4,size:[1.15,2.05]}};
 // ---- car parts shared by every car: a ten-sided paper tyre and a three-spoke rim on both faces, so the spin reads from above
 const SHARED=new Set(),shared=g=>{SHARED.add(g);return g};
 const tireG=shared((()=>{const g=new THREE.CylinderGeometry(1,1,1,10);g.rotateZ(Math.PI/2);return g})());
@@ -117,7 +123,12 @@ function carMesh(id,color){
   const disc=(r,x,y,z,c)=>{const m=new THREE.Mesh(discG,lam(c));m.scale.set(1,r,r);m.position.set(x,y,z);body.add(m);return m};
   // wheels: [x, z, radius, width]; rim colour per car
   let wp,rim=0xe3d5b8,cw=3.2,cd=5.1,pipes,size=[1.05,1.9];
-  if(id==='dart'){ // open dune buggy: roll cage, driver in a helmet, big rear tyres and an engine out back
+  const toy=TH.toy&&typeof MODELS!=='undefined'&&MODELS[id];
+  if(toy){ // the glossy toy car from Blender (js/toy.js); same size, wheels and collider as the paper one
+    for(const p of toyModel(id)){SHARED.add(p.g);const m=new THREE.Mesh(p.g,p.m==='paint'?toyPaint(color):p.m==='tail'?toyTailIdleM:toyMat(p.m));
+      if(p.m==='tail'){brakes.push(m);body.add(m)}else body.add(m)}
+    const T=TOY_CARS[id];wp=T.wp;pipes=T.pipes;cw=T.cw;cd=T.cd;size=T.size;
+  }else if(id==='dart'){ // open dune buggy: roll cage, driver in a helmet, big rear tyres and an engine out back
     hull(1.5,.5,2.6,0,.72,-.1);
     tilt(P(1.36,.14,1.05,0,.9,1.42),.32);P(1.2,.3,.5,0,.62,1.62);
     bx(.36,.03,2.62,WHITE,0,.975,-.1,body);tilt(bx(.3,.03,1.06,WHITE,0,.98,1.42,body),.32);
@@ -177,11 +188,13 @@ function carMesh(id,color){
     wp=[[-1.02,1.2,.52,.46],[1.02,1.2,.52,.46],[-1.02,-1.2,.52,.46],[1.02,-1.2,.52,.46]];
   }
   const keep=brakes.slice(),panels=foldBody(body,keep);
-  const wheels=[],front=[],rimM=id==='dart'?paint:lam(rim);
+  const wheels=[],front=[],rimM=toy?(id==='dart'?toyPaint(color):toyMat('rim')):id==='dart'?paint:woodMat(rim,.35);
   for(const[x,z,r,wd]of wp){
     const piv=new THREE.Group();piv.position.set(x,r,z);rig.add(piv);
-    const w=new THREE.Mesh(tireG,lam(INK));w.scale.set(wd,r,r);piv.add(w);
-    const hub=new THREE.Mesh(rimG,rimM);w.add(hub);const nut=new THREE.Mesh(nutG,lam(INK));w.add(nut);
+    let w;
+    if(toy){w=new THREE.Group();for(const p of toyModel('wheel')){SHARED.add(p.g);w.add(new THREE.Mesh(p.g,p.m==='rim'?rimM:toyMat(p.m)))}}
+    else{w=new THREE.Mesh(tireG,lam(INK));const hub=new THREE.Mesh(rimG,rimM);w.add(hub);const nut=new THREE.Mesh(nutG,brassMat);w.add(nut)}
+    w.scale.set(wd,r,r);piv.add(w);
     w.userData.r=r;wheels.push(w);if(z>0)front.push(piv);
   }
   // every car gets its own copies of its materials that also mark the car's visible pixels in the stencil
@@ -190,7 +203,7 @@ function carMesh(id,color){
   const sil=[],silM=silMat(color);
   rig.traverse(o=>{if(o.isMesh&&!o.userData.sil){o.castShadow=true;o.material=mine(o.material);o.userData.mat=o.material;
     const g=new THREE.Mesh(o.geometry,silM);g.userData.sil=true;g.renderOrder=10;g.visible=false;g.frustumCulled=false;o.add(g);sil.push(g)}});
-  const shield=new THREE.Group();shield.add(new THREE.Mesh(shieldG,shellM),new THREE.Mesh(shieldG,shieldM));shield.position.y=1;shield.visible=false;rig.add(shield);
+  const shield=new THREE.Group();shield.add(new THREE.Mesh(shieldG,shellM),new THREE.Mesh(shieldG,shellM));shield.position.y=1;shield.visible=false;rig.add(shield);
   const spring=springMesh();spring.position.y=.22;rig.add(spring);
   const contact=new THREE.Mesh(new THREE.PlaneGeometry(cw,cd),contactM);contact.rotation.x=-Math.PI/2;contact.position.y=.055;root.add(contact);
   const scorch=new THREE.Mesh(scorchGeo,scorchM);scorch.position.y=.04;scorch.visible=false;root.add(scorch);
@@ -198,7 +211,7 @@ function carMesh(id,color){
   const ripple=new THREE.Mesh(splashRingGeo,splashRingM);ripple.position.y=.06;ripple.visible=false;root.add(ripple);
   scene.add(root);
   return{root,rig,body,wheels,front,brakes,shield,spring,contact,scorch,flames,ripple,
-    panels,pipes,size,hits:0,crumple:0,acc:0,pvf:0,jolt:0,puffT:0,sil,silOn:false,mats:[...own.values()],tailIdle:mine(tailIdleM),tailBrake:mine(tailBrakeM)};
+    panels,pipes,size,hits:0,crumple:0,acc:0,pvf:0,jolt:0,puffT:0,sil,silOn:false,mats:[...own.values()],tailIdle:mine(toy?toyTailIdleM:tailIdleM),tailBrake:mine(tailBrakeM)};
 }
 function disposeCar(m){if(!m||!m.panels)return;for(const mt of m.mats)mt.dispose();for(const p of m.panels)p.geometry.dispose();m.contact.geometry.dispose()}
 // crumple the folded paper body in toward a hit that came from local direction angle a (0 = nose), strength k 0..1
@@ -226,14 +239,15 @@ const PV={r:null,scene:new THREE.Scene(),cam:new THREE.PerspectiveCamera(28,1.6,
 function pvInit(){
   if(PV.r)return PV.r;
   const r=PV.r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
-  r.setPixelRatio(1);r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;
+  r.setPixelRatio(1);r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.06;
   r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.setClearColor(0,0);
-  PV.scene.add(new THREE.HemisphereLight(srgb(0xfff4e0),srgb(0x6b5a44),.75));
-  const l=new THREE.DirectionalLight(srgb(0xffe6bd),1.05);l.position.set(5,9,6);l.castShadow=true;l.shadow.mapSize.set(512,512);
+  PV.scene.add(new THREE.HemisphereLight(srgb(0xfff6e5),srgb(0x6e5a42),.82));
+  const l=new THREE.DirectionalLight(srgb(0xffebc8),1.25);l.position.set(5,9,6);l.castShadow=true;l.shadow.mapSize.set(512,512);
   Object.assign(l.shadow.camera,{left:-5,right:5,top:5,bottom:-5,near:1,far:30});l.shadow.bias=-.001;PV.scene.add(l);
-  // a kraft paper turntable for the car to sit on
-  const disc=PV.disc=new THREE.Mesh(new THREE.CylinderGeometry(3.6,3.6,.22,20),lam(0xd9b77e));disc.position.y=-.11;disc.receiveShadow=true;PV.scene.add(disc);
-  const rim=PV.rim=new THREE.Mesh(new THREE.CylinderGeometry(3.75,3.75,.16,20),lam(0x2b2622));rim.position.y=-.2;PV.scene.add(rim);
+  const rimL=new THREE.DirectionalLight(srgb(0xb8dcff),.42);rimL.position.set(-6,5,-6);PV.scene.add(rimL);
+  // a turned beechwood turntable pedestal for the car to sit on
+  const disc=PV.disc=new THREE.Mesh(new THREE.CylinderGeometry(3.6,3.6,.22,20),woodMat(0xdcb47e,.38));disc.position.y=-.11;disc.receiveShadow=true;PV.scene.add(disc);
+  const rim=PV.rim=new THREE.Mesh(new THREE.CylinderGeometry(3.75,3.75,.16,20),woodMat(0x523b26,.42));rim.position.y=-.2;PV.scene.add(rim);
   return r;
 }
 function pvCar(id,slot){ // one model per car type and colour, built with the same code as the race cars

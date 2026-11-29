@@ -10,7 +10,7 @@ const { startServer, launch, openGame } = require('../test/browser');
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const LEVEL = arg('level', 'hard'), ROUNDS = +arg('rounds', 40), BATTLES = +arg('battles', 12), LAPS = +arg('laps', 3);
-const TRACKS = arg('tracks', 'classic,ridge,corkscrew,pretzel,leap,switchback,random').split(',');
+const TRACKS = arg('tracks', 'classic,ridge,corkscrew,pretzel,leap,switchback,pier,random').split(',');
 const ONLY = arg('only', 'lap,win,battle').split(',');
 const SPECS_OVERRIDE = arg('specs', ''); // JSON patch, e.g. '{"dart":{"mass":.7}}', applied before the run
 const FEEL_OVERRIDE = arg('feel', '');

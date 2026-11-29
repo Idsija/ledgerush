@@ -13,7 +13,7 @@ const TRACKMODES=[...Object.keys(TRACKS),'random'],savedTrack=()=>{const t=store
 let gameMode=savedMode(),trackMode=savedTrack(),trackId=trackMode,trackSeed=0,practice=false;
 const prefs=store.get('lr2-prefs',{})||{};
 const camT=new THREE.Vector3(),camLook=new THREE.Vector3();
-let camD=71,camWin=0,winYaw=Math.PI,winOrbit=0,winCar=null,shake=0,lobbyAng=0,cpuN=0,uid=0;
+let camD=71,camYaw=Math.PI,camWin=0,winYaw=Math.PI,winOrbit=0,winCar=null,shake=0,lobbyAng=0,cpuN=0,uid=0;
 const isCpu=src=>src.startsWith('cpu');
 // sources: kb0..kb4 keyboard layouts, gp0.. gamepads, cpu.. CPU drivers, n<device>:<source> a player on another device (host side),
 // x.. a player on another device as seen by a guest
@@ -73,18 +73,79 @@ function clearItems(){
   hazards=[];missiles=[];shots=[];mortars=[];arsenalClear();
 }
 let curTrack=null;
-function setTrack(T){curTrack=T;buildTrack(T);lastBase=0;setupProps();clearItems();clearSkids();netTrackChanged()}
+function setTrack(T){curTrack=T;seaY=SEA[trackId]??null;water.position.y=waterLevel();buildTrack(T);lastBase=0;setupProps();clearItems();clearSkids();netTrackChanged()}
 function rollTrack(){
   trackId=trackMode;
   if(trackMode==='random'){trackSeed=1+Math.floor(Math.random()*99999);const T=randomTrack(trackSeed);if(T){setTrack(T);return}}
   trackSeed=0;setTrack(sampleLoop(TRACKS[trackMode]||CLASSIC));
 }
 
+let lastWoodTheme=themeId==='playroom'?'day':themeId;
+function updateArenaBtns(){
+  if(themeId!=='playroom')lastWoodTheme=themeId;
+  const guest=net.role==='guest',isPlay=themeId==='playroom';
+  for(const b of document.querySelectorAll('#arenaBtns button[data-arena]')){
+    const on=b.dataset.arena==='playroom'?isPlay:!isPlay;
+    b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.disabled=guest;
+  }
+}
+function drawArenaThumbs(){
+  const drawPlayroom=g=>{
+    const W=180,H=76;
+    g.fillStyle='#cfa06b';g.fillRect(0,0,W,H);
+    g.fillStyle='rgba(92,52,18,.22)';for(let y=0;y<H;y+=11)g.fillRect(0,y,W,1.2);
+    g.fillStyle='#eadfb9';g.fillRect(14,8,152,60);
+    g.fillStyle='#6fb359';g.fillRect(18,12,144,52);
+    g.strokeStyle='#868c94';g.lineWidth=6;g.beginPath();g.moveTo(20,50);g.lineTo(158,50);g.stroke();
+    g.strokeStyle='#eaf4fb';g.lineWidth=14;g.beginPath();g.moveTo(126,10);g.bezierCurveTo(116,32,140,48,132,68);g.stroke();
+    g.strokeStyle='#2b7cd4';g.lineWidth=10;g.beginPath();g.moveTo(126,10);g.bezierCurveTo(116,32,140,48,132,68);g.stroke();
+    for(const[x,y,w,h,c]of[[24,18,16,10,'#e03b2e'],[26,28,12,9,'#f2c124'],[142,20,16,10,'#2b6de0'],[36,48,14,8,'#2ea84b']]){
+      g.fillStyle=c;g.fillRect(x,y,w,h);g.fillStyle='rgba(255,255,255,.32)';g.fillRect(x,y,w,2);
+    }
+    g.lineCap='round';
+    g.strokeStyle='rgba(0,0,0,.3)';g.lineWidth=22;g.beginPath();g.moveTo(-6,54);g.bezierCurveTo(46,14,116,14,186,48);g.stroke();
+    g.strokeStyle='#f2701c';g.lineWidth=20;g.beginPath();g.moveTo(-6,50);g.bezierCurveTo(46,10,116,10,186,44);g.stroke();
+    g.strokeStyle='#353b43';g.lineWidth=14;g.beginPath();g.moveTo(-6,50);g.bezierCurveTo(46,10,116,10,186,44);g.stroke();
+    g.setLineDash([6,5]);g.strokeStyle='#f6efe0';g.lineWidth=1.6;g.beginPath();g.moveTo(-6,50);g.bezierCurveTo(46,10,116,10,186,44);g.stroke();
+    g.setLineDash([]);
+    g.strokeStyle='#2f72e0';g.lineWidth=2.6;g.beginPath();g.moveTo(46,18);g.quadraticCurveTo(86,9,124,18);g.stroke();
+    g.fillStyle='#e23b2e';g.fillRect(62,21,12,7);g.fillStyle='#fff';g.fillRect(64,23,8,2);
+    g.fillStyle='#2f6fe0';g.fillRect(98,22,12,7);g.fillStyle='#fff';g.fillRect(100,24,8,2);
+  };
+  const drawWood=g=>{
+    const W=180,H=76;
+    const sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#a7c8dc');sky.addColorStop(.55,'#e9dcc2');sky.addColorStop(1,'#6b965a');
+    g.fillStyle=sky;g.fillRect(0,0,W,H);
+    const step=(y,cTop,cPly)=>{g.fillStyle=cPly;g.fillRect(0,y+4,W,H-y);g.fillStyle=cTop;g.beginPath();g.moveTo(0,y+4);g.quadraticCurveTo(50,y-6,100,y+4);g.quadraticCurveTo(145,y+11,W,y);g.lineTo(W,H);g.lineTo(0,H);g.fill()};
+    step(22,'#88b06f','#d8b07b');step(36,'#6d995c','#c89b62');step(50,'#57824d','#d8b07b');
+    g.strokeStyle='#37a6d1';g.lineWidth=18;g.beginPath();g.moveTo(118,16);g.bezierCurveTo(106,36,136,52,124,80);g.stroke();
+    g.strokeStyle='rgba(255,255,255,.45)';g.lineWidth=1.5;g.beginPath();g.moveTo(114,22);g.bezierCurveTo(106,38,130,52,122,74);g.stroke();
+    for(const[tx,ty,s]of[[24,22,.9],[36,26,.8],[156,22,.95],[144,30,.78],[28,54,.85]]){
+      g.fillStyle='#dcb47e';g.fillRect(tx-1.5*s,ty+4*s,3*s,5*s);
+      g.fillStyle='#2f613b';g.beginPath();g.moveTo(tx,ty-8*s);g.lineTo(tx+6*s,ty+5*s);g.lineTo(tx-6*s,ty+5*s);g.fill();
+    }
+    g.fillStyle='#b8382c';g.fillRect(142,35,14,10);g.fillStyle='#2a3038';g.beginPath();g.moveTo(140,36);g.lineTo(149,28);g.lineTo(158,36);g.fill();
+    g.strokeStyle='#c79960';g.lineWidth=3.5;for(const x of[42,88,134]){g.beginPath();g.moveTo(x,34);g.lineTo(x,64);g.stroke()}
+    g.lineCap='round';
+    g.strokeStyle='rgba(0,0,0,.28)';g.lineWidth=22;g.beginPath();g.moveTo(-6,52);g.bezierCurveTo(48,16,116,16,186,46);g.stroke();
+    g.strokeStyle='#dcb47e';g.lineWidth=20;g.beginPath();g.moveTo(-6,48);g.bezierCurveTo(48,12,116,12,186,42);g.stroke();
+    g.strokeStyle='#323840';g.lineWidth=14;g.beginPath();g.moveTo(-6,48);g.bezierCurveTo(48,12,116,12,186,42);g.stroke();
+    g.setLineDash([6,5]);g.strokeStyle='#f6efe0';g.lineWidth=1.6;g.beginPath();g.moveTo(-6,48);g.bezierCurveTo(48,12,116,12,186,42);g.stroke();
+    g.setLineDash([]);
+    g.fillStyle='#e23b2e';g.fillRect(68,21,12,7);g.fillStyle='#f7d21c';g.fillRect(102,24,12,7);
+  };
+  for(const b of document.querySelectorAll('#arenaBtns button[data-arena]')){
+    const cv=b.querySelector('canvas');if(!cv)continue;
+    const g=cv.getContext('2d');
+    if(b.dataset.arena==='playroom')drawPlayroom(g);else drawWood(g);
+  }
+}
+
 const STEERICON={turn:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3.5 10h17M12 12v9"/></svg>',
   point:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3m3-3 3 3M21 12l-3-3m3 3-3 3"/></svg>'};
 // card stats, from the car table: each bar is 1 to 5 relative to the other cars
 const ASSISTTIP='For new players: eases your car away from open edges, and bounces you back onto the road if you slide off anyway';
-const STATROWS=[['Top speed','maxV'],['Pickup','accel'],['Turning','turn'],['Weight','mass'],['Drift boost','boost']];
+const STATROWS=[['SPD','Top speed','maxV'],['PKP','Pickup','accel'],['TRN','Turning','turn'],['WGT','Weight','mass'],['DRF','Drift boost','boost']];
 const statPips=(key,v)=>{const vs=SPECS.map(S=>S[key]),lo=Math.min(...vs),hi=Math.max(...vs);return 1+Math.round((v-lo)/((hi-lo)||1)*4)};
 const whoTag=src=>isCpu(src)?'CPU':src[0]==='k'?kbShort(KB[+src[2]]):src[0]==='g'?'Pad '+(+src[2]+1):src[0]==='t'?'Touch':srcLabel(src).replace(' · keyboard','').replace(' · gamepad',' pad').replace(' · touch',' touch');
 function renderSlots(){
@@ -93,15 +154,16 @@ function renderSlots(){
   const solo=gameMode==='trial',gp=gameMode==='cup',tjoin=TOUCH.on&&!slots.some(s=>s.src==='tc0'&&(!guest||s.own));let tfirst=tjoin;
   $('slots').innerHTML=[0,1,2,3].map(k=>{const s=slots[k];
     if(!s){const tb=tfirst?`<button class="go tjoin" data-a="touch" data-k="${k}">Tap to join</button>`:'';tfirst=false;
-      return`<div class="slot empty" style="--c:${CSS[k]}"><b>${NAMES[k]}</b>${tb||`<div class="ghost">+</div>`}${TOUCH.on?'':'<span>Press any of your keys<br>or <kbd>A</kbd> on a pad to join</span>'}${guest||solo?'':`<button class="addcpu" data-a="cpu" data-k="${k}">Add CPU</button>`}</div>`}
+      return`<div class="slot empty" style="--c:${CSS[k]}"><span class="bay-num">BAY 0${k+1}</span><b>${NAMES[k]}</b>${tb}${TOUCH.on?'':'<span>Press any key or <kbd>A</kbd> on pad</span>'}${guest||solo?'':`<button class="addcpu" data-a="cpu" data-k="${k}">+ Add CPU</button>`}</div>`}
     // a guest device only edits its own seats; the host edits local seats and can remove anyone
     const S=SPECS[s.car],cpu=isCpu(s.src),mine=guest?!!s.own:!isNet(s.src),pt=s.mode==='point',
       steer=STEERICON[pt?'point':'turn']+(pt?'Point the way':'Classic steering'),stTip=pt?'Hold the direction on screen you want to go':'Turn from the car’s own point of view';
-    return`<div class="slot" style="--c:${CSS[k]}"><div class="top"><b>${shapeIcon(k,15)} ${NAMES[k]}</b><span class="who">${whoTag(s.src)}</span>${mine||!guest?`<button class="x" data-a="leave" data-k="${k}" aria-label="Remove ${NAMES[k]}">×</button>`:''}</div>
-      <canvas data-k="${k}" width="192" height="120" role="img" aria-label="${NAMES[k]} ${S.name}" title="${S.blurb}"></canvas>
-      <div class="pick">${mine?`<button class="mini" data-a="prev" data-k="${k}" aria-label="Previous car">◀</button>`:''}<strong title="${S.blurb}">${S.name}</strong>${mine?`<button class="mini" data-a="next" data-k="${k}" aria-label="Next car">▶</button>`:''}</div>
-      <div class="stats">${STATROWS.map(([n,key])=>{const v=statPips(key,S[key]);return`<span>${n}</span><span class="bar" aria-label="${n} ${v} of 5">${[1,2,3,4,5].map(i=>`<i${i<=v?' class="on"':''}></i>`).join('')}</span>`}).join('')}</div>
+    return`<div class="slot" style="--c:${CSS[k]}"><div class="top"><span class="bay-num">0${k+1}</span><b>${shapeIcon(k,14)}${NAMES[k]}</b><span class="who">${whoTag(s.src)}</span>${mine||!guest?`<button class="x" data-a="leave" data-k="${k}" aria-label="Remove ${NAMES[k]}">×</button>`:''}</div>
+      <div class="mid"><canvas data-k="${k}" width="192" height="120" role="img" aria-label="${NAMES[k]} ${S.name}" title="${S.blurb}"></canvas>
+      <div class="info"><div class="pick">${mine?`<button class="mini" data-a="prev" data-k="${k}" aria-label="Previous car">◀</button>`:''}<strong title="${S.blurb}">${S.name}</strong>${mine?`<button class="mini" data-a="next" data-k="${k}" aria-label="Next car">▶</button>`:''}</div>
+      <div class="stats">${STATROWS.map(([short,full,key])=>{const v=statPips(key,S[key]);return`<span title="${full}">${short}</span><span class="bar" aria-label="${full} ${v} of 5">${[1,2,3,4,5].map(i=>`<i${i<=v?' class="on"':''}></i>`).join('')}</span>`}).join('')}</div></div></div>
       ${cpu?'':`<div class="opts">${mine?`<button class="mini steer" data-a="mode" data-k="${k}" title="${stTip}">${steer}</button>`:`<span class="steer mini" title="${stTip}">${steer}</span>`}${mine?`<button class="mini assist${s.assist?' on':''}" data-a="assist" data-k="${k}" aria-pressed="${!!s.assist}" aria-label="Assist ${s.assist?'on':'off'}" title="${ASSISTTIP}">Assist</button>`:s.assist?`<span class="assist mini on" title="${ASSISTTIP}">Assist</span>`:''}</div>`}</div>`}).join('');
+  updateArenaBtns();
   $('gmode').innerHTML='<small>Mode</small><span>'+MODENAME[gameMode]+'</span>';
   $('bwin').innerHTML='<small>Win by</small><span>'+winName(battleWin)+'</span>';$('bwin').hidden=gameMode!=='battle';
   $('tmode').innerHTML='<small>Track</small><span>'+TRACKNAME[trackMode]+(trackMode==='random'&&trackSeed?' #'+trackSeed:'')+'</span>';$('tmode').hidden=gp;
@@ -111,7 +173,7 @@ function renderSlots(){
   $('start').textContent=guest?'Host starts':'Start '+(gameMode==='race'?'race':MODENAME[gameMode]);
   for(const id of['start','gmode','bwin','tmode','cupb','theme'])$(id).disabled=guest;
   renderCpuLevel(guest);$('cpulvl').hidden=solo;
-  // one short line about the mode in the lobby; the full how-to lives behind "Help & keys"
+  // one short line about the mode in the lobby; the full how-to lives behind "Keys"
   $('lobbyNote').textContent=gameMode==='practice'?'Practice: drive freely, falling off just puts you back.':
     solo?'Time trial: just you, the clock and a ghost of your best lap. No weapons. Your item key restarts the lap.':
     gp?cupDef().name+': '+cupTrackNames(cupDef())+'. '+GP_ROUNDS+' knockout rounds on each track, a point for every car you outlast.':
@@ -121,7 +183,7 @@ function renderSlots(){
   $('howto').innerHTML=`<p><b>Join:</b> press any of your keys (${layouts}) or <kbd>A</kbd> on a gamepad. On your card, left and right pick a car, down switches steering, up turns Assist on or off (it bounces new players back onto the road when they slide off an edge) and your drift key leaves.</p>`+
     `<p><b>Start:</b> `+(guest?'the host starts the race and picks the mode and the track.':'<kbd>Enter</kbd> or <kbd>Space</kbd> starts, <kbd>C</kbd> adds a CPU car, <kbd>Esc</kbd> comes back to the lobby.')+`</p>`+
     `<p><b>Modes:</b> Classic is one shared screen: fall off the road or stay off screen for 2 seconds and you are out; first to ${WIN} points wins. Battle gives everyone their own view: knock the others off the road, `+(battleWin==='lives'?LIVES+' crashes and you are out.':'and when the clock runs out the best score wins (+1 for a knock-off, −1 each time you fall).')+` Grand Prix is a cup of three or four tracks with ${GP_ROUNDS} classic knockout rounds on each: every round you score a point for each car you outlast, and the most points after the last track wins the cup. Time trial is you alone against the clock and a ghost of your best lap in that car on that track; your item key starts the lap again. Practice has no eliminations.</p>`+
-    `<p><b>Themes:</b> Day, Night or Winter change the look of any track, never how the cars handle. At night, watch for red brake lights ahead.</p>`+
+    `<p><b>Arenas &amp; Themes:</b> Switch live between Playroom and Wooden Playset (Day, Night or Winter) in Race Control. Themes change how the world looks, never how the cars handle.</p>`+
     (TOUCH.on?`<p><b>Touch:</b> tap <b>Tap to join</b> on an empty card. Your left thumb steers: put it down anywhere on the left half and push toward where you want to go. On the right, <b>Drift</b> and <b>Item</b>; with classic steering you also get <b>Gas</b> and <b>Brake</b>. <b>☰</b> top left, tapped twice, goes back to the lobby. Turn the phone sideways.</p>`:'')+
     `<p><b>Weapons:</b> purple gems hold a weapon or gadget. Grab one, then press your item key. A red ring on the road is a mortar about to land: get out of it. A laser sight turns red when it has locked on to you: swerve out of it.</p>`+
     `<p><b>Airstrike:</b> knocked out of a round? A moment later you get a crosshair. Steer it over a car that is still racing and press your item key to drop a bomb there. It reloads in ${STRIKE.reload} seconds.</p>`;
@@ -137,9 +199,10 @@ function join(src,pref){
   slots.push({src,car:isCpu(src)?Math.floor(Math.random()*SPECS.length):clamp(p.car|0,0,SPECS.length-1),mode:p.mode==='point'?'point':'turn',assist:!isCpu(src)&&!!p.assist});renderSlots();
 }
 function slotAction(k,a){
-  const s=slots[k];if(!s||state!=='lobby')return;
+  if(state!=='lobby')return;
+  if(a==='cpu'){if(net.role!=='guest')join('cpu'+cpuN++);return}
+  const s=slots[k];if(!s)return;
   if(net.role==='guest'){if(s.own)netSend(net.host,{t:'slot',src:s.src,a},true);return}
-  if(a==='cpu'){join('cpu'+cpuN++);return}
   if(a==='leave')slots.splice(k,1);
   else if(a==='prev')s.car=(s.car+SPECS.length-1)%SPECS.length;
   else if(a==='next')s.car=(s.car+1)%SPECS.length;
@@ -149,6 +212,7 @@ function slotAction(k,a){
   renderSlots();
 }
 $('slots').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;if(b.dataset.a==='touch')touchJoin();else slotAction(+b.dataset.k,b.dataset.a)};
+$('arenaBtns').onclick=e=>{const b=e.target.closest('button[data-arena]');if(!b||net.role==='guest')return;setTheme(b.dataset.arena==='playroom'?'playroom':lastWoodTheme);renderSlots()};
 $('nopen').onclick=()=>{const b=$('nopen'),on=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',on);$('netbox').hidden=!on};
 $('start').onclick=()=>quickStart();
 $('gmode').onclick=()=>{do gameMode=MODES[(MODES.indexOf(gameMode)+1)%MODES.length];while(net.role&&gameMode==='trial');store.set('lr2-mode',gameMode);renderSlots()};
@@ -252,7 +316,7 @@ function startRound(base){
   for(const p of pickups){const d=((p.i-base)%N+N)%N;p.t=d>N-15||d<22?4:0;if(trial){p.t=1e9;p.mesh.visible=false}}
   clearItems();
   leader=cars[0];
-  base=wrapI(base);camT.set(PX[base]+TX[base]*8,PY[base],PZ[base]+TZ[base]*8);camD=CAM.grid;camWin=0;
+  base=wrapI(base);camT.set(PX[base]+TX[base]*8,PY[base],PZ[base]+TZ[base]*8);camD=CAM.grid;camWin=0;camYaw=roadYaw(base);
   for(const v of views)if(v.car){v.t.set(v.car.x,v.car.gy,v.car.z);v.yaw=v.car.h}
   roundTime=0;timer=3;state='countdown';renderChips();
 }
@@ -292,13 +356,13 @@ function makeTags(){
 }
 function renderChips(){
   // classic: points toward the win. battle: crashes left, or the score and a clock in a timed match
-  // the chip shows the car itself, the name, the tally and the held power-up as a small badge (the tag over the car names it)
+  // Retro Motorsport Pit-Board plaques with race numbers, seat shapes, car thumbs, LED bars & held item badge
   const pips=(on,n)=>`<span class="pips">${Array.from({length:n},(_,i)=>`<i class="pip${i<on?' on':''}"></i>`).join('')}</span>`;
   if(trial){$('chips').innerHTML=trialChips();return}
   const tally=c=>practice?'':cupOn?`<span class="pts">${c.score} pts</span>`:battle?(battleWin==='lives'?pips(Math.max(0,LIVES-c.crashes),LIVES):`<span class="pts">${c.score} pts</span>`):pips(c.points,WIN);
-  $('chips').innerHTML=cars.map(c=>`<div class="chip${c.alive?'':' out'}" style="--c:${CSS[c.slot]}" title="${NAMES[c.slot]} · ${c.spec.name} · ${ctl(c)}"><img class="car" alt="${c.spec.name}" src="${carThumb(c.spec.id,c.slot)}">${shapeIcon(c.slot,13)}<b>${NAMES[c.slot]}</b>${tally(c)}${c.item||c.strike?`<span class="itm" title="${ITEMS[c.item||'strike'].name}">${icon(c.item||'strike',15)}</span>`:''}</div>`).join('')+
-    (battle&&battleWin!=='lives'?'<div class="chip clock" id="clock"></div>':'')+
-    (cupOn&&cupInfo?`<div class="chip clock" title="Track ${cupInfo[0]+1} of ${cupInfo[1]}, round ${cupInfo[2]+1} of ${GP_ROUNDS}">${cupInfo[0]+1}/${cupInfo[1]} · round ${cupInfo[2]+1}</div>`:'');
+  $('chips').innerHTML=cars.map(c=>`<div class="chip${c.alive?'':' out'}" style="--c:${CSS[c.slot]}" title="${NAMES[c.slot]} · ${c.spec.name} · ${ctl(c)}"><div class="chip-in"><span class="num">0${c.slot+1}</span><img class="car" alt="${c.spec.name}" src="${carThumb(c.spec.id,c.slot)}">${shapeIcon(c.slot,12)}<div class="meta"><div class="head"><b>${NAMES[c.slot]}</b>${c.alive?'':'<span class="dnf">DNF</span>'}</div>${tally(c)}</div>${c.item||c.strike?`<span class="itm" title="${ITEMS[c.item||'strike'].name}">${icon(c.item||'strike',14)}</span>`:''}</div></div>`).join('')+
+    (battle&&battleWin!=='lives'?'<div class="chip clock"><span class="chip-in" id="clock"></span></div>':'')+
+    (cupOn&&cupInfo?`<div class="chip clock" title="Track ${cupInfo[0]+1} of ${cupInfo[1]}, round ${cupInfo[2]+1} of ${GP_ROUNDS}"><span class="chip-in">${cupInfo[0]+1}/${cupInfo[1]} · round ${cupInfo[2]+1}</span></div>`:'');
   for(const v of views)if(v.el&&v.car)v.el.classList.toggle('out',!v.car.alive);
 }
 // the big centre text; each new line bounces in, the countdown numbers hardest

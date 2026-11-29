@@ -171,7 +171,7 @@ In classic and grand prix the cars line up on a staggered grid, each one half a 
 
 ## Camera
 
-In classic the camera follows the leader. When cars spread out it pans back toward the pack and rises, so being a bit too fast or too slow widens the view before it costs anyone the round. A car that leaves the screen gets a countdown badge at the screen edge and is out after 2 seconds off screen. Getting back in view cancels the countdown. Late in a round the widest view closes in, so somebody has to drop out. In battle each view follows its own car and looks a little ahead of it.
+In classic the camera follows the leader and turns with the road, so the way ahead always points up the screen; it leans into a bend a little before the leader gets there. When cars spread out it pans back toward the pack and rises, looking more steeply down, so being a bit too fast or too slow widens the view before it costs anyone the round. A car that leaves the screen gets a countdown badge at the screen edge and is out after 2 seconds off screen. Getting back in view cancels the countdown. Late in a round the widest view closes in, so somebody has to drop out. In battle each view follows its own car and looks a little ahead of it.
 
 ## Tracks
 
@@ -183,6 +183,7 @@ The **Track** button cycles through six hand-made tracks and Random. Every track
 - **Pretzel** has three lobes in a row and two bridges. You go up over the right-hand bridge, round the right lobe and under it, through the middle, under the left-hand bridge, and climb the left lobe to cross over it. Lots of up and down, and the bridge approaches are fenced.
 - **Leap** climbs to a high mesa that ends in a hump, right where the road ducks down into a narrow fenced canyon bend. Brake and take the bend, or hit the hump at top speed and fly across the canyon onto the low road on the far side, which skips about a fifth of the lap. The jump comes down across the low road, so that stretch has a fence on its far side to catch the slide. Anything much slower than top speed drops into the canyon.
 - **Switchback** climbs the outside and then zigzags down a hillside through two hairpins. Just before each hairpin the next terrace runs right below the open edge: drop onto it to skip the hairpin, or miss it and fall to the valley.
+- **Frost Pier** is a flat, simple harbour loop: along the quay, out along one long, narrow pier with no fences, round its head and back, then along the inner quay. No hills or bridges, and only about six cars of road with water either side, so a nudge on the pier ends the round. It looks its part with the Winter look.
 - **Random** generates a new figure-8 for every match from a seed shown in the lobby; **New track** re-rolls it. Every random track gets rolling hills. Where it crosses itself there is usually a bridge and sometimes a flat crossroads, and about half of them get a hump. When two stretches happen to run side by side at different heights, that is a drop like the one on Ridge.
 
 How height works:
@@ -202,7 +203,7 @@ All tuning numbers live in four tables in `js/core.js`:
 - `SPECS`: one row per car (top speed, acceleration, grip, drift grip, mass, boost length, collider size).
 - `FEEL`: shared settings (steering response, drift-boost timing, collision bounce, how long a hit loosens grip, how hard hills pull).
 - `START`: the start of a classic round: grid row spacing and stagger, and how long and how far the start fence stands.
-- `CAM`: camera height when the pack is tight and when it is spread out, how much of the screen the pack may fill, and the off-screen grace time in seconds.
+- `CAM`: camera height when the pack is tight and when it is spread out, how much of the screen the pack may fill, how the view turns with the road (`turn`, set `on:false` for a view with north always at the top), and the off-screen grace time in seconds.
 
 `node tools/startcheck.js` checks the start of classic rounds. It plays classic rounds in headless Chromium on every track with four hard CPU drivers, four normal ones, and a mixed field (a beginner and an average driver on the persona driver model, plus two normal CPUs), and for every car that goes out it records when, how, and whether a car or a weapon touched it just before. It prints the share of knock-outs in the first 6 seconds per track. Options: `--rounds 100`, `--tracks classic,leap`, `--scen cpu,normal,mixed`, `--early 6`, `--json file`, and `--start '{"fence":0}'` to try other `START` numbers. 100 rounds per track and field take about two and a half minutes.
 
@@ -222,13 +223,28 @@ With the system's *reduce motion* setting on, the camera does not shake, boostin
 
 ## Themes
 
-The Theme button in the lobby plays any track, hand-made or random, as **Day**, **Night** or **Winter**. Themes change the look only; every car handles the same in all three.
+The Theme button in the lobby plays any track, hand-made or random, as **Day**, **Night**, **Winter** or **Playroom**. Themes change the look only; every car handles the same in all four.
 
 - **Day** is the original warm meadow.
 - **Night** has a dark blue sky with stars and a moon, street lamps with pools of light on the road, and working car lights: each car throws a headlight beam ahead and its tail lights flare red when it brakes, so you can see who is slowing down in the dark.
 - **Winter** has snow on the ground and on the pines, snow banks behind the rails, ice floes on the water and falling snow.
+- **Playroom** is a toy track on a wooden floor in warm window light. The road is a smooth dark track with red and white kerbs, glossy orange sides and blue guard rails on posts, under a chequered start gantry, and it stands on stacks of painted wooden blocks and books instead of trestles. A play rug with a printed town lies under the track, a blue toy river runs across the floor, and block houses, towers, book piles and crates lie around. The cars are glossy toy models (see [Playroom models](#playroom-models)) in the player's colour, the dust puffs are round, the gems are cut and glowing, and the score chips at the top become rounded toy-box pills. The floor is flat, so a car that falls lands on the floor or splashes into the toy river. The camera sits closer and lower than in the other themes (`cam` in the playroom row of `THEMES`), so the cars read bigger and the stacks show under the road; that also means a little less road ahead and a tighter screen in classic. Picking the Playroom also switches the Look to clean (the Look button still turns the PS1 filter back on).
 
 The host's theme is used by everyone in a network game; a guest's own choice comes back when they leave. Both the PS1 and clean looks work with every theme. Add a theme by adding a row to `THEMES` in `js/theme.js`.
+
+### Playroom models
+
+The toy cars (Rally, Hauler, Dart and Slider), their wheels, the blocks, roof and arch blocks, books, crate and gem are made in Blender by a script, `blender/build_assets.py`, and saved to `js/models.js` as plain data (positions, normals and triangles for each material), so the game still loads with no build step and no model loader. The road itself stays generated in the game, so random tracks get the same look: the block and book stacks are placed under whatever track comes out (`toyStack` in `js/toy.js`).
+
+To change a model, edit `blender/build_assets.py` and run it with Blender 4.1 or newer from the repository root:
+
+```sh
+blender -b -P blender/build_assets.py              # with the Blender app
+pip install bpy && python blender/build_assets.py   # or with Blender's Python module
+python blender/build_assets.py --previews           # also renders blender/previews/*.png with Cycles
+```
+
+It rewrites `js/models.js` and saves every asset side by side in `blender/playroom.blend` to look at or tweak by hand (the game only reads `js/models.js`, so run the script again after a change). Sizes are in game units; the wheel positions in `WHEELS` must match `TOY_CARS` in `js/cars.js`, where the game also keeps the exhaust pipe ends. The game picks its own material for each material name (`TOY_MATS` in `js/toy.js`) and tints `paint` with the player's colour, so one model serves all four seats.
 
 ## Sound
 
@@ -263,6 +279,8 @@ There is no build step. `index.html` holds the page markup and loads `style.css`
 |---|---|
 | `js/core.js` | Constants, `SPECS` (car table), `FEEL` (shared handling), `CAM` (camera), `clamp`, `mulberry` (seeded random), `store` (localStorage) |
 | `js/scene.js` | Renderer, scene, lights, paper textures and materials, the meadow, river and scenery around the track, `groundAt` |
+| `js/models.js` | The Playroom's Blender models as data, written by `blender/build_assets.py` |
+| `js/toy.js` | The Playroom theme: decoding the models, toy materials and reflections, floor, rug, toy river, room, the block and book stacks under the road, the toys on the floor, the start gantry |
 | `js/track.js` | Track recipes (`CLASSIC`, `RIDGE`, `TRACKS`), `sampleLoop`, `shapeHeights`, `analyzeLoop`, `randomTrack` |
 | `js/road.js` | The current track (`N`, `PX`, `PZ`, `PY`, `TX`, `TZ`, `NX`, `NZ`, `HW`, `RAIL`, `CROSS`, `CROSSINGS`, `BRIDGE`), `buildTrack` (road mesh, rails, trestles), and road queries (`nearest`, `surfY`, `slopeAt`, `deckAt`, `baseY`) |
 | `js/cars.js` | Car models, wreck flames, dents, and the lobby car previews |
