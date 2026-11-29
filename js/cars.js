@@ -248,8 +248,8 @@ function pvInit(){
   const disc=PV.disc=new THREE.Mesh(new THREE.CylinderGeometry(3.6,3.6,.22,20),lam(0xd9b77e));disc.position.y=-.11;disc.receiveShadow=true;PV.scene.add(disc);
   const rim=PV.rim=new THREE.Mesh(new THREE.CylinderGeometry(3.75,3.75,.16,20),lam(0x2b2622));rim.position.y=-.2;PV.scene.add(rim);
   // in the toy themes the car stands on a round wooden plinth with a softly rounded top edge
-  const prof=[[0,-1.1],[3.05,-1.1],[3.12,-1.02],[3.12,-.3],[3.08,-.12],[2.96,-.02],[2.8,0],[0,0]].map(([x,y])=>new THREE.Vector2(x,y));
-  const pl=PV.plinth=new THREE.Mesh(new THREE.LatheGeometry(prof,48),new THREE.MeshStandardMaterial({map:woodGrainTex(),color:srgb(0xe9c592),roughness:.5,metalness:0}));
+  const prof=[[0,-.75],[3.3,-.75],[3.38,-.68],[3.38,-.24],[3.34,-.09],[3.22,-.01],[3.05,0],[0,0]].map(([x,y])=>new THREE.Vector2(x,y));
+  const pl=PV.plinth=new THREE.Mesh(new THREE.LatheGeometry(prof,48),new THREE.MeshStandardMaterial({map:woodGrainTex(),color:srgb(0xf3d6a6),roughness:.5,metalness:0}));
   pl.receiveShadow=true;pl.castShadow=true;PV.scene.add(pl);
   return r;
 }

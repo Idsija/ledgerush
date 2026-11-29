@@ -303,17 +303,18 @@ body.toy .bar{position:relative;display:block;height:9px;border-radius:99px;back
 body.toy .bar i{display:none}
 body.toy .bar::before{content:"";position:absolute;left:0;top:0;bottom:0;width:calc(var(--v) * 20%);border-radius:99px;background:#2b2622}
 body.toy .slot .steer,body.toy .slot .assist{border-radius:999px}
-body.toy #lobby .row.main{gap:14px;align-items:flex-start}
+body.toy #lobby .row.main{gap:12px;align-items:center}
+body.toy #lobby #reroll{order:3}
 body.toy #lobby button#start{transform:none;border-radius:14px;font-size:24px;min-height:60px;padding:0 34px;text-transform:uppercase;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2),0 4px 0 rgba(140,30,20,.35)}
 body.toy #lobby .row button#theme{display:none}
-body.toy #themes{display:flex;gap:6px;padding:5px;border-radius:14px;background:#efe6d6;box-shadow:inset 0 2px 3px rgba(90,60,30,.15)}
-#themes button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;min-height:0;border-radius:10px;background:transparent;box-shadow:none;color:#3d342c;font:800 10px/1.1 Rubik,sans-serif;text-transform:uppercase;letter-spacing:.03em;border:2px solid transparent}
-#themes button svg{display:block;width:76px;height:47px;border-radius:7px}
+body.toy #themes{display:flex;order:1;gap:4px;padding:4px;border-radius:14px;background:#efe6d6;box-shadow:inset 0 2px 3px rgba(90,60,30,.15)}
+#themes button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px;min-height:0;width:72px;border-radius:10px;background:transparent;box-shadow:none;color:#3d342c;font:800 8.5px/1.1 Rubik,sans-serif;white-space:nowrap;text-transform:uppercase;letter-spacing:.03em;border:2px solid transparent}
+#themes button svg{display:block;width:62px;height:39px;border-radius:7px}
 #themes button[aria-checked=true]{background:#fffdf8;border-color:#2b2622}
 #themes button:disabled{opacity:.6}
-body.toy #lobby .row button.opt{flex-direction:column-reverse;align-items:center;gap:4px;background:transparent;border:0;box-shadow:none;padding:0;min-height:0}
-body.toy #lobby .row button.opt span{display:block;padding:8px 16px;border-radius:999px;background:#fffdf8;box-shadow:inset 0 0 0 2px #e4d8c4,0 2px 0 rgba(90,60,30,.15);font-size:14px;text-transform:uppercase;white-space:nowrap}
+body.toy #lobby .row button.opt{order:2;flex-direction:column-reverse;align-items:center;gap:4px;background:transparent;border:0;box-shadow:none;padding:0;min-height:0}
+body.toy #lobby .row button.opt span{display:block;padding:8px 13px;border-radius:999px;background:#fffdf8;box-shadow:inset 0 0 0 2px #e4d8c4,0 2px 0 rgba(90,60,30,.15);font-size:14px;text-transform:uppercase;white-space:nowrap}
 body.toy #lobby .row button.opt small{font-size:10px}
 body.toy #lobby .row.sub{border-top-color:#e6dac6}
-@media (max-width:900px),(max-height:500px){#themes button svg{width:54px;height:34px}body.toy #lobby button#start{font-size:18px;min-height:46px;padding:0 20px}}
+@media (max-width:900px),(max-height:500px){#themes button{width:58px}#themes button svg{width:50px;height:31px}body.toy #lobby button#start{font-size:18px;min-height:46px;padding:0 20px}}
 @media (max-height:500px) and (orientation:landscape),(max-width:600px){body.toy .slot .top{min-height:30px;padding:3px 8px}body.toy .slot .num{font-size:16px}#themes button span{display:none}}
