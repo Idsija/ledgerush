@@ -1,4 +1,5 @@
-"""Ledge Rush · Playroom assets: the toy cars, wheels, blocks, books, crate and gem, built by script.
+"""Ledge Rush · Playroom assets: the toy cars, wheels, blocks, books, crate, gem, studded bricks, toy pines, dice,
+ring-stacking pyramid, wooden toy locomotive and dominoes, built by script.
 
 Run it with Blender's own Python, from the repository root:
 
@@ -36,7 +37,10 @@ MAT_COLORS = {
     'wood': (0.62, 0.38, 0.17, 1), 'woodDark': (0.33, 0.18, 0.07, 1), 'helmet': (0.9, 0.9, 0.88, 1),
     'visor': (0.03, 0.06, 0.09, 1), 'suit': (0.08, 0.2, 0.55, 1), 'engine': (0.25, 0.25, 0.27, 1),
     'block': (0.8, 0.6, 0.35, 1), 'cover': (0.5, 0.08, 0.06, 1), 'pages': (0.92, 0.88, 0.78, 1),
-    'gem': (0.45, 0.1, 0.8, 1)}
+    'gem': (0.45, 0.1, 0.8, 1),
+    'plastic': (0.82, 0.11, 0.1, 1), 'pineGreen': (0.11, 0.45, 0.15, 1),
+    'toyRed': (0.82, 0.11, 0.1, 1), 'toyOrange': (0.92, 0.36, 0.06, 1), 'toyYellow': (0.95, 0.7, 0.07, 1),
+    'toyGreen': (0.14, 0.52, 0.18, 1), 'toyBlue': (0.1, 0.34, 0.78, 1)}
 
 
 def material(name):
@@ -50,7 +54,12 @@ def material(name):
         b = m.node_tree.nodes.get('Principled BSDF')
         if b:
             b.inputs['Base Color'].default_value = m.diffuse_color
-            b.inputs['Roughness'].default_value = 0.3
+            if name in ('plastic', 'pineGreen', 'toyRed', 'toyOrange', 'toyYellow', 'toyGreen', 'toyBlue', 'white'):
+                b.inputs['Roughness'].default_value = 0.2
+            elif name in ('wood', 'woodDark', 'pages'):
+                b.inputs['Roughness'].default_value = 0.6
+            else:
+                b.inputs['Roughness'].default_value = 0.3
             if name == 'chrome':
                 b.inputs['Metallic'].default_value = 1
             if name in ('lamp',):
@@ -587,8 +596,15 @@ def crate_parts(s, loc, rotz=0):
     return ob
 
 
+def bake_origin(ob):
+    """Apply object location/rotation into mesh vertices so z=0 sits at the object's base."""
+    ob.data.transform(ob.matrix_basis)
+    ob.matrix_basis = Matrix.Identity(4)
+    return ob
+
+
 def block():
-    return box('block', (1, 1, 1), (0, 0, .5), 'block', .055, 3)
+    return bake_origin(box('block', (1, 1, 1), (0, 0, .5), 'block', .055, 3))
 
 
 def roof():
@@ -597,12 +613,12 @@ def roof():
 
 
 def cylblock():
-    return cyl('cylblock', .5, 1, (0, 0, .5), 'block', 'Z', bev=.05, seg=2, verts=18)
+    return bake_origin(cyl('cylblock', .5, 1, (0, 0, .5), 'block', 'Z', bev=.05, seg=2, verts=18))
 
 
 def archblock():
     ob = box('archblock', (1, 2, 1), (0, 0, .5), 'block', 0)
-    return bevel_after(subtract(ob, [cutter_cyl(.55, 1.4, (0, 0, 0), 'X', 24)]), .05)
+    return bake_origin(bevel_after(subtract(ob, [cutter_cyl(.55, 1.4, (0, 0, 0), 'X', 24)]), .05))
 
 
 def bevel_after(ob, w):
@@ -636,14 +652,195 @@ def gem():
     return obj_from_bm('gem', bm, 'gem')
 
 
+def torus(name, R, r, loc, mat, seg_maj=18, seg_min=8, rot=(0, 0, 0)):
+    """A smooth round donut centered at loc, major radius R, tube radius r."""
+    bm = bmesh.new()
+    grid = []
+    for i in range(seg_maj):
+        a = i / seg_maj * math.tau
+        ca, sa = math.cos(a), math.sin(a)
+        ring = []
+        for j in range(seg_min):
+            b = j / seg_min * math.tau
+            rad = R + r * math.cos(b)
+            ring.append(bm.verts.new((rad * ca, rad * sa, r * math.sin(b))))
+        grid.append(ring)
+    for i in range(seg_maj):
+        ni = (i + 1) % seg_maj
+        for j in range(seg_min):
+            nj = (j + 1) % seg_min
+            bm.faces.new((grid[i][j], grid[ni][j], grid[ni][nj], grid[i][nj]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = obj_from_bm(name, bm, mat)
+    ob.rotation_euler = rot
+    ob.location = loc
+    return ob
+
+
+def pip_cutter(name, pts, r=0.088, u=10, v=6):
+    """Build one merged sphere-cutter object for recessed pips (painted 'trim' on boolean subtract)."""
+    bm = bmesh.new()
+    for pt in pts:
+        loc, rad = (pt[0], pt[1]) if len(pt) == 2 else (pt, r)
+        bmesh.ops.create_uvsphere(bm, u_segments=u, v_segments=v, radius=rad,
+                                  matrix=Matrix.Translation(loc))
+    ob = obj_from_bm(name, bm, 'trim')
+    ob.hide_render = True
+    return ob
+
+
+def brick():
+    """A glossy 2x4 interlocking plastic brick (1 wide x 2 long x 0.62 body height), resting on z=0."""
+    parts = [box('brick_body', (1.0, 2.0, .62), (0, 0, .31), 'plastic', bev=.032, seg=1)]
+    for x in (-.25, .25):
+        for y in (-.75, -.25, .25, .75):
+            parts.append(cyl('stud', .155, .13, (x, y, .62 + .055), 'plastic', 'Z', bev=.022, seg=1, verts=10))
+    return join('brick', parts)
+
+
+def pine():
+    """A glossy sculpted 3-tier plastic toy pine on a plump wooden trunk and round base pad, resting on z=0."""
+    parts = [
+        cyl('base', .44, .10, (0, 0, .05), 'wood', 'Z', bev=.032, seg=1, verts=12),
+        cyl('trunk', .22, .56, (0, 0, .34), 'woodDark', 'Z', bev=.025, seg=1, verts=10, r2=.17),
+        cyl('tier1', .78, .70, (0, 0, .87), 'pineGreen', 'Z', bev=.15, seg=1, verts=14, r2=.33),
+        cyl('tier2', .60, .66, (0, 0, 1.40), 'pineGreen', 'Z', bev=.13, seg=1, verts=14, r2=.22),
+        cyl('tier3', .43, .68, (0, 0, 1.92), 'pineGreen', 'Z', bev=.10, seg=1, verts=14, r2=.09),
+        ball('tip', .09, (0, 0, 2.22), 'pineGreen', seg=8),
+    ]
+    return join('pine', parts)
+
+
+def guard_flat_faces(ob, thickness=0.018):
+    """Add a coplanar support loop inside large axis-aligned flat faces so boolean cutouts never smear bevel shading."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    flats = [f for f in bm.faces if max(abs(f.normal.x), abs(f.normal.y), abs(f.normal.z)) > 0.999 and f.calc_area() > 0.08]
+    if flats:
+        bmesh.ops.inset_individual(bm, faces=flats, thickness=thickness, depth=0.0)
+    bm.to_mesh(ob.data)
+    bm.free()
+    return ob
+
+
+def die():
+    """A rounded beveled toy die (1x1x1 resting on z=0) with recessed dark pips on all 6 faces (opposite faces sum to 7)."""
+    ob = bake_origin(box('die_body', (1.0, 1.0, 1.0), (0, 0, .5), 'white', bev=.15, seg=2))
+    guard_flat_faces(ob, .018)
+    ob.data.materials.append(material('trim'))
+    d = .048  # center distance outside face so r=.088 carves a crisp .040-deep bowl
+    pips = []
+    # +Z (top): 6
+    for x in (-.21, .21):
+        for y in (-.22, 0.0, .22):
+            pips.append((x, y, 1.0 + d))
+    # -Z (bottom): 1 (slightly larger classic ace)
+    pips.append(((0.0, 0.0, -d), .104))
+    # +Y (front): 2
+    for x, z in ((-.20, .30), (.20, .70)):
+        pips.append((x, .5 + d, z))
+    # -Y (back): 5
+    for x, z in ((-.20, .30), (.20, .30), (-.20, .70), (.20, .70), (0.0, .50)):
+        pips.append((x, -.5 - d, z))
+    # +X (right): 3
+    for y, z in ((-.21, .29), (0.0, .50), (.21, .71)):
+        pips.append((.5 + d, y, z))
+    # -X (left): 4
+    for y, z in ((-.20, .30), (.20, .30), (-.20, .70), (.20, .70)):
+        pips.append((-.5 - d, y, z))
+    return subtract(ob, [pip_cutter('die_pips', pips, r=.088, u=8, v=4)])
+
+
+def rings():
+    """A colorful wooden & glossy lacquer ring-stacking pyramid on a tapered wooden peg, resting on z=0."""
+    parts = [
+        cyl('base', .78, .20, (0, 0, .10), 'wood', 'Z', bev=.07, seg=1, verts=14, r2=.70),
+        cyl('peg', .15, 1.50, (0, 0, .90), 'wood', 'Z', bev=.025, seg=1, verts=10, r2=.12),
+        torus('r1', .56, .135, (.018, -.012, .325), 'toyRed', seg_maj=14, seg_min=6, rot=(.02, -.02, 0)),
+        torus('r2', .48, .130, (-.016, .015, .580), 'toyOrange', seg_maj=14, seg_min=6, rot=(-.02, .015, 0)),
+        torus('r3', .40, .125, (.014, .012, .825), 'toyYellow', seg_maj=14, seg_min=6, rot=(.015, .02, 0)),
+        torus('r4', .32, .120, (-.012, -.014, 1.060), 'toyGreen', seg_maj=14, seg_min=6, rot=(-.015, -.015, 0)),
+        torus('r5', .25, .115, (.010, .006, 1.285), 'toyBlue', seg_maj=14, seg_min=6, rot=(.01, -.01, 0)),
+        ball('cap', .19, (0, 0, 1.62), 'wood', seg=10),
+    ]
+    return join('rings', parts)
+
+
+def train():
+    """A miniature wooden & painted toy steam locomotive (nose +Y, resting on z=0). Boiler/cab use 'plastic' for tinting."""
+    parts = [
+        box('chassis', (.96, 2.04, .22), (0, 0.0, .35), 'wood', bev=.045, seg=1),
+        # boiler barrel, smokebox nose, headlamp, flared smokestack, wooden steam dome
+        cyl('boiler', .38, 1.12, (0, .42, .82), 'plastic', 'Y', bev=.045, seg=1, verts=14),
+        cyl('nose', .34, .12, (0, .98, .82), 'trim', 'Y', bev=.03, seg=1, verts=12),
+        cyl('lamp', .12, .09, (0, 1.04, .86), 'lamp', 'Y', bev=0, verts=10),
+        cyl('stack', .125, .44, (0, .72, 1.24), 'trim', 'Z', bev=0, verts=10, r2=.16),
+        cyl('stack_rim', .20, .10, (0, .72, 1.48), 'wood', 'Z', bev=.025, seg=1, verts=10, r2=.18),
+        ball('dome', .16, (0, .24, 1.16), 'wood', seg=8),
+        # open-window painted cab + dark wooden overhanging roof
+        box('cab_lo', (.94, .84, .48), (0, -.56, .70), 'plastic', bev=.045, seg=1),
+        box('cab_roof', (1.08, .98, .12), (0, -.56, 1.36), 'woodDark', bev=.045, seg=1),
+        # front cowcatcher wedge + rear magnetic coupler rivet
+        slab('cowcatcher', [(.94, .18), (1.30, .18), (.94, .48)], .86, 'woodDark', taper=.82, bev=.035, seg=1),
+        cyl('coupler_stem', .05, .16, (0, -1.06, .34), 'trim', 'Y', bev=0, verts=8),
+        ball('coupler_mag', .11, (0, -1.16, .34), 'chrome', seg=8),
+        # wooden axles
+        cyl('axle_f', .075, 1.06, (0, .60, .24), 'woodDark', 'X', bev=0, verts=8),
+        cyl('axle_r', .080, 1.06, (0, -.48, .30), 'woodDark', 'X', bev=0, verts=8),
+    ]
+    for sx in (-1, 1):
+        # cab corner window pillars (leaving open see-through side and front/rear windows)
+        for py in (-.21, -.91):
+            parts.append(box('pillar', (.14, .14, .40), (sx * .39, py, 1.12), 'plastic', bev=0))
+        # front & larger rear driving wheels with wooden hubs
+        parts.append(cyl('wh_f', .24, .16, (sx * .52, .60, .24), 'trim', 'X', bev=.035, seg=1, verts=12))
+        parts.append(cyl('hub_f', .13, .18, (sx * .52, .60, .24), 'wood', 'X', bev=0, verts=10))
+        parts.append(cyl('wh_r', .30, .17, (sx * .52, -.48, .30), 'trim', 'X', bev=.04, seg=1, verts=12))
+        parts.append(cyl('hub_r', .16, .19, (sx * .52, -.48, .30), 'wood', 'X', bev=0, verts=10))
+        # side coupling rod
+        parts.append(box('rod', (.04, 1.16, .08), (sx * .615, .06, .27), 'wood', bev=0))
+    return join('train', parts)
+
+
+def domino():
+    """An upright beveled ivory domino tile (0.78 wide x 0.26 thick x 1.56 tall, resting on z=0) with recessed 5|3 pips."""
+    ob = bake_origin(box('domino_body', (.78, .26, 1.56), (0, 0, .78), 'white', bev=.055, seg=2))
+    guard_flat_faces(ob, .016)
+    ob.data.materials.append(material('trim'))
+    # center divider groove + 8 recessed pips (5 on upper half, 3 on lower half) on the +Y face
+    groove = box('domino_groove', (.56, .06, .044), (0, .142, .78), 'trim', bev=0)
+    groove.hide_render = True
+    y_pip = .13 + .042
+    pips = [
+        # top half: 5
+        (-.18, y_pip, 1.34), (.18, y_pip, 1.34),
+        (0.0, y_pip, 1.17),
+        (-.18, y_pip, 1.00), (.18, y_pip, 1.00),
+        # bottom half: 3
+        (-.18, y_pip, .22), (0.0, y_pip, .39), (.18, y_pip, .56),
+    ]
+    return subtract(ob, [groove, pip_cutter('domino_pips', pips, r=.068, u=8, v=4)])
+
+
 # ---------------------------------------------------------------- export
-SHARP = {'gem': 10, 'block': 35, 'roof': 35, 'cylblock': 35, 'archblock': 35, 'book': 40, 'crate': 35}
+SHARP = {
+    'gem': 10, 'block': 35, 'roof': 35, 'cylblock': 35, 'archblock': 35, 'book': 40, 'crate': 35,
+    'brick': 38, 'pine': 68, 'die': 36, 'rings': 70, 'train': 42, 'domino': 36,
+}
 
 
 def export(ob, sharp=40):
     """Triangles per material, as base64 strings: positions as int16 (times q), normals as int8, indices as uint16."""
     me = ob.data
-    me.set_sharp_from_angle(angle=math.radians(sharp))
+    if hasattr(me, 'set_sharp_from_angle'):
+        me.set_sharp_from_angle(angle=math.radians(sharp))
+    else:
+        for poly in me.polygons:
+            poly.use_smooth = True
+        me.use_auto_smooth = True
+        me.auto_smooth_angle = math.radians(sharp)
+        if hasattr(me, 'calc_normals_split'):
+            me.calc_normals_split()
     me.calc_loop_triangles()
     nrm = me.corner_normals
     parts = {}
@@ -686,7 +883,8 @@ def build():
     models = {}
     builders = [('rally', rally), ('hauler', hauler), ('dart', dart), ('slider', slider), ('wheel', wheel),
                 ('block', block), ('roof', roof), ('cylblock', cylblock), ('archblock', archblock), ('book', book),
-                ('crate', lambda: crate_parts(1, (0, 0, 0))), ('gem', gem)]
+                ('crate', lambda: crate_parts(1, (0, 0, 0))), ('gem', gem),
+                ('brick', brick), ('pine', pine), ('die', die), ('rings', rings), ('train', train), ('domino', domino)]
     x = 0
     for name, fn in builders:
         ob = fn()
@@ -712,25 +910,26 @@ def main():
         f.write(js)
     print('total %d triangles, js/models.js %d KB' % (total, len(js) // 1024))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'playroom.blend'), compress=True)
-    if '--previews' in sys.argv:
-        previews(models)
+    if '--previews' in sys.argv or '--previews-props' in sys.argv:
+        previews(models, props_only='--previews-props' in sys.argv)
 
 
-def previews(models):
+def previews(models, props_only=False):
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
     sc.cycles.device = 'CPU'
-    sc.cycles.samples = 24
+    sc.cycles.use_denoising = False
+    sc.cycles.samples = 48
     sc.render.resolution_x, sc.render.resolution_y = 520, 360
     sc.view_settings.view_transform = 'AgX'
     w = bpy.data.worlds.new('w')
     w.use_nodes = True
-    w.node_tree.nodes['Background'].inputs[0].default_value = (0.9, 0.8, 0.65, 1)
-    w.node_tree.nodes['Background'].inputs[1].default_value = 0.6
+    w.node_tree.nodes['Background'].inputs[0].default_value = (0.94, 0.86, 0.74, 1)
+    w.node_tree.nodes['Background'].inputs[1].default_value = 0.65
     sc.world = w
     sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
-    sun.data.energy = 4
-    sun.data.angle = math.radians(8)
+    sun.data.energy = 4.2
+    sun.data.angle = math.radians(7)
     sun.rotation_euler = (math.radians(40), 0, math.radians(-35))
     COLL.objects.link(sun)
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
@@ -740,27 +939,68 @@ def previews(models):
     floor = box('floor', (400, 400, .1), (0, 0, -.05), 'pages', 0)
     os.makedirs(os.path.join(HERE, 'previews'), exist_ok=True)
     cars = ['rally', 'hauler', 'dart', 'slider']
+    new_props = ['brick', 'pine', 'die', 'rings', 'train', 'domino']
     wheels = []
-    for name in cars:
-        ob = models[name]
-        for wx, wy, r, wd in WHEELS[name]:
-            wo = bpy.data.objects.new('w', models['wheel'].data)
-            wo.location = (ob.location.x + wx, wy, r)
-            wo.scale = (wd, r, r)
-            COLL.objects.link(wo)
-            wheels.append(wo)
-    for name in cars + ['crate', 'book', 'block']:
+    if not props_only:
+        for name in cars:
+            ob = models[name]
+            for wx, wy, r, wd in WHEELS[name]:
+                wo = bpy.data.objects.new('w', models['wheel'].data)
+                wo.location = (ob.location.x + wx, wy, r)
+                wo.scale = (wd, r, r)
+                COLL.objects.link(wo)
+                wheels.append(wo)
+    targets = new_props if props_only else cars + ['crate', 'book', 'block'] + new_props
+    for name in targets:
         ob = models[name]
         for o in models.values():
             o.hide_render = o is not ob
         for wo in wheels:
             wo.hide_render = abs(wo.location.x - ob.location.x) > 3
-        target = Vector((ob.location.x, 0, .9))
-        cam.location = target + Vector((8.2, 6.2, 3.6))
+        bb = [ob.matrix_world @ Vector(c) for c in ob.bound_box]
+        lo = Vector((min(p.x for p in bb), min(p.y for p in bb), min(p.z for p in bb)))
+        hi = Vector((max(p.x for p in bb), max(p.y for p in bb), max(p.z for p in bb)))
+        target = (lo + hi) * 0.5
+        span = max((hi - lo).length, 1.4)
+        cam.location = target + Vector((span * 1.45, span * 1.75, span * 1.18))
         cam.rotation_euler = (target - cam.location).to_track_quat('-Z', 'Y').to_euler()
         sc.render.filepath = os.path.join(HERE, 'previews', name + '.png')
         bpy.ops.render.render(write_still=True)
-    lineup(models, cam, sc)
+    # group tabletop diorama of all 6 new props side-by-side
+    for o in models.values():
+        o.hide_render = True
+    for wo in wheels:
+        wo.hide_render = True
+    stage = []
+    def place(src, loc, rot=(0, 0, 0), scv=1.0, mat_override=None):
+        dup = bpy.data.objects.new('s_' + src, models[src].data.copy())
+        dup.location = loc
+        dup.rotation_euler = rot
+        dup.scale = (scv, scv, scv)
+        if mat_override:
+            for i, m in enumerate(dup.data.materials):
+                if m.name == 'plastic':
+                    dup.data.materials[i] = material(mat_override)
+        COLL.objects.link(dup)
+        stage.append(dup)
+    place('train', (0.0, 0.25, 0.0), (0, 0, math.radians(-22)), 1.0, 'toyBlue')
+    place('rings', (-1.85, -0.35, 0.0), (0, 0, math.radians(15)), 0.95)
+    place('pine', (-2.95, -1.35, 0.0), (0, 0, math.radians(10)), 0.95)
+    place('pine', (2.65, -1.2, 0.0), (0, 0, math.radians(40)), 0.82)
+    place('brick', (2.0, 0.55, 0.0), (0, 0, math.radians(24)), 0.82, 'toyRed')
+    place('brick', (2.0, 0.55, 0.62 * 0.82), (0, 0, math.radians(114)), 0.82, 'toyYellow')
+    place('die', (-1.05, 1.55, 0.0), (0, 0, math.radians(32)), 0.88)
+    place('domino', (0.65, 1.85, 0.0), (0, 0, math.radians(-16)), 0.78)
+    place('domino', (1.05, 2.30, 0.0), (math.radians(16), 0, math.radians(-24)), 0.78)
+    place('domino', (1.50, 2.70, 0.0), (math.radians(36), 0, math.radians(-32)), 0.78)
+    sc.render.resolution_x, sc.render.resolution_y = 840, 480
+    target = Vector((0.0, 0.55, 0.80))
+    cam.location = Vector((5.3, 9.2, 5.4))
+    cam.rotation_euler = (target - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    sc.render.filepath = os.path.join(HERE, 'previews', 'props_showcase.png')
+    bpy.ops.render.render(write_still=True)
+    if not props_only:
+        lineup(models, cam, sc)
 
 
 def lineup(models, cam, sc):

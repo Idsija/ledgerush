@@ -195,8 +195,8 @@ function buildTrack(T){
 }
 // The playroom road: smooth dark track with red and white kerbs, glossy orange sides, blue guard rails on posts,
 // a chequered gantry, and stacks of toy blocks and books under it instead of trestles.
-const toyRoadMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.78,metalness:0,envMapIntensity:.35}),
-  toyGlossMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.3,metalness:0});
+const toyRoadMat=new THREE.MeshLambertMaterial({vertexColors:true}),
+  toyGlossMat=new THREE.MeshPhongMaterial({vertexColors:true,specular:srgb(0xfff0d8),shininess:76});
 function toyRoad({tri,quad,pt,insideOther,UP,DOWN,swap}){
   const DECK=0x3a3d44,EDGE=0xf07c24,RAILC=0x2f6fe0,UNDER=0x2a2c31,KW=1.05,LIP=.5;
   const gloss=[];
