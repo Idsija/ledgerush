@@ -123,7 +123,7 @@ function track(b,dt){
   }
   let onDeck=Math.abs(lat)<=hw+.2;
   const lim=hw-.35-b.rr,sy=surfY(sup,b.x,b.z);
-  if(RAIL[sup]&&Math.abs(lat)>lim&&y0-sy<2){
+  if(railAt(sup)&&Math.abs(lat)>lim&&y0-sy<2){
     const sg=Math.sign(lat),push=Math.abs(lat)-lim;
     b.x-=NX[sup]*sg*push;b.z-=NZ[sup]*sg*push;
     const vn=(b.vx*NX[sup]+b.vz*NZ[sup])*sg;

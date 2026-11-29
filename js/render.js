@@ -80,6 +80,7 @@ function drawView(dt,v,multi){
     renderer.setRenderTarget(rt);renderer.render(scene,camera)}
 }
 function sync(dt){
+  fenceSync(dt);
   for(const c of cars.concat(crates)){
     const m=c.mesh,r=m.root;if(m.sil)showSil(m,r.visible&&state!=='lobby'&&c.alive&&!c.falling&&!c.crashed);if(!r.visible)continue;
     r.position.set(c.x,c.y,c.z);

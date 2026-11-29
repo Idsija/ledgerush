@@ -241,8 +241,8 @@ function startMatch(rematch){
 }
 function startRound(base){
   base=wrapI(base);
-  for(let k=0;k<40&&(CROSS[base]||CROSS[wrapI(base-7)]);k++)base=wrapI(base+2);
-  lastBase=base;const i1=base-7,spots=[[base,-.4],[base,.4],[i1,-.4],[i1,.4]];
+  for(let k=0;k<40&&[0,5,10,15].some(d=>CROSS[wrapI(base-d*(START.row*(START.stagger?1.5:1))/15)]);k++)base=wrapI(base+2);
+  lastBase=base;const r=START.row,st=START.stagger?r/2:0,spots=[[base,-.4],[base-st,.4],[base-r,-.4],[base-r-st,.4]];
   const order=[0,1,2,3].sort(()=>Math.random()-.5);
   cars.forEach((c,k)=>{if(trial)place(c,base,0,0);else place(c,spots[order[k]][0],spots[order[k]][1]);c.assistT=0;c.item=null;c.itemPrev=false;c.cupOut=false});
   roundTime=0;for(const c of cars)runReset(c);

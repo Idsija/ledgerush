@@ -278,7 +278,7 @@ function netInput(c){
   const item=n.item||n.latch;n.latch=false;n.used++;return{thr:n.thr,steer:n.steer,hb:n.hb,item};
 }
 function netSnapshot(){
-  return{t:'s',mid:net.mid,n:++net.seq,ht:Math.round(performance.now()),st:state,tm:r2(timer),rt:r2(roundTime),ld:leader?leader.slot:0,sh:r2(shake),
+  return{t:'s',mid:net.mid,n:++net.seq,ht:Math.round(performance.now()),st:state,tm:r2(timer),rt:r2(roundTime),lb:lastBase,ld:leader?leader.slot:0,sh:r2(shake),
     ui:[$('big').textContent,$('small').textContent,$('big').style.color],
     c:cars.map(c=>[r2(c.x),r2(c.y),r2(c.z),r3(c.h),r1(c.vx),r1(c.vz),r2(c.w),(c.alive?1:0)|(c.falling?2:0)|(c.off?4:0)|(c.crashed?8:0)|(c.mesh.root.visible?16:0)|(c.overRoad?32:0),r2(c.steer||0),r1(c.vr||0),r1(c.vf||0),
       r2(c.charge||0),r2(c.boostT||0),r2(c.shieldT||0),r2(c.slickT||0),c.item?ITEMKEYS.indexOf(c.item)+1:0,c.points,r2(c.offT||0),c.idx,c.crashes,c.score,c.gunN|0,r2(c.springT||0),r1(c.vy||0),r2(c.hitA||0),r2(c.hitK||0),c.hits|0,
@@ -505,7 +505,7 @@ function netSnap(m){
   const now=performance.now();
   net.lastSeq=m.n;net.snapT=now;
   const was=state;state=STATES.includes(m.st)?m.st:state;if(was==='race'&&(state==='roundover'||state==='matchover'))slowMo(); // the host slowed down too
-  timer=+m.tm||0;roundTime=+m.rt||0;shake=clamp(+m.sh||0,0,1);
+  timer=+m.tm||0;roundTime=+m.rt||0;if(Number.isFinite(m.lb))lastBase=wrapI(m.lb);shake=clamp(+m.sh||0,0,1);
   let dirty=false;
   const shown=cars.map(c=>[c.x,c.z,c.h]);
   m.c.forEach((a,i)=>{const c=cars[i];if(!Array.isArray(a)||a.length<24||!a.every(Number.isFinite))return;
@@ -599,7 +599,7 @@ function netGlide(c,dt){
   if(Math.abs(lat)>hw+.2)return false;
   c.idx=i;
   const lim=hw-.35-c.rr,sy=surfY(i,c.x,c.z);
-  if(RAIL[i]&&Math.abs(lat)>lim&&y0-sy<2){const sg=Math.sign(lat),push=Math.abs(lat)-lim;
+  if(railAt(i)&&Math.abs(lat)>lim&&y0-sy<2){const sg=Math.sign(lat),push=Math.abs(lat)-lim;
     c.x-=NX[i]*sg*push;c.z-=NZ[i]*sg*push;
     const vn=(c.vx*NX[i]+c.vz*NZ[i])*sg;if(vn>0){c.vx-=NX[i]*sg*vn*1.35;c.vz-=NZ[i]*sg*vn*1.35}}
   if(!air){const vr=clamp((sy-y0)/dt,-40,40);if(sy<y0-1e-4&&vr<c.vy-G*dt){c.vy-=G*dt;c.y=y0+c.vy*dt}else{c.y=sy;c.vy=vr}}

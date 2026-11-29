@@ -165,6 +165,46 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('classic: a start fence holds the open edges ahead of the grid until it sinks away, and nobody is counted off screen meanwhile', async () => {
+    const page = await race('ridge', [0, 1, 2, 3], 'race');
+    const r = await page.evaluate(() => {
+      const fenced = []; for (let k = 0; k < START.fence / SPACING; k++) { const j = wrapI(lastBase + k); if (!RAIL[j] && !CROSS[j]) fenced.push(j); }
+      const k = fenced[Math.floor(fenced.length / 2)], c = cars[0];
+      // a staggered grid: four different distances from the line
+      const rows = new Set(cars.map(o => Math.round(((o.idx - lastBase) % N + N) % N))).size;
+      __game.sim(3.2); // GO
+      sync(STEP); const fenceOn = fenceAt(k), mesh = !!fenceMesh && fenceMesh.visible;
+      place(c, k, .8); c.vx = NX[k] * 25; c.vz = NZ[k] * 25;
+      let fell = false; for (let t = 0; t < .5; t += STEP) { track(c, STEP); if (c.falling) fell = true; }
+      // a car far behind stays in the race while the fence stands
+      const back = cars[1]; place(back, lastBase - 160, 0); back.vx = back.vz = 0;
+      for (let t = 0; t < 3; t += STEP) { update(STEP); back.vx = back.vz = 0; aimCamera(STEP); }
+      const backIn = back.alive, offT = back.offT;
+      while (roundTime < START.fenceT + .1) { update(STEP); aimCamera(STEP); }
+      const after = fenceAt(k);
+      for (let t = 0; t < .6; t += STEP) sync(STEP);
+      place(c, k, .8); c.vx = NX[k] * 25; c.vz = NZ[k] * 25;
+      let fellAfter = false; for (let t = 0; t < .5; t += STEP) { track(c, STEP); if (c.falling) fellAfter = true; }
+      return { n: fenced.length, rows, fenceOn, mesh, fell, backIn, offT, after, gone: !fenceMesh || !fenceMesh.visible, fellAfter };
+    });
+    assert.ok(r.n > 20, 'ridge has open edges after the start line');
+    assert.equal(r.rows, 4);
+    assert.ok(r.fenceOn && r.mesh, 'the fence stands at GO and is drawn');
+    assert.equal(r.fell, false, 'the fence holds a car sliding out');
+    assert.ok(r.backIn && r.offT === 0, 'no off-screen countdown while the fence stands');
+    assert.ok(!r.after && r.gone, 'the fence sinks away after START.fenceT');
+    assert.equal(r.fellAfter, true, 'after that the edge is open again');
+    await page.close();
+  });
+
+  test('the start fence is only for knockout rounds: practice and battle have none', async () => {
+    for (const mode of ['practice', 'battle']) {
+      const page = await race('ridge', [0, 1], mode);
+      assert.equal(await page.evaluate(() => { __game.sim(3.3); sync(STEP); return fenceUp() || !!(fenceMesh && fenceMesh.visible); }), false, mode);
+      await page.close();
+    }
+  });
+
   for (const trackName of ['classic', 'ridge', 'corkscrew', 'pretzel']) {
     test(`on ${trackName}, a car on a bridge stays on it and a car on the road below stays below`, async () => {
       const page = await race(trackName, [0]);

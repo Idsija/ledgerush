@@ -50,3 +50,9 @@ const CAM={
   grace:2,     // seconds a car may stay off screen before it is out
   win:{dist:24,tilt:16},          // low chase shot on the round winner
   chase:{on:true,dist:34,tilt:30,ahead:7}}; // battle: each player's own view sits behind their car
+// The start of a classic or grand prix round, so it is not decided in the scrum off the line (tools/startcheck.js measures it)
+const START={
+  row:10,      // road samples between the rows of the grid
+  stagger:1,   // 1: a staggered grid, each car half a row behind the one beside it; 0: two side by side rows
+  fence:150,   // metres of road from the grid whose open edges get a temporary start fence (0: none)
+  fenceT:6};   // seconds after GO before the start fence sinks away     // samples back from where the last winner stopped that a restart may move the grid to a calmer stretch

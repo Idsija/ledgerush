@@ -122,7 +122,8 @@ function update(dt){
     ndc.set(c.x,c.y+.6,c.z).project(camera);
     // off screen starts a countdown instead of ending your round on the spot; get back in view and it runs back down
     c.off=Math.abs(ndc.x)>1||Math.abs(ndc.y)>1;c.edgeX=ndc.x;c.edgeY=ndc.y;
-    c.offT=c.off?c.offT+dt:Math.max(0,c.offT-dt*2);
+    // while the start fence stands nobody is counted off screen either: the start is for getting away, not for dropping out
+    c.offT=c.off&&!fenceUp()?c.offT+dt:Math.max(0,c.offT-dt*2);
     if(practice){
       if(c.crashed){if(c.crashT>.85)respawn(c)}
       else if(c.offT>graceOf(c)&&!c.falling){statsDeath(c,'offscreen');respawn(c)}

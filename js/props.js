@@ -104,3 +104,40 @@ function skidQuad(ax,az,cx,cz,y){
 }
 function clearSkids(){skPos.fill(0);skGeo.attributes.position.needsUpdate=true}
 
+// the temporary start fence (fenceAt in js/road.js): low red and white barrier boards on the open edges of the first
+// stretch from the grid. Rebuilt whenever the grid moves; it stands through the countdown and sinks into the road
+// START.fenceT seconds after GO.
+const fenceMat=new THREE.MeshPhongMaterial({vertexColors:true,flatShading:true,shininess:0,specular:0});
+let fenceMesh=null,fenceKey='',fenceDrop=0;
+function buildFence(){
+  if(fenceMesh){scene.remove(fenceMesh);fenceMesh.geometry.dispose();fenceMesh=null}
+  if(!(START.fence>0))return;
+  const pos=[],col=[],c=new THREE.Color(),H=1.45,B=.2;
+  const push=(p,k)=>{pos.push(p[0],p[1],p[2]);col.push(c.r,c.g,c.b)};
+  const quad=(a,b,d,e)=>{for(const p of[a,b,d,a,d,e])push(p)};
+  const at=(i,o,y)=>[PX[i]+NX[i]*o,PY[i]+y,PZ[i]+NZ[i]*o];
+  const ahead=Math.ceil(START.fence/SPACING),back=Math.ceil(START.row*1.5+6);
+  for(let k=-back;k<ahead;k++){
+    const i=wrapI(lastBase+k),j=wrapI(i+1);
+    if(RAIL[i]||RAIL[j]||!fenceSpan(i)||!fenceSpan(j))continue;
+    for(const s of[-1,1]){
+      const oi=s*(HW[i]-.35),oj=s*(HW[j]-.35);
+      c.set(Math.floor((k+400)/3)%2?0xd8342c:0xf4efe4).convertSRGBToLinear();
+      quad(at(i,oi,B),at(j,oj,B),at(j,oj,H),at(i,oi,H));                  // the board, seen from both sides
+      quad(at(i,oi,H),at(j,oj,H),at(j,oj,B),at(i,oi,B));
+      if(k%4===0){c.set(0x2c3037).convertSRGBToLinear();const w=.16,o2=oi-s*.08; // a post
+        quad(at(i,o2-w,0),at(i,o2+w,0),at(i,o2+w,H+.15),at(i,o2-w,H+.15));quad(at(i,o2+w,0),at(i,o2-w,0),at(i,o2-w,H+.15),at(i,o2+w,H+.15))}
+    }
+  }
+  if(!pos.length)return;
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();
+  fenceMesh=new THREE.Mesh(g,fenceMat);fenceMesh.castShadow=true;scene.add(fenceMesh);
+}
+function fenceSync(dt){
+  const show=START.fence>0&&!battle&&!practice&&!trial&&(state==='countdown'||state==='race'||state==='roundover');
+  const key=show?N+':'+PX[0]+':'+lastBase:'';
+  if(key!==fenceKey){fenceKey=key;if(show)buildFence();else if(fenceMesh){scene.remove(fenceMesh);fenceMesh.geometry.dispose();fenceMesh=null}fenceDrop=0}
+  if(!fenceMesh)return;
+  fenceDrop=fenceUp()?0:Math.min(1,fenceDrop+dt*2.5);   // sinks into the road over 0.4 s
+  fenceMesh.visible=fenceDrop<1;fenceMesh.position.y=-1.3*fenceDrop*fenceDrop;
+}
