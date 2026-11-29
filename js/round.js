@@ -12,6 +12,12 @@ function reach(th){
   const s=Math.sin(th),c=1/Math.tan(th);
   return{x:Math.tan(HALF_FOV),top:s*(1/Math.tan(Math.max(3*DEG,th-HALF_FOV))-c),bot:s*(c-1/Math.tan(th+HALF_FOV))};
 }
+// which way the road runs around sample i, as a camera yaw: the heading averaged from a little behind to well ahead,
+// so the view leans into a bend before the leader gets there and does not swing with every wiggle
+function roadYaw(i){
+  let x=0,z=0;for(let k=-Math.round(CAM.turn.behind/SPACING);k<=CAM.turn.ahead/SPACING;k+=2){const j=wrapI(i+k);x+=TX[j];z+=TZ[j]}
+  return CAM.turn.on&&(x||z)?Math.atan2(x,z):Math.PI;
+}
 // the car the round-end shot rides behind: the winner while it is still on the road
 function winnerShot(){
   if(state!=='roundover'&&state!=='matchover')return null;
@@ -28,7 +34,7 @@ function frameCamera(dt){
   if(win){winCar=win;const sp=Math.hypot(win.vx,win.vz),hd=sp>4?Math.atan2(win.vx,win.vz):win.h;
     winOrbit=state==='matchover'?winOrbit+dt*.35:0;
     winYaw+=wrapA(hd+winOrbit-winYaw)*Math.min(1,dt*3)}
-  else if(camWin<.01){winYaw=Math.PI;winOrbit=0}
+  else if(camWin<.01){winYaw=camYaw;winOrbit=0}
   if(state==='countdown'){ // the starting grid: frame all the cars, close and low
     let x=0,z=0,n=0;for(const c of cars)if(c.alive){x+=c.x;z+=c.z;n++}
     const i=leader.idx;
@@ -37,19 +43,22 @@ function frameCamera(dt){
     return;
   }
   const i=leader.idx,lx=leader.x+TX[i]*5+leader.vx*.22,lz=leader.z+TZ[i]*5+leader.vz*.22;
+  if(CAM.turn.on)camYaw+=wrapA(roadYaw(i)-camYaw)*Math.min(1,dt*CAM.turn.rate);
+  // the screen's axes on the ground: right (rx,rz) and down (dx,dz); the top of the screen faces camYaw
+  const rx=-Math.cos(camYaw),rz=Math.sin(camYaw),dx=-Math.sin(camYaw),dz=-Math.cos(camYaw);
   // late in a round the widest view closes in, so somebody has to drop out
   const wide=Math.max(41,CAM.wide-(!practice&&!trial&&roundTime>25?(roundTime-25)*1.4:0)),base=Math.min(CAM.base,wide);
   const R=reach(tiltFor(camD)),k=CAM.leadKeep,ax=R.x*CAM.margin*Math.max(1,camera.aspect),aT=R.top*CAM.margin,aB=R.bot*CAM.margin;
-  let minx=0,maxx=0,minz=0,maxz=0; // spread of the other cars, measured from the leader's look point
-  for(const c of cars)if(c.alive&&!c.falling&&c!==leader){
-    minx=Math.min(minx,c.x-lx);maxx=Math.max(maxx,c.x-lx);minz=Math.min(minz,c.z-lz);maxz=Math.max(maxz,c.z-lz)}
+  let minx=0,maxx=0,minz=0,maxz=0; // spread of the other cars across (x) and down (z) the screen, from the leader's look point
+  for(const c of cars)if(c.alive&&!c.falling&&c!==leader){const ox=c.x-lx,oz=c.z-lz,u=ox*rx+oz*rz,w=ox*dx+oz*dz;
+    minx=Math.min(minx,u);maxx=Math.max(maxx,u);minz=Math.min(minz,w);maxz=Math.max(maxz,w)}
   // shortest distance at which everyone fits while the leader stays inside the middle part of the screen
   const D=clamp(Math.max((maxx-minx)/2/ax,Math.max(maxx,-minx)/(ax*(1+k)),(maxz-minz)/(aT+aB),maxz/(aB+k*aT),-minz/(aT+k*aB)),base,wide);
   // pan toward the middle of the pack, as far as the leader's share of the screen allows
   const ox=clamp((minx+maxx)/2,-ax*D*k,ax*D*k),oz=clamp((maxz*aT+minz*aB)/(aT+aB),-aB*D*k,aT*D*k);
   // the look point rides the leader's road height, half-way toward the pack's, so the view eases over hills and bridges
   let gy=0,gn=0;for(const c of cars)if(c.alive&&!c.falling){gy+=c.gy;gn++}
-  camLook.set(lx+ox,gn?(leader.gy+gy/gn)/2:leader.gy,lz+oz);
+  camLook.set(lx+ox*rx+oz*dx,gn?(leader.gy+gy/gn)/2:leader.gy,lz+ox*rz+oz*dz);
   camT.x+=(camLook.x-camT.x)*Math.min(1,dt*4);camT.z+=(camLook.z-camT.z)*Math.min(1,dt*4);camT.y+=(camLook.y-camT.y)*Math.min(1,dt*1.6);
   camD+=(D-camD)*Math.min(1,dt*2.5);
 }

@@ -171,7 +171,7 @@ In classic and grand prix the cars line up on a staggered grid, each one half a 
 
 ## Camera
 
-In classic the camera follows the leader. When cars spread out it pans back toward the pack and rises, so being a bit too fast or too slow widens the view before it costs anyone the round. A car that leaves the screen gets a countdown badge at the screen edge and is out after 2 seconds off screen. Getting back in view cancels the countdown. Late in a round the widest view closes in, so somebody has to drop out. In battle each view follows its own car and looks a little ahead of it.
+In classic the camera follows the leader and turns with the road, so the way ahead always points up the screen; it leans into a bend a little before the leader gets there. When cars spread out it pans back toward the pack and rises, looking more steeply down, so being a bit too fast or too slow widens the view before it costs anyone the round. A car that leaves the screen gets a countdown badge at the screen edge and is out after 2 seconds off screen. Getting back in view cancels the countdown. Late in a round the widest view closes in, so somebody has to drop out. In battle each view follows its own car and looks a little ahead of it.
 
 ## Tracks
 
@@ -183,6 +183,7 @@ The **Track** button cycles through six hand-made tracks and Random. Every track
 - **Pretzel** has three lobes in a row and two bridges. You go up over the right-hand bridge, round the right lobe and under it, through the middle, under the left-hand bridge, and climb the left lobe to cross over it. Lots of up and down, and the bridge approaches are fenced.
 - **Leap** climbs to a high mesa that ends in a hump, right where the road ducks down into a narrow fenced canyon bend. Brake and take the bend, or hit the hump at top speed and fly across the canyon onto the low road on the far side, which skips about a fifth of the lap. The jump comes down across the low road, so that stretch has a fence on its far side to catch the slide. Anything much slower than top speed drops into the canyon.
 - **Switchback** climbs the outside and then zigzags down a hillside through two hairpins. Just before each hairpin the next terrace runs right below the open edge: drop onto it to skip the hairpin, or miss it and fall to the valley.
+- **Frost Pier** is a flat, simple harbour loop: along the quay, out along one long, narrow pier with no fences, round its head and back, then along the inner quay. No hills or bridges, and only about six cars of road with water either side, so a nudge on the pier ends the round. It looks its part with the Winter look.
 - **Random** generates a new figure-8 for every match from a seed shown in the lobby; **New track** re-rolls it. Every random track gets rolling hills. Where it crosses itself there is usually a bridge and sometimes a flat crossroads, and about half of them get a hump. When two stretches happen to run side by side at different heights, that is a drop like the one on Ridge.
 
 How height works:
@@ -202,7 +203,7 @@ All tuning numbers live in four tables in `js/core.js`:
 - `SPECS`: one row per car (top speed, acceleration, grip, drift grip, mass, boost length, collider size).
 - `FEEL`: shared settings (steering response, drift-boost timing, collision bounce, how long a hit loosens grip, how hard hills pull).
 - `START`: the start of a classic round: grid row spacing and stagger, and how long and how far the start fence stands.
-- `CAM`: camera height when the pack is tight and when it is spread out, how much of the screen the pack may fill, and the off-screen grace time in seconds.
+- `CAM`: camera height when the pack is tight and when it is spread out, how much of the screen the pack may fill, how the view turns with the road (`turn`, set `on:false` for a view with north always at the top), and the off-screen grace time in seconds.
 
 `node tools/startcheck.js` checks the start of classic rounds. It plays classic rounds in headless Chromium on every track with four hard CPU drivers, four normal ones, and a mixed field (a beginner and an average driver on the persona driver model, plus two normal CPUs), and for every car that goes out it records when, how, and whether a car or a weapon touched it just before. It prints the share of knock-outs in the first 6 seconds per track. Options: `--rounds 100`, `--tracks classic,leap`, `--scen cpu,normal,mixed`, `--early 6`, `--json file`, and `--start '{"fence":0}'` to try other `START` numbers. 100 rounds per track and field take about two and a half minutes.
 

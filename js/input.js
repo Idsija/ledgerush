@@ -66,10 +66,12 @@ function readInput(c){
     const mag=Math.hypot(ax,ay);return mag<.35?{thr:-b(6).value,steer:0,hb,item}:pointInput(c,ax,ay,Math.min(1,mag*1.2),hb,item)}
   return{thr:Math.max(b(7).value,b(0).pressed?1:0,b(12).pressed?1:0)-Math.max(b(6).value,b(13).pressed?1:0),steer:Math.abs(ax)<.15?0:ax,hb,item};
 }
-// "point the way" steering: hold the direction on screen you want to go (screen right = +x, screen down = +z)
+// "point the way" steering: hold the direction on screen you want to go. The shared view turns with the road
+// (camYaw), so the stick is turned the same way; a battle view for these players always faces north (yaw PI).
 function pointInput(c,x,y,mag,hb,item){
   if(!x&&!y)return{thr:0,steer:0,hb,item};
-  const diff=wrapA(Math.atan2(x,y)-c.h);
+  const yaw=battle?Math.PI:camYaw,cy=Math.cos(yaw),sy=Math.sin(yaw);
+  const diff=wrapA(Math.atan2(-x*cy-y*sy,x*sy-y*cy)-c.h);
   return{thr:mag*(Math.abs(diff)>2.2?.4:1),steer:clamp(-diff*2.8,-1,1),hb,item};
 }
 function rumble(c,strength,ms){
