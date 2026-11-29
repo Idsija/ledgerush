@@ -233,6 +233,30 @@ test.describe('browser', { skip }, () => {
     }
   });
 
+  test('a round restarts on a straight stretch with the view straight behind the grid, and lifts gently after GO', async () => {
+    for (const track of ['classic', 'leap', 'pier']) {
+      const page = await race(track, [0, 1, 2, 3], 'race', { 'lr2-theme': 'day' });
+      const r = await page.evaluate(() => {
+        let worst = 0, far = 0, fwd = 0;
+        for (let b = 40; b < N; b += 37) {
+          startRound(b);
+          const moved = wrapI(b - lastBase); if (moved > N / 2) fwd = Math.max(fwd, N - moved); else far = Math.max(far, moved);
+          for (const c of cars) worst = Math.max(worst, Math.abs(wrapA(camYaw - c.h)));
+        }
+        startRound(0); const at0 = lastBase;
+        while (state === 'countdown') { update(STEP); frameCamera(STEP); }
+        const D = []; for (let k = 0; k < 3; k++) { for (let t = 0; t < 1; t += STEP) { update(STEP); frameCamera(STEP); } D.push(camD); }
+        return { worst: worst * 180 / Math.PI, far, fwd, at0, D, grid: CAM.grid, base: CAM.base, search: START.search };
+      });
+      assert.ok(r.worst < 18, `${track}: no car on a restart grid faces more than ${r.worst.toFixed(0)} degrees off the view`);
+      assert.ok(r.far <= r.search && r.fwd <= 80, `${track}: the grid only moves back (${r.far}), or forward off a crossing (${r.fwd})`);
+      assert.equal(r.at0, 0, `${track}: the first round still starts under the gantry`);
+      assert.ok(r.D[0] > r.grid && r.D[0] < r.base - 6 && r.D[2] >= r.base - 1, `${track}: the view lifts over a few seconds: ${r.D.map(d => d.toFixed(0))}`);
+      assert.deepEqual(page.errors, []);
+      await page.close();
+    }
+  });
+
   test('a low random track sits at sea level on a quay, tells guests so, and a high one stands over the valley as before', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-track': 'random', 'lr2-mode': 'practice' } });
     const r = await page.evaluate(() => {
