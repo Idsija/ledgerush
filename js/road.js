@@ -312,8 +312,9 @@ function buildEdges(){
   const quad=(a,b,d,e,color,dir)=>{tri(a,b,d,color,dir);tri(a,d,e,color,dir)};
   const pt=(i,o,y=0)=>[PX[i]+NX[i]*o,PY[i]+y,PZ[i]+NZ[i]*o],UP=[0,1,0];
   // down to the ground or the water at that spot; in the toy looks the floor is far below, so the bank is a slab
-  const foot=(i,o)=>{const q=pt(i,o);return TH.toy?[q[0],q[1]-3,q[2]]:[q[0],Math.min(groundAt(q[0],q[2]).y,q[1]-2.05)-1.5,q[2]]};
-  const LAND=TH.snow?0xe9eef2:TH.ground[2],LAND2=TH.snow?0xdde5ea:TH.ground[1],BANK=TH.snow?0x8b959c:0x7a6248,QUAY=TH.snow?0x7f8990:0x858078,QUAY2=TH.snow?0x6f7980:0x74706a;
+  const foot=(i,o)=>{const q=pt(i,o);return TH.toy&&seaY===null?[q[0],q[1]-3,q[2]]:[q[0],Math.min(groundAt(q[0],q[2]).y,q[1]-2.05)-1.5,q[2]]};
+  const LAND=TH.snow?0xe9eef2:TH.ground[2],LAND2=TH.snow?0xdde5ea:TH.ground[1],BANK=TH.snow?0x8b959c:0x7a6248,QUAY=TH.wood?0xd8b07b:TH.toy?0xe07a2a:TH.snow?0x7f8990:0x858078,QUAY2=TH.wood?0xc99f68:TH.toy?0xcf6c22:TH.snow?0x6f7980:0x74706a;
+  const WALL=TH.wood?0xd8b07b:TH.toy?0x2f6fd0:0xc89b62,WALL_TOP=TH.wood?0xe6c796:TH.toy?0x4f8be6:0xe4c28f; // a wall on one side, in the look's own colours
   for(let i=0;i<N;i++){
     const j=(i+1)%N;
     for(const s of[-1,1]){
@@ -325,13 +326,13 @@ function buildEdges(){
         quad(pt(i,s*(oi-.9),1.3),pt(j,s*(oj-.9),1.3),pt(j,s*oj,1.3),pt(i,s*oi,1.3),0x2c3037,UP);
         quad(pt(i,s*oi,1.3),pt(j,s*oj,1.3),foot(j,s*oj),foot(i,s*oi),BANK,out);                                   // the bank under it
       }else{
-        if(e===1&&!RAIL[i]&&!TH.toy){ // a wall on this side only (walls on both sides are drawn with the road)
+        if(e===1&&!RAIL[i]){ // a wall on this side only (walls on both sides are drawn with the road)
           const r1=hi-.42,r2=hj-.42,H=1.25;
-          quad(pt(i,s*r1),pt(j,s*r2),pt(j,s*r2,H),pt(i,s*r1,H),0xc89b62,inw);
-          quad(pt(i,s*r1,H),pt(j,s*r2,H),pt(j,s*hj,H),pt(i,s*hi,H),0xe4c28f,UP);
-          quad(pt(i,s*hi),pt(j,s*hj),pt(j,s*hj,H),pt(i,s*hi,H),0xc89b62,out);
+          quad(pt(i,s*r1),pt(j,s*r2),pt(j,s*r2,H),pt(i,s*r1,H),WALL,inw);
+          quad(pt(i,s*r1,H),pt(j,s*r2,H),pt(j,s*hj,H),pt(i,s*hi,H),WALL_TOP,UP);
+          quad(pt(i,s*hi),pt(j,s*hj),pt(j,s*hj,H),pt(i,s*hi,H),WALL,out);
         }
-        if(SOLID&&!TH.toy)quad(pt(i,s*hi,-2.05),pt(j,s*hj,-2.05),foot(j,s*hj),foot(i,s*hi),Math.floor(i/6)%2?QUAY:QUAY2,out); // the quay wall
+        if(SOLID)quad(pt(i,s*hi,-2.05),pt(j,s*hj,-2.05),foot(j,s*hj),foot(i,s*hi),Math.floor(i/6)%2?QUAY:QUAY2,out); // the quay wall
       }
     }
     // where land starts or stops, close the end of the strip

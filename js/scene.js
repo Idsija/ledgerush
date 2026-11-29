@@ -124,8 +124,9 @@ function hillY(x,z){return stepPlyY(Math.min(rawNordicY(x,z),capAt(x,z)))}
 // a track that sits just above the sea (META in js/track.js) floods the land up to seaY: only the far hills stay dry.
 // A dry scenery (the desert) has no water at all unless the track brings its own sea.
 let seaY=null;
-const waterLevel=()=>TH.toy?WATER_Y:seaY!==null?seaY:TH.dry?-999:WATER_Y;
+const waterLevel=()=>seaY!==null?seaY:TH.toy?WATER_Y:TH.dry?-999:WATER_Y;
 function groundAt(x,z){
+  if(TH.toy&&seaY!==null)return{y:seaY,water:true,onBoard:true}; // a sea-level track in a toy look stands in a sheet of blue water
   if(TH.wood)return woodGround(x,z); // terraced hills on a board (js/wood.js)
   if(TH.toy)return{y:TOY_FLOOR,water:toyRiver(x,z),onBoard:true}; // the playroom floor is flat, with a strip of toy river (js/toy.js)
   const h=hillY(x,z),wy=waterLevel();
@@ -298,7 +299,7 @@ function shapeGround(T){
   pos.needsUpdate=true;groundGeo.computeVertexNormals();groundGeo.computeBoundingSphere();
   return true;
 }
-function placeWater(){water.position.y=waterLevel();if(!TH.toy)water.visible=water.position.y>-900}
+function placeWater(){water.position.y=waterLevel();water.visible=TH.toy?seaY!==null:water.position.y>-900}
 const ground=new THREE.Mesh(groundGeo,new THREE.MeshLambertMaterial({vertexColors:true,map:grassTex}));
 ground.receiveShadow=true;scene.add(ground);
 // shore, valley floor, mid slopes and hill tops (with warm birch-plywood edge strata on vertical contour steps)
