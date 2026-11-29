@@ -544,6 +544,26 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('the PS1 pixel slider sets how many rows the small picture has, is kept between visits and only shows with the PS1 look', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-look': 'ps1', 'lr2-pxrows': 240 } });
+    const r = await page.evaluate(() => {
+      const res = () => postMat.uniforms.res.value.y, r = document.getElementById('pxr'), shown = () => !document.getElementById('pxs').hidden;
+      const out = { start: res(), slider: +r.value, shown: shown() };
+      r.value = 500; r.dispatchEvent(new Event('input'));
+      out.moved = res(); out.saved = localStorage.getItem('lr2-pxrows');
+      setPxRows(9999); out.capped = res(); // 720 rows, but the 640 tall window only has 640
+      setPxRows(5); out.floor = pxRows;
+      document.getElementById('fx').click(); out.cleanShown = shown();
+      document.getElementById('fx').click(); out.backShown = shown();
+      return out;
+    });
+    assert.deepEqual(r, { start: 240, slider: 240, shown: true, moved: 500, saved: '500', capped: 640, floor: 180, cleanShown: false, backShown: true });
+    const fresh = await openGame(browser, server.url + '/', { store: { 'lr2-look': 'ps1' } });
+    assert.equal(await fresh.evaluate(() => postMat.uniforms.res.value.y), 360, 'a first visit starts a little smoother than the old 300 rows');
+    assert.deepEqual(page.errors, []); assert.deepEqual(fresh.errors, []);
+    await page.close(); await fresh.close();
+  });
+
   test('the playroom: toy cars from Blender, block and book stacks under the road, a flat floor, the same camera as everywhere else, and back again', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-look': 'ps1' } });
     const r = await page.evaluate(() => {
