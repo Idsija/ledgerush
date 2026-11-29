@@ -32,7 +32,7 @@ const FEEL={
   driftMax:1.6,      // charge cap
   boostBase:.35,boostExtra:.5, // boost seconds = (base + extra * charge) * spec.boost
   boostSpeed:1.28,boostAccel:1.9,
-  restitution:.8,bumpKick:3,   // collision bounciness and the extra arcade shove
+  restitution:.8,bumpKick:3.8, // collision bounciness and the extra arcade shove (raised with the road width, so a shove still reaches the edge)
   spinDamp:5,        // how fast tyres kill a spin from a hit (1/s)
   knockGrip:.25,     // grip multiplier for a moment after a hard hit, so shoves carry
   hill:.45};         // how much hills pull on a car (1 = full gravity along the slope)
