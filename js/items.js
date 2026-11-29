@@ -100,8 +100,8 @@ function ledgeSave(c){
 const ASSIST={save:5,zone:3,push:26};
 function assistKeep(c,dt){
   if(!c.assist||trial||c.y-c.gy>1)return;
-  const i=c.idx;if(railAt(i))return;
-  const lat=(c.x-PX[i])*NX[i]+(c.z-PZ[i])*NZ[i],room=HW[i]-Math.abs(lat);if(room>ASSIST.zone)return;
+  const i=c.idx,lat=(c.x-PX[i])*NX[i]+(c.z-PZ[i])*NZ[i];if(barrierAt(i,lat))return;
+  const room=HW[i]-Math.abs(lat);if(room>ASSIST.zone)return;
   const s=Math.sign(lat),k=1-Math.max(0,room)/ASSIST.zone,out=(c.vx*NX[i]+c.vz*NZ[i])*s; // out > 0: sliding toward the edge
   const dv=(out>0?out*Math.min(1,dt*8*k):0)+ASSIST.push*k*dt;
   c.vx-=NX[i]*s*dv;c.vz-=NZ[i]*s*dv;
@@ -184,7 +184,7 @@ function updateShot(s,dt){
       const top=surfY(sup,s.x,s.z)+.9;
       if(top>s.y+1.6){s.dead=true;emit('sparks',s.x,s.z);break} // into the side of a hill
       s.y=Math.max(top,s.y-8*dt/2); // climbs with the road, flies straight off a crest
-      if(RAIL[sup]&&Math.abs(lat)>HW[sup]-.35){s.dead=true;emit('sparks',s.x,s.z);break}
+      if(edgeOf(sup,lat)===1&&Math.abs(lat)>HW[sup]-.35){s.dead=true;emit('sparks',s.x,s.z);break}
     }else s.y-=8*dt/2;
     for(const c of cars){
       if(c===s.owner||!c.alive||c.falling||Math.abs(c.y+.6-s.y)>1.5||carDist2(c,s.x,s.z)>(c.cr+.45)**2)continue;

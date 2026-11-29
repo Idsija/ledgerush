@@ -14,13 +14,13 @@ function drive(c,inp,dt){
   }
   let vf=c.vx*fx+c.vz*fz,vr=c.vx*rx+c.vz*rz;
   const boosting=c.boostT>0,slick=c.slickT>0;
-  const fire=c.flameT>0,maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1)*(fire?FLAME.boost:1); // a flamethrower pushes you along a little
+  const fire=c.flameT>0,rough=!!c.rough,maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1)*(fire?FLAME.boost:1)*(rough?FEEL.rough:1); // a flamethrower pushes you along a little
   const thr=boosting&&inp.thr>=0?Math.max(inp.thr,.7):inp.thr;
   if(thr>0){const k=Math.max(0,vf)/maxV;vf+=S.accel*(boosting?FEEL.boostAccel:fire?FLAME.accel:1)*thr*dt*Math.max(0,1-k*k)} // strong pull that tapers late
   else if(thr<0){if(vf>1)vf+=thr*S.brake*dt;else vf=Math.max(-15,vf+thr*30*dt)}
   else vf-=vf*1.1*dt;
   vf-=vf*.12*dt;
-  if(vf>maxV)vf-=(vf-maxV)*Math.min(1,2.5*dt);
+  if(vf>maxV)vf-=(vf-maxV)*Math.min(1,(rough?4:2.5)*dt); // rough ground beside the road drags a car down quickly
   const drift=inp.hb&&Math.abs(vf)>6,auth=Math.max(.35,Math.min(1,Math.abs(vf)/6))*(vf<-.5?-1:1);
   c.h-=c.steer*(drift?S.driftTurn:S.turn)*auth*dt*(1-Math.abs(vf)/maxV*FEEL.speedSteer)*(slick?.3:1);
   c.h+=c.w*dt;c.w*=Math.exp(-(slick?1.2:FEEL.spinDamp)*dt);
@@ -116,20 +116,23 @@ function track(b,dt){
   if(b.crate){b.h+=b.w*dt;b.w*=Math.exp(-3*dt)}
   trackProg(b,nearest(b.x,b.z,b.idx,25),false);
   // Support: progress stays on b.idx; at a flat crossroads the other arm (at the same height) holds the car up too
-  let sup=b.idx,lat=(b.x-PX[sup])*NX[sup]+(b.z-PZ[sup])*NZ[sup],hw=HW[sup];
-  if(Math.abs(lat)>hw+.2){
+  let sup=b.idx,lat=(b.x-PX[sup])*NX[sup]+(b.z-PZ[sup])*NZ[sup];
+  if(Math.abs(lat)>extOf(sup,lat)+.2){
     const alt=deckAt(b.x,b.z,b.gy-1.2,b.gy+1.2);
-    if(alt>=0){sup=alt;lat=(b.x-PX[alt])*NX[alt]+(b.z-PZ[alt])*NZ[alt];hw=HW[alt]}
+    if(alt>=0){sup=alt;lat=(b.x-PX[alt])*NX[alt]+(b.z-PZ[alt])*NZ[alt]}
   }
-  let onDeck=Math.abs(lat)<=hw+.2;
-  const lim=hw-.35-b.rr,sy=surfY(sup,b.x,b.z);
-  if(railAt(sup)&&Math.abs(lat)>lim&&y0-sy<2){
+  const hw=HW[sup];
+  let onDeck=Math.abs(lat)<=extOf(sup,lat)+.2;
+  // held by a wall, the start fence, or the barrier at the far side of a strip of land
+  const bar=barrierAt(sup,lat),lim=bar-.35-b.rr-(bar>hw?.9:0),sy=surfY(sup,b.x,b.z);
+  if(bar&&Math.abs(lat)>lim&&y0-sy<2){
     const sg=Math.sign(lat),push=Math.abs(lat)-lim;
     b.x-=NX[sup]*sg*push;b.z-=NZ[sup]*sg*push;
     const vn=(b.vx*NX[sup]+b.vz*NZ[sup])*sg;
     if(vn>0){b.vx-=NX[sup]*sg*vn*1.35;b.vz-=NZ[sup]*sg*vn*1.35;if(vn>8){shake=Math.min(1,shake+vn/50);rumble(b,vn/30,120);if(!b.crate)emit('snd',1,b.x,b.z,vn)}}
     onDeck=true;
   }
+  b.rough=onDeck&&Math.abs(lat)>hw+.3; // off the road, on the rough ground beside it
   b.overRoad=onDeck;
   if(onDeck){
     if(!air){

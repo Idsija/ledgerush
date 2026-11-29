@@ -147,6 +147,33 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('frost pier: land beside the road slows a car and its barrier holds it, the pier side still drops into the sea', async () => {
+    const page = await race('pier', [0], 'practice', { 'lr2-theme': 'winter' });
+    const r = await page.evaluate(() => {
+      const c = cars[0], lat = () => (c.x - PX[c.idx]) * NX[c.idx] + (c.z - PZ[c.idx]) * NZ[c.idx];
+      let k = 0; while (k < N && !((EL[k] === 2 || ER[k] === 2) && [-10, 10].every(d => EL[(k + d + N) % N] === EL[k] && ER[(k + d + N) % N] === ER[k]))) k++;
+      const sg = ER[k] === 2 ? 1 : -1, other = sg > 0 ? EL[k] : ER[k];
+      place(c, k, .8 * sg); c.vx = NX[k] * 25 * sg; c.vz = NZ[k] * 25 * sg;
+      let fell = false, out = 0, rough = false;
+      for (let t = 0; t < 1.5; t += STEP) { track(c, STEP); if (c.falling) fell = true; rough = rough || !!c.rough; out = Math.max(out, lat() * sg - HW[c.idx]); }
+      // flat out along the rough ground
+      c.vx = TX[c.idx] * 5; c.vz = TZ[c.idx] * 5; c.h = Math.atan2(TX[c.idx], TZ[c.idx]);
+      let v = 0; for (let t = 0; t < 2; t += STEP) { c.rough = true; drive(c, { thr: 1, steer: 0, hb: false }, STEP); v = Math.hypot(c.vx, c.vz); }
+      // and off the pier, where both sides are open
+      let p = 0; while (p < N && !(EL[p] === 0 && ER[p] === 0 && !fenceAt(p) && EL[(p + 12) % N] === 0 && EL[(p + N - 12) % N] === 0)) p += 3;
+      place(c, p, .8); c.vx = NX[p] * 15; c.vz = NZ[p] * 15; c.falling = false;
+      let fellAt = -1; for (let t = 0; t < 4 && !c.crashed; t += STEP) { track(c, STEP); if (c.falling && fellAt < 0) fellAt = t; }
+      return { k, p, other, fell, out, rough, v, top: c.spec.maxV, fellAt, crashed: c.crashed, y: c.y, sea: waterLevel(), road: PY[p] };
+    });
+    assert.ok(r.k < 2000 && r.p < 2000, 'found a land edge and an open pier');
+    assert.equal(r.fell, false, 'the barrier held');
+    assert.ok(r.rough && r.out > 3 && r.out <= 12, `the car ran ${r.out.toFixed(1)} m onto the land`);
+    assert.ok(r.v < r.top * .62 && r.v > r.top * .3, `slow on rough ground: ${r.v.toFixed(1)} of ${r.top}`);
+    assert.ok(r.fellAt >= 0 && r.fellAt < .6 && r.crashed, 'off the pier into the sea');
+    assert.ok(r.road - r.sea < 4, `the pier stands low over the water (${(r.road - r.sea).toFixed(1)} m)`);
+    await page.close();
+  });
+
   test('a car that drives off an open edge falls and crashes on the ground below', async () => {
     const page = await race('classic', [0]);
     const r = await page.evaluate(() => {

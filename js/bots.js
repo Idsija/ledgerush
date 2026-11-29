@@ -30,7 +30,7 @@ const planNow=()=>botPlan&&botPlan.px===PX?botPlan:(botPlan=makePlan());
 function makePlan(){
   const n=N,w=i=>(i%n+n)%n,off=new Float32Array(n),lim=new Float32Array(n);
   // how far from the middle the line may go: closer to a wall than to an open drop
-  for(let i=0;i<n;i++)lim[i]=Math.max(0,HW[i]-(RAIL[i]?2:2.9));
+  for(let i=0;i<n;i++)lim[i]=Math.max(0,HW[i]-(SAFE[i]?2:2.9));
   for(let i=0;i<n;i++)if(CROSS[i])lim[i]=Math.min(lim[i],HW[i]-3.2);
   // minimum-curvature line: pull each point toward the middle of its neighbours, a few samples apart
   const lx=i=>PX[i]+NX[i]*off[i],lz=i=>PZ[i]+NZ[i]*off[i];
@@ -63,7 +63,7 @@ function makePlan(){
         if(y>PY[j]+.15){air=true;continue}
         if(!air){if(t>.2)return true;continue} // never left the road
         const lt=(x-PX[j])*NX[j]+(z-PZ[j])*NZ[j];
-        return Math.abs(lt)<HW[j]-(RAIL[j]?1.2:2.4)&&Math.abs(lt-off[j])<4&&hx*TX[j]+hz*TZ[j]>.93;
+        return Math.abs(lt)<HW[j]-(SAFE[j]?1.2:2.4)&&Math.abs(lt-off[j])<4&&hx*TX[j]+hz*TZ[j]>.93;
       }
       return false;
     };
@@ -76,7 +76,7 @@ function makePlan(){
     if(ks[i]<1/30)continue;
     let tot=0,k=0;while(k<60&&ks[w(i+k)]>1/45){tot+=ks[w(i+k)]*ds[w(i+k)];k++}
     const sg=Math.sign(TX[i]*TZ[w(i+6)]-TZ[i]*TX[w(i+6)]); // +1: the bend turns toward +N, so the outside is -N
-    let safe=true;for(let j=-4;j<k+8;j++){const q=w(i+j);if(!RAIL[q]&&HW[q]+sg*off[q]<10||ks[q]>1/12){safe=false;break}}
+    let safe=true;for(let j=-4;j<k+8;j++){const q=w(i+j);if(!SAFE[q]&&HW[q]+sg*off[q]<10||ks[q]>1/12){safe=false;break}}
     if(tot>.6&&safe)drift[i]=1;
   }
   // drops off an open edge that cut a corner: a lower road beside the edge, landing far enough ahead to be worth it and
@@ -85,7 +85,7 @@ function makePlan(){
   const cuts=[];
   for(const[u,l]of analyzeLoop({n,px:PX,pz:PZ,py:PY,tx:TX,tz:TZ,hw:HW}).ledges){
     const gain=w(l-u),side=Math.sign((PX[l]-PX[u])*NX[u]+(PZ[l]-PZ[u])*NZ[u]),dot=TX[u]*TX[l]+TZ[u]*TZ[l],flip=dot<-.7;
-    if(RAIL[u]||gain<(flip?50:30)||gain>n*SKIP-25||!flip&&dot<.7||PY[u]-PY[l]>CLEAR+5)continue;
+    if(SAFE[u]||gain<(flip?50:30)||gain>n*SKIP-25||!flip&&dot<.7||PY[u]-PY[l]>CLEAR+5)continue;
     const d=Math.abs((PX[l]-PX[u])*NX[u]+(PZ[l]-PZ[u])*NZ[u]),dy=PY[u]-PY[l];
     let c=cuts.find(q=>q.side===side&&q.flip===flip&&circDist(n,q.u1,u)<=6&&circDist(n,q.l,l)<n*.1);
     if(c){if(u!==c.u1){c.u1=u;c.l=l;c.d=d;c.dy=dy}c.gain=Math.max(c.gain,gain)}else cuts.push({u0:u,u1:u,l,side,gain,d,dy,flip});
@@ -116,7 +116,7 @@ function makePlan(){
     // the landing: on a road far enough round, heading roughly its way, with room to slide sideways on landing
     const leapAt=(v,turn)=>{const r=fly(w(i-25),i,v,turn);if(r.k<0)return null;
       const k=r.k,gain=w(k-i),lt=(r.x-PX[k])*NX[k]+(r.z-PZ[k])*NZ[k],dot=r.hx*TX[k]+r.hz*TZ[k],vl=(r.hx*NX[k]+r.hz*NZ[k])*v*.88;
-      const room=HW[k]-lt*Math.sign(vl)-(RAIL[k]?0:1.2);
+      const room=HW[k]-lt*Math.sign(vl)-(SAFE[k]?0:1.2);
       return gain>40&&gain<n*SKIP-25&&dot>-.3&&Math.abs(lt)<HW[k]-1&&room>8.5?{k,gain,dot,turn,room}:null};
     // of the ways off the edge that work at top speed, take the one that still works the slowest (the most forgiving)
     let top=null;
@@ -195,7 +195,7 @@ function botDrive(c){
       const dx=r.x-c.x,dz=r.z-c.z,d=Math.hypot(dx,dz),reach=battle?20:15;if(d>reach||d<1)continue;
       const ahead=(dx*fx+dz*fz)/d;if(ahead<.1)continue;
       const ri=r.idx,rl=(r.x-PX[ri])*NX[ri]+(r.z-PZ[ri])*NZ[ri],sg=Math.sign(rl);
-      if(railAt(ri)||CROSS[ri]||Math.abs(rl)<HW[ri]*(battle?.15:.3))continue; // only worth it next to an open drop
+      if(barrierAt(ri,rl)||CROSS[ri]||Math.abs(rl)<HW[ri]*(battle?.15:.3))continue; // only worth it next to an open drop
       if(Math.sign(rl-lat)!==sg)continue;                       // we must be on the inside of them
       const s=(Math.abs(rl)/HW[ri])*(c.m/r.m)*(battle?1.6:1)*(1.2-d/reach);
       if(s>bs){bs=s;best=r}
@@ -242,7 +242,7 @@ function botDrive(c){
     if(L.smart>.3)for(const m of mortars)if(m.owner!==c&&Math.abs(m.ty-c.gy)<3)look(m.tx,m.tz,MORTAR_R*.75); // get out of a landing ring
     for(const b of crates)if(b.alive&&!b.falling)look(b.x,b.z,1.2);
     if(blocks.length){
-      const j0=w(i+Math.round(Math.min(range,30)/SPACING)),mx=HW[j0]-(RAIL[j0]?1.5:2.2),lane=clamp(P.off[j0]+ai.pers,-mx,mx);
+      const j0=w(i+Math.round(Math.min(range,30)/SPACING)),mx=HW[j0]-(SAFE[j0]?1.5:2.2),lane=clamp(P.off[j0]+ai.pers,-mx,mx);
       const free=v=>blocks.every(b=>v<=b[0]||v>=b[1]);
       if(!free(lane)){
         let best=null;
@@ -266,7 +266,7 @@ function botDrive(c){
   }else if(ramming){
     const r=ai.ram,ri=r.idx,rl=(r.x-PX[ri])*NX[ri]+(r.z-PZ[ri])*NZ[ri],sg=Math.sign(rl);
     tx=r.x+r.vx*.18+NX[ri]*sg*1.2;tz=r.z+r.vz*.18+NZ[ri]*sg*1.2;
-    if(Math.abs(lat)>HW[i]-2.2&&Math.sign(lat)===sg&&!RAIL[i])ai.ramT=0; // about to follow them off: stop
+    if(Math.abs(lat)>HW[i]-2.2&&Math.sign(lat)===sg&&!SAFE[i])ai.ramT=0; // about to follow them off: stop
   }
   const dx=tx-c.x,dz=tz-c.z,dist=Math.max(2,Math.hypot(dx,dz));
   const alpha=wrapA(Math.atan2(dx,dz)-c.h);
@@ -280,7 +280,7 @@ function botDrive(c){
   // ---- speed: the plan's speed here and just ahead, less when off the line or close to an open edge ----
   let vt=Math.min(V[i],V[w(i+2)],V[w(i+5)]);
   const edge=HW[i]-Math.abs(lat),out=(c.vx*NX[i]+c.vz*NZ[i])*Math.sign(lat);
-  if(!RAIL[i]&&edge<2.2&&out>1&&!cutting)vt=Math.min(vt,sp-4);           // sliding toward a drop: scrub speed
+  if(!SAFE[i]&&edge<2.2&&out>1&&!cutting)vt=Math.min(vt,sp-4);           // sliding toward a drop: scrub speed
   if(Math.abs(alpha)>.8)vt=Math.min(vt,Math.max(12,S.maxV*.5));
   if(cutting)vt=cutting.flip?23:Math.max(vt,S.maxV*.6);
   if(leaping)vt=leapRun?Math.min(S.maxV*1.1,leaping.vmin+4.5):S.maxV;
@@ -328,7 +328,7 @@ function botWantsItem(c,P,L,V){
   const behind=(lo,hi,wide)=>rivals.some(o=>{const q=rel(o);return q.al<-lo&&q.al>-hi&&Math.abs(q.lt)<wide});
   const ahead=(lo,hi,wide)=>rivals.some(o=>{const q=rel(o);return q.al>lo&&q.al<hi&&Math.abs(q.lt)<wide});
   const hunted=missiles.some(p=>p.t===c&&!p.missed)||mortars.some(m=>m.owner!==c&&Math.hypot(m.tx-c.x,m.tz-c.z)<MORTAR_R+3);
-  const open=k=>{const o=cars[k];if(!o)return false;const i=o.idx,l=(o.x-PX[i])*NX[i]+(o.z-PZ[i])*NZ[i];return!RAIL[i]&&HW[i]-Math.abs(l)<3.5};
+  const open=k=>{const o=cars[k];if(!o)return false;const i=o.idx,l=(o.x-PX[i])*NX[i]+(o.z-PZ[i])*NZ[i];return!SAFE[i]&&HW[i]-Math.abs(l)<3.5};
   // nothing to brake for over the next stretch: a boost is not wasted
   let clear=true;for(let k=0;k<45;k+=3)if(V[w(c.idx+k)]<c.spec.maxV*.9){clear=false;break}
   const inLane=(x,z,r)=>{const dx=x-c.x,dz=z-c.z,al=dx*fx+dz*fz,lt=Math.abs(-dx*fz+dz*fx);return al>2&&al<12&&lt<r+1.5};

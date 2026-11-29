@@ -2,6 +2,12 @@
 // and the questions physics asks about it: nearest sample, road height, road under a point.
 // the current track, filled in by buildTrack
 let N=0,PX,PZ,PY,TX,TZ,NX,NZ,HW,RAIL,CROSS,CROSSINGS=[],BRIDGE;
+// what is beside the road at each sample, on the left (lat<0) and right (lat>0) of the way the lap runs:
+// 0 open (a drop), 1 a wall, 2 land (rough ground VERGE wide, then a barrier). RAIL is 1 where both sides are walls,
+// SAFE where neither side is a drop. SOLID: the road is the top of a quay or bank, not a deck on stilts.
+let EL,ER,SAFE,SOLID=false;
+const edgeOf=(i,lat)=>lat<0?EL[i]:ER[i];
+const extOf=(i,lat)=>HW[i]+(edgeOf(i,lat)===2?VERGE:0); // how far from the middle of the road there is something to drive on
 const trackGroup=new THREE.Group();scene.add(trackGroup);
 const TR_LEG_G=new THREE.CylinderGeometry(.62,.78,1,8);
 const TR_COL_G=new THREE.CylinderGeometry(.86,.86,.32,8);
@@ -14,22 +20,25 @@ const DEL_TIP_G=new THREE.BoxGeometry(.28,.32,.28);
 for(const g of[TR_LEG_G,TR_COL_G,TR_FT_G,TR_TIE_G,TR_PIN_G,TR_CAP_G,DEL_POST_G,DEL_TIP_G])SHARED_ARENA_GEOS.add(g);
 function buildTrack(T){
   N=T.n;PX=T.px;PZ=T.pz;PY=T.py;TX=T.tx;TZ=T.tz;NX=T.nx;NZ=T.nz;HW=T.hw;RAIL=T.rail;
+  EL=T.el?T.el.slice():Uint8Array.from(RAIL);ER=T.er?T.er.slice():Uint8Array.from(RAIL);SAFE=new Uint8Array(N);
+  SOLID=!!(typeof trackId!=='undefined'&&META[trackId]&&META[trackId].solid);
   const info=analyzeLoop(T,true);CROSSINGS=info.crossings;
   CROSS=new Uint8Array(N);BRIDGE=new Uint8Array(N);const yDeck=new Float32Array(N);
   for(const cx of CROSSINGS){
     if(cx.bridge){ // a railed bridge on the upper arm; the lower arm runs underneath untouched
-      for(let i=0;i<N;i++)if(circDist(N,i,cx.ci)<=26){RAIL[i]=1;BRIDGE[i]=1}
+      for(let i=0;i<N;i++)if(circDist(N,i,cx.ci)<=26){RAIL[i]=EL[i]=ER[i]=1;BRIDGE[i]=1}
       continue;
     }
     for(let i=0;i<N;i++){
       const dA=circDist(N,i,cx.ci),dB=circDist(N,i,cx.cj);
       if(dA<=18||dB<=18)CROSS[i]=1;
-      if(dA<=22||dB<=22)RAIL[i]=0; // never let walls jut into the crossroads
+      if(dA<=22||dB<=22)RAIL[i]=EL[i]=ER[i]=0; // never let walls jut into the crossroads
       // Lower the second crossing arm by 6cm across the overlap so the two decks never z-fight
       if(dB<=18)yDeck[i]=-.06;
       else if(dB<=22)yDeck[i]=-.06*(1-(dB-18)/4);
     }
   }
+  for(let i=0;i<N;i++){RAIL[i]=EL[i]===1&&ER[i]===1?1:0;SAFE[i]=EL[i]&&ER[i]?1:0}
   // True if world point (x,z) sits inside a non-adjacent arm of the track (used to suppress edges inside crossings)
   const insideOther=(x,z,i)=>{
     if(!CROSS[i])return false;
@@ -55,8 +64,8 @@ function buildTrack(T){
   const quad=(a,b,d,e,color,dir)=>{tri(a,b,d,color,dir);tri(a,d,e,color,dir)};
   const pt=(i,o,y=0)=>[PX[i]+NX[i]*o,y+PY[i]+yDeck[i],PZ[i]+NZ[i]*o];
   const UP=[0,1,0],DOWN=[0,-1,0];
-  if(TH.wood){woodRoad({pt,insideOther});buildScenery(T);return}
-  if(TH.toy){toyRoad({tri,quad,pt,insideOther,UP,DOWN,swap(){const o=[pos,col,uv];pos=[];col=[];uv=[];return o}});buildScenery(T);return}
+  if(TH.wood){woodRoad({pt,insideOther});buildEdges();buildScenery(T);return}
+  if(TH.toy){toyRoad({tri,quad,pt,insideOther,UP,DOWN,swap(){const o=[pos,col,uv];pos=[];col=[];uv=[];return o}});buildEdges();buildScenery(T);return}
   const DECK_A=0x343a41,DECK_B=0x2e343b,TRIM_TOP=0xdcb47e,TRIM_SIDE=0xc79960,TRIM_BOT=0x966d3d,RAIL_SIDE=0xc89b62,RAIL_TOP=0xe4c28f,CURB_R=0xd93c2e,CURB_W=0xf6efe0;
   for(let i=0;i<N;i++){
     const j=(i+1)%N,hi=HW[i],hj=HW[j];
@@ -141,7 +150,7 @@ function buildTrack(T){
     const dx=x-PX[j],dz=z-PZ[j];if(dx*dx+dz*dz<(HW[j]+2.5)**2)return true}return false};
   const bLegM=woodMat(0xdcb47e,.36),wTieM=woodMat(0x8e6438,.42),woodTr=[];
   for(let i=0;i<N;i+=18){
-    if(CROSS[i])continue;
+    if(CROSS[i]||SOLID)continue;
     const span=HW[i]*.56;
     if([-1,1].some(s=>onLower(PX[i]+NX[i]*s*span,PZ[i]+NZ[i]*s*span,i)))continue;
     const g=groundAt(PX[i],PZ[i]),gyRel=g.y-PY[i],h=Math.max(4,PY[i]-g.y-2),rot=Math.atan2(TX[i],TZ[i])+Math.PI/2;
@@ -191,7 +200,7 @@ function buildTrack(T){
     });
     trackGroup.add(dp,dt);
   }
-  buildScenery(T);
+  buildEdges();buildScenery(T);
 }
 // The playroom road: smooth dark track with red and white kerbs, glossy orange sides, blue guard rails on posts,
 // a chequered gantry, and stacks of toy blocks and books under it instead of trestles.
@@ -267,8 +276,8 @@ const slopeAt=i=>(PY[(i+1)%N]-PY[(i-1+N)%N])/(2*SPACING);
 // the road under (x,z) whose surface lies between heights lo and hi: the highest such sample, or -1
 function deckAt(x,z,lo,hi){
   let best=-1,by=-1e9;
-  for(let i=0;i<N;i+=3){const dx=x-PX[i],dz=z-PZ[i],r=HW[i]+4;if(dx*dx+dz*dz>r*r)continue;
-    const k=nearest(x,z,i,3),lat=(x-PX[k])*NX[k]+(z-PZ[k])*NZ[k];if(Math.abs(lat)>HW[k]+.2)continue;
+  for(let i=0;i<N;i+=3){const dx=x-PX[i],dz=z-PZ[i],r=HW[i]+4+(EL[i]===2||ER[i]===2?VERGE:0);if(dx*dx+dz*dz>r*r)continue;
+    const k=nearest(x,z,i,3),lat=(x-PX[k])*NX[k]+(z-PZ[k])*NZ[k];if(Math.abs(lat)>extOf(k,lat)+.2)continue;
     const y=surfY(k,x,z);if(y>=lo&&y<=hi&&y>by){by=y;best=k}}
   return best;
 }
@@ -286,4 +295,49 @@ function baseY(x,z){
 function fenceUp(){return START.fence>0&&!battle&&!practice&&!trial&&(state==='countdown'||state==='race'&&roundTime<START.fenceT)}
 const fenceSpan=i=>{const d=((i-lastBase)%N+N)%N;return!CROSS[i]&&(d<START.fence/SPACING||d>N-START.row*1.5-8)};
 function fenceAt(i){return fenceUp()&&fenceSpan(i)}
-const railAt=i=>RAIL[i]||fenceAt(i);
+// where a body is held on that side of sample i: the distance from the middle of the road to the wall, the start
+// fence or the barrier beyond a land edge; 0 where the side is open
+const barrierAt=(i,lat)=>{const e=edgeOf(i,lat);return e===2?HW[i]+VERGE:e===1||fenceAt(i)?HW[i]:0};
+// The edges of the road that are not drops: land (a strip of rough ground, its barrier and the bank under it), walls
+// on one side only, and on a solid track the quay wall down to the ground or the water. One mesh, in every look.
+const edgeMat=new THREE.MeshLambertMaterial({vertexColors:true});
+function buildEdges(){
+  const pos=[],col=[],c=new THREE.Color();
+  const tri=(a,b,d,color,dir)=>{
+    const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=d[0]-a[0],vy=d[1]-a[1],vz=d[2]-a[2];
+    if((uy*vz-uz*vy)*dir[0]+(uz*vx-ux*vz)*dir[1]+(ux*vy-uy*vx)*dir[2]<0){const t=b;b=d;d=t}
+    for(const q of[a,b,d])pos.push(q[0],q[1],q[2]);
+    c.set(color).convertSRGBToLinear();for(let k=0;k<3;k++)col.push(c.r,c.g,c.b)};
+  const quad=(a,b,d,e,color,dir)=>{tri(a,b,d,color,dir);tri(a,d,e,color,dir)};
+  const pt=(i,o,y=0)=>[PX[i]+NX[i]*o,PY[i]+y,PZ[i]+NZ[i]*o],UP=[0,1,0];
+  // down to the ground or the water at that spot; in the toy looks the floor is far below, so the bank is a slab
+  const foot=(i,o)=>{const q=pt(i,o);return TH.toy?[q[0],q[1]-3,q[2]]:[q[0],Math.min(groundAt(q[0],q[2]).y,q[1]-2.05)-1.5,q[2]]};
+  const LAND=TH.snow?0xe9eef2:TH.ground[2],LAND2=TH.snow?0xdde5ea:TH.ground[1],BANK=TH.snow?0x8b959c:0x7a6248,QUAY=TH.snow?0x7f8990:0x858078,QUAY2=TH.snow?0x6f7980:0x74706a;
+  for(let i=0;i<N;i++){
+    const j=(i+1)%N;
+    for(const s of[-1,1]){
+      const e=s<0?EL[i]:ER[i],hi=HW[i],hj=HW[j],out=[NX[i]*s,0,NZ[i]*s],inw=[-out[0],0,-out[2]];
+      if(e===2){
+        const oi=hi+VERGE,oj=hj+VERGE,stripe=Math.floor(i/3)%2?0xd8342c:0xf4efe4;
+        quad(pt(i,s*hi,-.04),pt(i,s*oi,-.04),pt(j,s*oj,-.04),pt(j,s*hj,-.04),Math.floor(i/8)%2?LAND:LAND2,UP);   // the ground
+        quad(pt(i,s*(oi-.9)),pt(j,s*(oj-.9)),pt(j,s*(oj-.9),1.3),pt(i,s*(oi-.9),1.3),stripe,inw);               // the barrier
+        quad(pt(i,s*(oi-.9),1.3),pt(j,s*(oj-.9),1.3),pt(j,s*oj,1.3),pt(i,s*oi,1.3),0x2c3037,UP);
+        quad(pt(i,s*oi,1.3),pt(j,s*oj,1.3),foot(j,s*oj),foot(i,s*oi),BANK,out);                                   // the bank under it
+      }else{
+        if(e===1&&!RAIL[i]&&!TH.toy){ // a wall on this side only (walls on both sides are drawn with the road)
+          const r1=hi-.42,r2=hj-.42,H=1.25;
+          quad(pt(i,s*r1),pt(j,s*r2),pt(j,s*r2,H),pt(i,s*r1,H),0xc89b62,inw);
+          quad(pt(i,s*r1,H),pt(j,s*r2,H),pt(j,s*hj,H),pt(i,s*hi,H),0xe4c28f,UP);
+          quad(pt(i,s*hi),pt(j,s*hj),pt(j,s*hj,H),pt(i,s*hi,H),0xc89b62,out);
+        }
+        if(SOLID&&!TH.toy)quad(pt(i,s*hi,-2.05),pt(j,s*hj,-2.05),foot(j,s*hj),foot(i,s*hi),Math.floor(i/6)%2?QUAY:QUAY2,out); // the quay wall
+      }
+    }
+    // where land starts or stops, close the end of the strip
+    for(const s of[-1,1]){const a=(s<0?EL:ER)[i]===2,b=(s<0?EL:ER)[j]===2;if(a===b)continue;const k=a?j:i,h=HW[k];
+      quad(pt(k,s*h,-.04),pt(k,s*(h+VERGE),-.04),foot(k,s*(h+VERGE)),foot(k,s*h),BANK,[TX[k]*(a?1:-1),0,TZ[k]*(a?1:-1)])}
+  }
+  if(!pos.length)return;
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();
+  const m=new THREE.Mesh(g,edgeMat);m.receiveShadow=true;m.castShadow=true;trackGroup.add(m);
+}

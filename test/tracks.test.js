@@ -37,6 +37,7 @@ for (const name of Object.keys(TRACKS)) {
 }
 
 // what each hand-made track is built around, so a later edit cannot quietly lose it
+// (edges: Frost Pier's land and wall edges are checked in game.test.js, where the road is built)
 const FEATURES = {
   classic: { bridges: 1, flat: 0, drops: false, hump: true },
   ridge: { bridges: 1, flat: 0, drops: true, hump: true },
