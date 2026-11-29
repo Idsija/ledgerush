@@ -171,6 +171,11 @@ function renderSlots(){
   updateArenaBtns();
   $('gmode').innerHTML='<small>Mode</small><span>'+MODENAME[gameMode]+'</span>';
   $('bwin').innerHTML='<small>Win by</small><span>'+winName(battleWin)+'</span>';$('bwin').hidden=gameMode!=='battle';
+  {const tt=gameMode==='trial'; // a time trial runs on the standard rules
+    $('handb').innerHTML='<small>Handling</small><span>'+HANDLINGS[handId].name+'</span>';$('handb').hidden=tt;
+    $('handb').title='Grip: cars hold the road. Loose: rally handling, cars slide through every bend and shoves carry further';
+    $('jumpb').innerHTML='<small>Jumps</small><span>'+JUMPSETS[jumpId].name+'</span>';$('jumpb').hidden=tt;
+    $('jumpb').title='Normal, or Floaty: cars hang in the air longer and fly further off humps and ledges'}
   $('tmode').innerHTML='<small>Track</small><span>'+TRACKNAME[trackMode]+(trackMode==='random'&&trackSeed?' #'+trackSeed:'')+'</span>';$('tmode').hidden=gp;
   $('cupb').innerHTML='<small>Cup</small><span>'+cupDef().name+'</span>';$('cupb').hidden=!gp;$('cupb').title=cupTrackNames(cupDef());
   $('theme').innerHTML='<small>Scenery</small><span>'+SCENERY[sceneryId].name+'</span>';
@@ -178,7 +183,7 @@ function renderSlots(){
   $('weather').innerHTML='<small>Weather</small><span>'+WEATHERS[weatherId].name+'</span>';$('weather').hidden=weathersOf(sceneryId).length<2;
   $('reroll').hidden=trackMode!=='random'||guest||gp;
   $('start').textContent=guest?'Host starts':'Start '+(gameMode==='race'?'race':MODENAME[gameMode]);
-  for(const id of['start','gmode','bwin','tmode','cupb','theme','tod','weather'])$(id).disabled=guest;
+  for(const id of['start','gmode','bwin','handb','jumpb','tmode','cupb','theme','tod','weather'])$(id).disabled=guest;
   renderCpuLevel(guest);$('cpulvl').hidden=solo;
   // one short line about the mode in the lobby; the full how-to lives behind "Keys"
   $('lobbyNote').textContent=gameMode==='practice'?'Practice: drive freely, falling off just puts you back.':
@@ -223,6 +228,8 @@ $('arenaBtns').onclick=e=>{const b=e.target.closest('button[data-arena]');if(!b|
 $('nopen').onclick=()=>{const b=$('nopen'),on=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',on);$('netbox').hidden=!on};
 $('start').onclick=()=>quickStart();
 $('gmode').onclick=()=>{do gameMode=MODES[(MODES.indexOf(gameMode)+1)%MODES.length];while(net.role&&gameMode==='trial');store.set('lr2-mode',gameMode);renderSlots()};
+$('handb').onclick=()=>{const k=Object.keys(HANDLINGS);handId=k[(k.indexOf(handId)+1)%k.length];store.set('lr2-handling',handId);applyRules(false);renderSlots()};
+$('jumpb').onclick=()=>{const k=Object.keys(JUMPSETS);jumpId=k[(k.indexOf(jumpId)+1)%k.length];store.set('lr2-jumps',jumpId);applyRules(false);renderSlots()};
 $('bwin').onclick=()=>{battleWin=WINS[(WINS.indexOf(battleWin)+1)%WINS.length];store.set('lr2-battle',battleWin);renderSlots()};
 $('tmode').onclick=()=>{trackMode=TRACKMODES[(TRACKMODES.indexOf(trackMode)+1)%TRACKMODES.length];store.set('lr2-track',trackMode);rollTrack();renderSlots()};
 const nextOf=(list,v)=>list[(list.indexOf(v)+1)%list.length];
@@ -305,6 +312,7 @@ function startMatch(rematch){
   if(!slots.length||net.role==='guest')return;
   practice=gameMode==='practice';battle=gameMode==='battle';trial=gameMode==='trial';cupOn=gameMode==='cup';
   if(trial&&net.role){trial=false;return}
+  applyRules(trial);
   if(trial?!slots.some(s=>!isCpu(s.src)&&!isNet(s.src)):!practice&&slots.length<2)return;
   if(cupOn){cupClear();cupBegin()}
   else if(rematch&&trackMode==='random'&&!trial)rollTrack(); // a time trial keeps its random track, and with it the ghost

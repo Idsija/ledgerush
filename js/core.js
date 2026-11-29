@@ -67,8 +67,24 @@ const SURFACES={
   dry:{name:'Dry',grip:1,  drive:1,  brake:1,  top:1},
   wet:{name:'Wet',grip:.7, drive:.92,brake:.78,top:.97},
   ice:{name:'Ice',grip:.3, drive:.62,brake:.45,top:.8}};
+// House rules, picked in the lobby (the Handling and Jumps buttons) and sent to guests with the lobby message.
+// Handling: Grip is the game as it was. Loose is a rally feel: a sideways slide dies at `grip` of the usual rate on any
+// surface, so cars drift through every bend and a shove carries further, but a car pointing nearly the way it is
+// going gets up to `help` more grip back (all of it under `from` degrees of slip, none past `to`), so it still tracks
+// straight. CPU drivers plan their bends for it as they do for a wet road. Jumps: Floaty lowers gravity to `g` of
+// itself while a car is in the air off a hump or a ledge (not once it is falling to the ground), so jumps hang longer
+// and carry further. A time trial always runs on Grip and Normal, so its records stay comparable.
+const HANDLINGS={grip:{name:'Grip',grip:1,help:0,from:8,to:35},loose:{name:'Loose',grip:.45,help:.8,from:8,to:35}},
+  JUMPSETS={normal:{name:'Normal',g:1},floaty:{name:'Floaty',g:.7}};
+let handId=store.get('lr2-handling','grip');if(!HANDLINGS[handId])handId='grip';
+let jumpId=store.get('lr2-jumps','normal');if(!JUMPSETS[jumpId])jumpId='normal';
+let HAND=HANDLINGS[handId],JUMP=JUMPSETS[jumpId]; // the ones in force
 let surfId='dry',SURF=SURFACES.dry;
-function setSurface(id){surfId=SURFACES[id]?id:'dry';SURF=SURFACES[surfId]}
+function setSurface(id){surfId=SURFACES[id]?id:'dry';const B=SURFACES[surfId];SURF=HAND.grip===1?B:Object.assign({},B,{grip:Math.max(.2,B.grip*HAND.grip)})}
+// put the chosen house rules in force (std: the standard ones, for a time trial)
+function applyRules(std){HAND=HANDLINGS[std?'grip':handId];JUMP=JUMPSETS[std?'normal':jumpId];setSurface(surfId);if(typeof botPlan!=='undefined')botPlan=null}
+const airG=()=>G*JUMP.g; // gravity on a car in flight
+setSurface(surfId);
 
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 

@@ -645,6 +645,45 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('house rules: Loose handling lets slides run on, Floaty jumps hang longer, both are lobby buttons that are kept, and a time trial ignores them', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-track': 'classic', 'lr2-mode': 'practice' } });
+    const r = await page.evaluate(() => {
+      const hb = document.getElementById('handb'), jb = document.getElementById('jumpb'), out = { first: hb.textContent + '/' + jb.textContent };
+      join('kb0'); renderSlots(); slots = [{ src: 'kb0', car: 0, mode: 'turn' }]; startMatch(); __game.sim(3.5);
+      const c = cars[0]; let i = 0;
+      for (let k = 60; k < N; k++) { let ok = true; for (let d = -20; d <= 20; d++) { const j = (k + d + N) % N; if (CROSS[j] || BRIDGE[j] || Math.abs(slopeAt(j)) > .01) ok = false; } if (ok) { i = k; break; } }
+      const none = { thr: 0, steer: 0, hb: false, item: false };
+      // a car thrown sideways at 12 while rolling at 20: how much of the slide is left after a third of a second
+      const slide = side => { place(c, i, 0); const fx = Math.sin(c.h), fz = Math.cos(c.h); c.vx = fx * 20 - fz * side; c.vz = fz * 20 + fx * side;
+        for (let t = 0; t < .33; t += STEP) drive(c, none, STEP); return Math.abs(c.vr); };
+      // a car tossed up at 12 on the road: how long until it is back down
+      const hop = () => { place(c, i, 0); c.y += .1; c.vy = 12; let t = 0; for (; t < 3; t += STEP) { track(c, STEP); if (c.y <= c.gy + .02) break; } return t; };
+      // a car that has gone over the edge falls at full gravity whatever the rule
+      const drop = () => { place(c, i, 0); c.falling = true; c.vy = 0; const y = c.y; for (let t = 0; t < .2; t += STEP) track(c, STEP); return y - c.y; };
+      out.grip = { big: slide(12), small: slide(2), hop: hop(), drop: drop(), surf: SURF.grip };
+      hb.click(); jb.click();
+      out.names = hb.textContent + '/' + jb.textContent; out.saved = localStorage.getItem('lr2-handling') + localStorage.getItem('lr2-jumps');
+      out.loose = { big: slide(12), small: slide(2), hop: hop(), drop: drop(), surf: SURF.grip };
+      setSurface('wet'); out.wet = SURF.grip; setSurface('ice'); out.ice = SURF.grip; setSurface('dry');
+      out.msg = [netLobbyMsg({ no: 0 }).hd, netLobbyMsg({ no: 0 }).jp].join();
+      toLobby(); gameMode = 'trial'; renderSlots(); out.hiddenInTrial = hb.hidden && jb.hidden;
+      startMatch(); out.trial = trial + ' ' + SURF.grip + ' ' + JUMP.g;
+      toLobby(); gameMode = 'practice'; renderSlots(); startMatch(); out.after = SURF.grip + ' ' + JUMP.g + ' ' + !hb.hidden;
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.equal(r.first, 'HandlingGrip/JumpsNormal'); assert.equal(r.names, 'HandlingLoose/JumpsFloaty'); assert.equal(r.saved, '"loose""floaty"');
+    assert.equal(r.grip.surf, 1); assert.equal(r.loose.surf, .45);
+    assert.ok(r.loose.big > r.grip.big * 3, `a big slide runs on (${r.loose.big} against ${r.grip.big})`);
+    assert.ok(r.loose.small < .6, `a small one is still caught (${r.loose.small})`);
+    assert.ok(Math.abs(r.loose.hop / r.grip.hop - 1 / .7) < .08, `a hop lasts ${r.loose.hop} against ${r.grip.hop}`);
+    assert.ok(Math.abs(r.loose.drop - r.grip.drop) < 1e-9, 'falling off the road is not floaty');
+    assert.ok(Math.abs(r.wet - .315) < 1e-9); assert.equal(r.ice, .2);
+    assert.equal(r.msg, 'loose,floaty');
+    assert.equal(r.hiddenInTrial, true); assert.equal(r.trial, 'true 1 1'); assert.equal(r.after, '0.45 0.7 true');
+    await page.close();
+  });
+
   test('the PS1 pixel slider sets how many rows the small picture has, is kept between visits and only shows with the PS1 look', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-look': 'ps1', 'lr2-pxrows': 240 } });
     const r = await page.evaluate(() => {

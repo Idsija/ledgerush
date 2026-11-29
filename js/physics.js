@@ -31,6 +31,7 @@ function drive(c,inp,dt){
   let grip=drift?S.driftGrip:(Math.abs(c.steer)>.7&&vf>S.maxV*SURF.top*.7?S.grip*FEEL.cornerGrip:S.grip);
   if(c.knockT>0)grip*=FEEL.knockGrip;
   grip*=SURF.grip*(1-FEEL.loadGrip*Math.max(0,c.load));
+  if(HAND.help&&!drift){const ang=Math.atan2(Math.abs(vr),Math.abs(vf)+1)*57.2958;grip*=1+HAND.help*clamp((HAND.to-ang)/(HAND.to-HAND.from),0,1)} // Loose handling: a car going nearly straight still grips
   if(slick)grip=Math.min(grip,.5);
   // the tyres can only pull so hard: a big sideways slide (a shove, a landing, a flick) scrubs off at a steady rate
   vr-=Math.sign(vr)*Math.min(Math.abs(vr)*Math.min(1,grip*dt),FEEL.tyreMu*G*SURF.grip*dt);
@@ -117,7 +118,7 @@ function track(b,dt){
     if(b.y<=g.y)crashBody(b,g);
     return;
   }
-  const y0=b.y,air=y0>b.gy+.02,prevVy=b.vy;
+  const y0=b.y,air=y0>b.gy+.02,prevVy=b.vy,g=b.spec?airG():G; // cars in flight follow the Jumps rule; crates do not
   b.x+=b.vx*dt;b.z+=b.vz*dt;
   if(b.crate){b.h+=b.w*dt;b.w*=Math.exp(-3*dt)}
   trackProg(b,nearest(b.x,b.z,b.idx,25),false);
@@ -166,10 +167,10 @@ function track(b,dt){
   if(onDeck){
     if(!air){
       const vr=clamp((sy-y0)/dt,-40,40);
-      if(sy<y0-1e-4&&vr<b.vy-G*dt){b.vy-=G*dt;b.y=y0+b.vy*dt} // the road drops away faster than the car falls: airborne over the crest
+      if(sy<y0-1e-4&&vr<b.vy-g*dt){b.vy-=g*dt;b.y=y0+b.vy*dt} // the road drops away faster than the car falls: airborne over the crest
       else{b.y=sy;b.vy=vr}
     }else{
-      b.vy-=G*dt;b.y+=b.vy*dt;
+      b.vy-=g*dt;b.y+=b.vy*dt;
       if(b.y<=sy){
         b.y=sy;b.vy=(b.vx*TX[sup]+b.vz*TZ[sup])*slopeAt(sup);
         if(!b.crate&&prevVy<-8){emit('burst',b.x,b.z,0xd8ad76,6,7,.3);rumble(b,.25,80)}
@@ -181,7 +182,7 @@ function track(b,dt){
   }
   // past the edge: fly on while above the road it left, and land on any road below on the way down
   if(air){
-    b.vy-=G*dt;b.y+=b.vy*dt;
+    b.vy-=g*dt;b.y+=b.vy*dt;
     if(b.vy<0){const k=deckAt(b.x,b.z,b.y-.05,y0+.05);if(k>=0){land(b,k,false);return}}
     if(b.y>b.gy)return;
   }

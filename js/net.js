@@ -294,7 +294,7 @@ function netRestore(p,rec){
   toast('Device '+(p.no+1)+' is back','#f7f0df');
 }
 const netSeat=s=>({o:isCpu(s.src)?-1:netNo(s.src),ls:s.src[0]==='n'?s.src.slice(s.src.indexOf(':')+1):'',car:s.car,mode:s.mode,as:s.assist?1:0});
-const netLobbyMsg=p=>({t:'lobby',v:NETV,gv:net.gv,you:p.no,gm:gameMode,bw:battleWin,tm:trackMode,cu:cupId,seed:trackSeed,th:themeId,open:state==='lobby',slots:slots.map(netSeat)});
+const netLobbyMsg=p=>({t:'lobby',v:NETV,gv:net.gv,you:p.no,gm:gameMode,bw:battleWin,hd:handId,jp:jumpId,tm:trackMode,cu:cupId,seed:trackSeed,th:themeId,open:state==='lobby',slots:slots.map(netSeat)});
 const netTrackMsg=()=>({t:'track',cp:curTrack.cp,shift:curTrack.shift,seed:curTrack.seed|0,id:trackId,meta:curTrack.meta||null});
 const netStartMsg=p=>Object.assign(netLobbyMsg(p),{t:'start',mid:net.mid,practice,cr:cupOn&&cup?cup.race:0}); // cr: the track of a grand prix
 function netAll(make,reliable){for(const p of net.peers.values())if(p.ready)netSend(p,make(p),reliable)}
@@ -522,7 +522,8 @@ function netMsg(p,m){
         if(m.v!==NETV||(typeof m.gv==='string'&&m.gv&&net.gv&&m.gv!==net.gv)){netLeave('This device runs a different version of Ledge Rush than the host. Reload the page on every device so they all run the same version, then join again.');return}
         net.lobbyOk=true;clearTimeout(net.joinT);net.me=m.you|0;
         if(net.recon){const ok=net.recon.ok;net.recon=null;net.status='';net.warn=false;toast('Back in the game','#f7f0df');if(ok)ok(true)}
-        gameMode=MODES.includes(m.gm)?m.gm:'race';battleWin=WINS.includes(m.bw)?m.bw:'lives';trackMode=TRACKMODES.includes(m.tm)?m.tm:'classic';trackSeed=m.seed|0;
+        gameMode=MODES.includes(m.gm)?m.gm:'race';battleWin=WINS.includes(m.bw)?m.bw:'lives';handId=HANDLINGS[m.hd]?m.hd:'grip';jumpId=JUMPSETS[m.jp]?m.jp:'normal';applyRules(false); // the host's house rules, not saved as this device's own
+        trackMode=TRACKMODES.includes(m.tm)?m.tm:'classic';trackSeed=m.seed|0;
         if(lookKnown(m.th)&&m.th!==themeId)applyTheme(m.th); // the host's look, not saved as this device's own choice
         if(CUPS.some(k=>k.id===m.cu))cupId=m.cu;
         slots=(Array.isArray(m.slots)?m.slots:[]).slice(0,4).map((s,k)=>{s=s||{};const own=s.o===net.me&&/^(kb|gp|tc)\d$/.test(s.ls);
@@ -669,8 +670,9 @@ function netGlide(c,dt){
   if(bar&&Math.abs(lat)>lim&&y0-sy<2){const sg=Math.sign(lat),push=Math.abs(lat)-lim;
     c.x-=NX[i]*sg*push;c.z-=NZ[i]*sg*push;
     const vn=(c.vx*NX[i]+c.vz*NZ[i])*sg;if(vn>0){c.vx-=NX[i]*sg*vn*1.35;c.vz-=NZ[i]*sg*vn*1.35}}
-  if(!air){const vr=clamp((sy-y0)/dt,-40,40);if(sy<y0-1e-4&&vr<c.vy-G*dt){c.vy-=G*dt;c.y=y0+c.vy*dt}else{c.y=sy;c.vy=vr}}
-  else{c.vy-=G*dt;c.y+=c.vy*dt;if(c.y<=sy){c.y=sy;c.vy=(c.vx*TX[i]+c.vz*TZ[i])*slopeAt(i)}}
+  const g=airG();
+  if(!air){const vr=clamp((sy-y0)/dt,-40,40);if(sy<y0-1e-4&&vr<c.vy-g*dt){c.vy-=g*dt;c.y=y0+c.vy*dt}else{c.y=sy;c.vy=vr}}
+  else{c.vy-=g*dt;c.y+=c.vy*dt;if(c.y<=sy){c.y=sy;c.vy=(c.vx*TX[i]+c.vz*TZ[i])*slopeAt(i)}}
   c.gy=sy;
   return true;
 }
