@@ -339,7 +339,43 @@ function buildEdges(){
     for(const s of[-1,1]){const a=(s<0?EL:ER)[i]===2,b=(s<0?EL:ER)[j]===2;if(a===b)continue;const k=a?j:i,h=HW[k];
       quad(pt(k,s*h,-.04),pt(k,s*(h+VERGE),-.04),foot(k,s*(h+VERGE)),foot(k,s*h),BANK,[TX[k]*(a?1:-1),0,TZ[k]*(a?1:-1)])}
   }
+  buildRim();
   if(!pos.length)return;
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();
   const m=new THREE.Mesh(g,edgeMat);m.receiveShadow=true;m.castShadow=true;trackGroup.add(m);
+}
+// The open edge, marked so a drop reads at a glance in every look (RIM in js/core.js): a hot band glows along the
+// rim and runs down the side of the deck in ragged drips, fading out toward the foot, and a strip of loose grit lies
+// on the road just inside it (the strip that slows a car, see drive() in js/physics.js). Not at walls, land edges,
+// bridges or inside a crossroads. Colours above 1 are meant: the Glow look blooms them (js/render.js).
+const rimMat=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide}),
+  gritMat=new THREE.MeshLambertMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+const openEdge=(i,s)=>!(s<0?EL[i]:ER[i])&&!CROSS[i]&&!BRIDGE[i];
+function buildRim(){
+  const rp=[],rc=[],gp=[],gc=[],hot=new THREE.Color(),deep=new THREE.Color(),grit=new THREE.Color();
+  hot.set(RIM.hot).convertSRGBToLinear().multiplyScalar(RIM.glow);deep.set(RIM.deep).convertSRGBToLinear();
+  grit.set(TH.snow?0x8fa0ad:RIM.grit).convertSRGBToLinear();
+  const pt=(i,o,y)=>[PX[i]+NX[i]*o,PY[i]+y,PZ[i]+NZ[i]*o];
+  const put=(P,C,v,c,a)=>{P.push(v[0],v[1],v[2]);C.push(c.r,c.g,c.b,a)};
+  const quad=(P,C,a,b,d,e)=>{for(const q of[a,b,d,a,d,e])put(P,C,q[0],q[1],q[2])};
+  const lip=TH.wood?.33:.05,drip=k=>RIM.drip[0]+(RIM.drip[1]-RIM.drip[0])*(.5+.5*Math.sin(k*1.7)*Math.sin(k*.37+1.3));
+  for(let i=0;i<N;i++){
+    const j=(i+1)%N;
+    for(const s of[-1,1]){
+      if(!openEdge(i,s))continue;
+      const hi=HW[i],hj=HW[j],o=.05,endI=openEdge((i-1+N)%N,s)?1:0,endJ=openEdge(j,s)?1:0; // fades out where the open edge ends
+      // the line along the rim, on top
+      quad(rp,rc,[pt(i,s*(hi+o),lip),hot,endI],[pt(j,s*(hj+o),lip),hot,endJ],[pt(j,s*(hj-RIM.line),lip),hot,endJ*.9],[pt(i,s*(hi-RIM.line),lip),hot,endI*.9]);
+      // down the side: hot at the top, deep red in the middle, gone at the foot
+      const mi=-.45,di=-drip(i),dj=-drip(j);
+      quad(rp,rc,[pt(i,s*(hi+o),lip),hot,endI],[pt(j,s*(hj+o),lip),hot,endJ],[pt(j,s*(hj+o),mi),deep,.8*endJ],[pt(i,s*(hi+o),mi),deep,.8*endI]);
+      quad(rp,rc,[pt(i,s*(hi+o),mi),deep,.8*endI],[pt(j,s*(hj+o),mi),deep,.8*endJ],[pt(j,s*(hj+o),dj),deep,0],[pt(i,s*(hi+o),di),deep,0]);
+      // the grit on the road inside the kerb
+      const k0=1.15,k1=RIM.band;
+      if(k1>k0)quad(gp,gc,[pt(i,s*(hi-k0),.04),grit,.6*endI],[pt(j,s*(hj-k0),.04),grit,.6*endJ],[pt(j,s*(hj-k1),.04),grit,0],[pt(i,s*(hi-k1),.04),grit,0]);
+    }
+  }
+  const mesh=(P,C,mat)=>{if(!P.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('color',new THREE.Float32BufferAttribute(C,4));
+    g.computeVertexNormals();const m=new THREE.Mesh(g,mat);m.renderOrder=1;m.userData.rim=true;trackGroup.add(m);return m};
+  mesh(rp,rc,rimMat);const gm=mesh(gp,gc,gritMat);if(gm)gm.receiveShadow=true;
 }

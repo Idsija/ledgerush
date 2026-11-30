@@ -22,6 +22,8 @@ function drive(c,inp,dt){
   else if(thr<0){if(vf>1)vf+=thr*S.brake*SURF.brake*dt;else vf=Math.max(-15,vf+thr*30*dt)}
   else vf-=vf*1.1*SURF.brake*dt; // coasting: the road slows a car less the slicker it is
   vf-=vf*.12*dt;
+  {const i=c.idx,lat=(c.x-PX[i])*NX[i]+(c.z-PZ[i])*NZ[i]; // the loose strip along an open edge drags (RIM in js/core.js)
+    c.grit=HW[i]-Math.abs(lat)<RIM.band&&!CROSS[i]&&!barrierAt(i,lat);if(c.grit)vf-=vf*RIM.drag*dt}
   if(vf>maxV)vf-=(vf-maxV)*Math.min(1,(rough?4:2.5)*dt); // rough ground beside the road drags a car down quickly
   const drift=inp.hb&&Math.abs(vf)>6,auth=Math.max(.35,Math.min(1,Math.abs(vf)/6))*(vf<-.5?-1:1);
   c.yr=-c.steer*(drift?S.driftTurn:S.turn)*auth*(1-Math.abs(vf)/maxV*FEEL.speedSteer)*(slick?.3:1)*(1+FEEL.loadTurn*c.load);
