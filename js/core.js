@@ -30,8 +30,16 @@ const SPECS=[
   {id:'dart',  name:'Dart',  blurb:'Light, quick off the line and to turn. Lowest top speed.',maxV:43.6,accel:64,brake:70,turn:3.9,driftTurn:4.8,grip:14.5,driftGrip:2.6,mass:.62, boost:.9, len:.62,rad:.95},
   {id:'hauler',name:'Hauler',blurb:'Heavy, slow off the line, highest top speed. Shoves everyone.',maxV:46,accel:54,brake:58,turn:3.1,driftTurn:3.8,grip:15,driftGrip:2.8,mass:1.9,boost:.8, len:1.1,rad:1.2},
   {id:'slider',name:'Slider',blurb:'Slides easily. Biggest boost out of drifts.',            maxV:46,  accel:56,brake:60,turn:3.4,driftTurn:5,  grip:12.5,driftGrip:2,  mass:1.05,boost:2.1,len:.9, rad:1}];
-// Tuned with tools/balance.js (CPU-only races on every track): each car wins about a quarter of Classic rounds overall,
-// but not on every track. Dart does best on the twisty drop-off tracks, Hauler on long sweeps, Slider where it can drift.
+// Tuned with tools/balance.js (CPU-only races on every track, each car on its own row): each car wins about a quarter
+// of rounds overall, but not on every track. Dart does best on the twisty drop-off tracks, Hauler on long sweeps,
+// Slider where it can drift.
+// A match of the Mashed games puts everyone in the same car, and so do classic, grand prix and practice here: the car
+// you pick is a look and a size, and every one of them drives on EVEN (the Rally's row, with a handbrake that turns
+// the car 1.5 times as fast, as theirs does) and earns no drift boost. The Extras house rule brings each car's own
+// row and the drift boost back; battle and a time trial always have them.
+const EVEN={maxV:45.4,accel:58,brake:64,turn:3.4,driftTurn:5.1,grip:14,driftGrip:2,mass:1,boost:1},
+  EVENSPECS=SPECS.map(S=>Object.assign({},S,EVEN));
+const ownCars=()=>EXTRA.on||battle||trial,specOf=k=>(ownCars()?SPECS:EVENSPECS)[k];
 // Shared feel settings
 const FEEL={
   steerRate:18,      // how fast the wheels follow your input (1/s); higher is snappier
@@ -41,7 +49,8 @@ const FEEL={
   driftMax:1.6,      // charge cap
   boostBase:.35,boostExtra:.5, // boost seconds = (base + extra * charge) * spec.boost
   boostSpeed:1.28,boostAccel:1.9,
-  restitution:.8,bumpKick:3.8, // collision bounciness and the extra arcade shove (raised with the road width, so a shove still reaches the edge)
+  restitution:.5,bumpKick:5.5, // car against car: half the closing speed comes back, as in the Mashed games, plus a fixed shove apart
+                     // (set so a side-swipe at about 10 m/s moves a car as far as it did with a bounce of .8)
   spinDamp:5,        // how fast tyres kill a spin from a hit (1/s)
   knockGrip:.25,     // grip multiplier for a moment after a hard hit, so shoves carry
   rough:.5,          // share of its top speed a car keeps on the rough ground beside the road (a land edge)
@@ -91,8 +100,9 @@ const SURFKEYS=Object.keys(SURFACES); // slickest last
 // straight. CPU drivers plan their bends for it as they do for a wet road. Jumps: Floaty lowers gravity to `g` of
 // itself while a car is in the air off a hump or a ledge (not once it is falling to the ground), so jumps hang longer
 // and carry further. A time trial always runs on Grip and Normal, so its records stay comparable.
-// Extras: classic and grand prix play by the rules of the Mashed games. On brings back what Ledge Rush adds to them;
-// so far that is the late-round squeeze of the view (CAM.close below).
+// Extras: classic, grand prix and practice play by the rules of the Mashed games. On brings back what Ledge Rush adds
+// to them: each car's own handling and the drift boost (EVEN above), the Shield and the Grapple among the pickups
+// (js/items.js), and the late-round squeeze of the view (CAM.close below).
 const HANDLINGS={grip:{name:'Grip',grip:1,help:0,from:8,to:35},loose:{name:'Loose',grip:.45,help:.8,from:8,to:35}},
   JUMPSETS={normal:{name:'Normal',g:1},floaty:{name:'Floaty',g:.7}},
   EXTRASETS={off:{name:'Off',on:false},on:{name:'On',on:true}};
@@ -147,6 +157,24 @@ const CAM={
                // down by `rate` a second to `min`, and the distance at which a car is out comes down with it, so somebody has to drop out
   win:{dist:18,tilt:16},          // low chase shot on the round winner
   chase:{on:true,dist:26,tilt:30,ahead:7}}; // battle: each player's own view sits behind their car
+// Catching up, as the Mashed games do it. Both ways are a cut in the drag that sets a car's top speed, so a car that
+// has one pulls harder as it nears its top speed and then goes past it (top speed / the square root of the drag left).
+// Slipstream: straight behind another car (within `cone`, the cosine of the angle off its line of travel) and nearer
+// than `reach` car lengths, the drag falls by `gain` for every car length inside that; a quarter is left on the bumper.
+// Left behind: while `field` or more cars are racing and the round is younger than `early` seconds, a car in the
+// warning zone of the shared view (CAM.warn) has `far` of its drag. Both count for people and CPU drivers alike.
+const DRAFT={reach:6,gain:.125,cone:.99,far:.5,early:30,field:3};
+// The start. Gas held on the grid winds a car up, a second for a second, to a second at most; off the gas it unwinds
+// as fast. At GO a car wound up for no longer than `window` gets a turbo start: a shove of `push` (m/s^2) for `len`
+// times (wind-up + window) seconds, so the best start is the gas pressed exactly `window` before GO. Wound up for
+// longer it bogs down: no drive for `len` times the wind-up. With four cars the two at the back of the grid are
+// shoved `rear` times as hard. A time trial has neither. `gas`: how far down the pedal counts.
+const TURBO={window:1/3,len:.25,push:84,rear:1.6,gas:.6};
+// Steering by key, stick or touch stick builds up while it is held to one side, as in the Mashed games: it starts at
+// `from` of full lock and doubles over `over` seconds; letting go or crossing to the other side starts it again.
+// With the brake held it is `brake` times the starting value at once, which is full lock. So a tap is a small
+// correction, a long bend tightens, and braking turns the car in. Point-the-way steering and CPU drivers steer as before.
+const STEER={from:2/3,over:2,brake:1.5};
 // The start of a classic or grand prix round, so it is not decided in the scrum off the line (tools/startcheck.js measures it)
 const START={
   row:10,      // road samples between the rows of the grid

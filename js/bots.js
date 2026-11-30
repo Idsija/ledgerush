@@ -14,6 +14,13 @@ const BOTLEVEL={
   easy:  {corner:.6, top:.78,look:1.2, wobble:.09,brake:.62,margin:1,  drift:0,  ram:0,  cut:.1, leap:0,  react:1.6,ease:.84,smart:.3},
   normal:{corner:.84,top:.92,look:1.05,wobble:.03,brake:.8, margin:.4, drift:.5, ram:.45,cut:.4, leap:.15,react:.6, ease:.94,smart:.75},
   hard:  {corner:1,  top:1,  look:1,   wobble:0,  brake:.9, margin:0,  drift:1,  ram:1,  cut:.8, leap:.5, react:.15,ease:1,  smart:1}};
+// The start (TURBO in js/core.js): the share of CPU drivers that go for a turbo start, and the share that hold the gas
+// too long and bog down; the rest just pull away. botStart picks how long before GO this one puts its foot down.
+const BOTSTART={easy:[.15,.25],normal:[.45,.15],hard:[.75,.08]};
+function botStart(){
+  const [turbo,bog]=BOTSTART[cpuLevel],r=Math.random();
+  return r<turbo?TURBO.window*(.3+.65*Math.random()):r<turbo+bog?TURBO.window+.1+Math.random()*.6:0;
+}
 // battle: share of its speed a CPU car keeps while it waits for the rival it hunts to catch up
 const BATTLE_WAIT={easy:.75,normal:.6,hard:.5};
 let cpuLevel=store.get('lr2-cpu','normal');if(!CPU_LEVELS.includes(cpuLevel))cpuLevel='normal';
@@ -296,6 +303,11 @@ function botDrive(c){
 
   // ---- speed: the plan's speed here and just ahead, less when off the line or close to an open edge ----
   let vt=Math.min(V[i],V[w(i+2)],V[w(i+5)]);
+  // In a slipstream, or left behind, a car has less drag (dragOf in js/physics.js). Where only its top speed holds a CPU
+  // driver back it takes the extra like anybody else, as far as it can still brake down to the plan before the next bend
+  {const U=botSurfAt(i),top=S.maxV*L.top*U.top,f=vt>=top-.5?dragOf(c):1;
+    if(f<1){let d=0,k=0;while(k<70&&V[w(i+k)]>=top-.5){d+=P.ds[w(i+k)];k++}
+      vt=Math.min(top/Math.sqrt(f),Math.sqrt(top*top+2*S.brake*L.brake*U.brake*Math.max(0,d-6)))}}
   const edge=HW[i]-Math.abs(lat),out=(c.vx*NX[i]+c.vz*NZ[i])*Math.sign(lat);
   if(!SAFE[i]&&edge<2.2&&out>1&&!cutting)vt=Math.min(vt,sp-4);           // sliding toward a drop: scrub speed
   if(Math.abs(alpha)>.8)vt=Math.min(vt,Math.max(12,S.maxV*.5));
@@ -313,7 +325,7 @@ function botDrive(c){
   // ---- drifting on purpose through long tight bends: slide in, straighten out for the boost ----
   ai.driftCd-=STEP;
   let hb=false;
-  if(L.drift>0&&!ramming&&!cutting&&!leaping){
+  if(L.drift>0&&ownCars()&&!ramming&&!cutting&&!leaping){ // only where a drift earns a boost
     if(ai.hb)hb=(P.drift[i]||P.drift[w(i+4)])&&sp>14&&Math.abs(alpha)<1.3&&!(c.knockT>0);
     else if(P.drift[w(i+3)]&&sp>20&&ai.driftCd<=0&&Math.abs(alpha)>.12){
       hb=(ai.mood+Math.random()*.02)<L.drift||S.boost>1.3;ai.driftCd=hb?0:1.5;

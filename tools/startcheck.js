@@ -16,8 +16,8 @@ const TRACKS = arg('tracks', 'classic,ridge,corkscrew,pretzel,leap,switchback,pi
 const SCEN = arg('scen', 'cpu,normal,mixed').split(',');
 const START_OVERRIDE = arg('start', ''); // JSON patch for START in js/core.js, e.g. '{"fence":80,"fenceT":4}'
 const PEOPLE = [
-  { name: 'beginner', level: 'easy', lag: .45, noise: 1.1, drift: false, item: 'instant' },
-  { name: 'average', level: 'normal', lag: .3, noise: .5, item: 'slow' }];
+  { name: 'beginner', level: 'easy', lag: .45, noise: 1.1, drift: false, item: 'instant', start: [.5, .05] },
+  { name: 'average', level: 'normal', lag: .3, noise: .5, item: 'slow', start: [.25, .35] }];
 
 async function job(browser, url, track, scen, seed) {
   const level = scen === 'cpu' ? 'hard' : 'normal';
@@ -31,12 +31,19 @@ async function job(browser, url, track, scen, seed) {
     readInput = function (c) {
       const m = !c.bot && models[c.src];
       if (!m) return orig(c);
+      // on the grid a person holds the gas all the way and bogs down, waits for GO, or times a turbo start: `start`
+      // is how often the first and the last ([bog, turbo]; the rest wait). An assumption, not playtest data
+      if (state === 'countdown') {
+        if (timer > (m.cd || 0)) { const r = Math.random(), [bog, turbo] = m.start || [.4, .2]; m.go = r < bog ? 9 : r < bog + turbo ? TURBO.window * (.3 + .6 * Math.random()) : 0; }
+        m.cd = timer; return { thr: m.go && timer <= m.go ? 1 : 0, steer: 0, hb: false, item: false, drop: false };
+      }
+      m.cd = 0;
       const saved = cpuLevel; cpuLevel = m.level;
       c.bot = true; let inp = botInput(c); c.bot = false; cpuLevel = saved;
       const k = Math.min(1, STEP / Math.max(STEP, (m.lag || 0) * .5));
       m.st = (m.st || 0) + (inp.steer - (m.st || 0)) * k;
       m.wn = (m.wn || 0) * .995 + (Math.random() - .5) * (m.noise || 0) * .06;
-      const o = { thr: inp.thr, steer: clamp(m.st + m.wn, -1, 1), hb: m.drift === false ? false : inp.hb, item: inp.item };
+      const o = { thr: inp.thr, steer: heldSteer(c, clamp(m.st + m.wn, -1, 1), inp.thr < 0), hb: m.drift === false ? false : inp.hb, item: inp.item }; // classic steering builds up as it is held
       if (m.item === 'instant') { m.t = (m.t || 0) + STEP; o.item = !!c.item && m.t % .6 < .1; }
       else if (m.item === 'slow') { if (c.item) { m.held = (m.held || 0) + STEP; o.item = m.held > 4 && m.held % 1.2 < .6; } else m.held = 0; } // after a while: the key down for .6 s, up for .6 s, until the item is used up
       return o;

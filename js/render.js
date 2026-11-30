@@ -195,8 +195,9 @@ function sync(dt){
     }
     if(surfAt(c.idx).id==='wet'&&Math.abs(c.vf)>14&&Math.random()<dt*Math.abs(c.vf)*.9){ // spray off the rear wheels on a wet road
       const s=Math.random()<.5?-1:1;puff(c.x-fx*bk+rx*s*sd,c.gy+.35,c.z-fz*bk+rz*s*sd,0xd6e3ea,-fx*3+(Math.random()-.5)*2,2+Math.random()*1.5,-fz*3+(Math.random()-.5)*2,.4,.5,0)}
-    if(c.boostT>0&&state!=='lobby'&&!calmView)for(let n=dt*55;n>=1||Math.random()<n;n--)speedLine(c);
-    if(c.boostT>0&&Math.random()<dt*60)puff(c.x-fx*(bk+.6),c.gy+.7,c.z-fz*(bk+.6),Math.random()<.5?0xff8a1f:0xf7d21c,-fx*6+(Math.random()-.5)*3,1+Math.random()*2,-fz*6+(Math.random()-.5)*3,.3,.45,0);
+    {const tow=c.alive&&!c.falling&&state==='race'&&dragOf(c)<.8; // a boost or a turbo start, and fewer of them in a slipstream or when catching up from far behind
+      if((boosted(c)||tow)&&state!=='lobby'&&!calmView)for(let n=dt*(boosted(c)?55:18);n>=1||Math.random()<n;n--)speedLine(c)}
+    if(boosted(c)&&Math.random()<dt*60)puff(c.x-fx*(bk+.6),c.gy+.7,c.z-fz*(bk+.6),Math.random()<.5?0xff8a1f:0xf7d21c,-fx*6+(Math.random()-.5)*3,1+Math.random()*2,-fz*6+(Math.random()-.5)*3,.3,.45,0);
   }
   for(const m of mortars){const f=clamp(m.t/m.T,0,1);m.mark.scale.setScalar(MORTAR_R*(1+.06*Math.sin(roundTime*(12+f*36))));m.mark.rotation.y+=dt*2}
   arsenalSync(dt); // laser sights, flames, mine lights, barrels, airstrike crosshairs and the flash (js/arsenal.js)

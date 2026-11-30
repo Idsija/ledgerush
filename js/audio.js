@@ -179,7 +179,7 @@ function engines(){
   const mineN=cars.filter(c=>c.mine).length;
   for(const e of AU.eng){const c=e.c;
     const on=run&&c.alive&&!c.crashed&&c.mesh.root.visible,h=on?hear(c.x,c.z,c.y):H1;
-    const sp=Math.hypot(c.vx,c.vz)/c.spec.maxV,air=c.y-c.gy>.3||c.falling,boost=c.boostT>0;
+    const sp=Math.hypot(c.vx,c.vz)/c.spec.maxV+(c.wind||0)*.5,air=c.y-c.gy>.3||c.falling,boost=boosted(c); // wind: revving on the grid
     const r=clamp(sp,0,1.4),fr=e.f*(1+r*2.1+(air?.35:0)+(boost?.25:0));
     e.a.frequency.setTargetAtTime(fr,t,.06);e.b.frequency.setTargetAtTime(fr/2,t,.06);e.lfo.frequency.setTargetAtTime(fr/3,t,.06);
     e.lp.frequency.setTargetAtTime(350+r*1500+(boost?900:0),t,.08);
@@ -215,7 +215,7 @@ function audioTick(dt){
   // each car: what changed since the last frame
   for(const c of cars){let p=AU.prev.get(c);
     const air=!c.falling&&c.y-c.gy>.25;
-    if(!p||p.cars!==cars){p={cars,item:c.item,ammo:c.ammo||0,fireAt:-9,boost:c.boostT>0,falling:c.falling,crashed:c.crashed,air,vy:0,alive:c.alive};AU.prev.set(c,p);continue}
+    if(!p||p.cars!==cars){p={cars,item:c.item,ammo:c.ammo||0,fireAt:-9,boost:boosted(c),falling:c.falling,crashed:c.crashed,air,vy:0,alive:c.alive};AU.prev.set(c,p);continue}
     const h=()=>hear(c.x,c.z,c.y),racing=state==='race'||state==='roundover';
     if(racing&&c.alive){
       if(c.item&&!p.item)sfx('pickup',c.mine?{g:1,p:h().p}:h());
@@ -224,14 +224,14 @@ function audioTick(dt){
         if(shot){if(p.item==='gun')sfx('rat',h());
           else if(p.item==='flame'||p.item==='oil'){if(now-p.fireAt>.45){p.fireAt=now;sfx('use:'+p.item,h())}} // a stream: one sound per stretch of it
           else sfx('use:'+p.item,h())}}
-      if(c.boostT>0&&!p.boost)sfx('boost',h(),c.mine?1:.6);
+      if(boosted(c)&&!p.boost)sfx('boost',h(),c.mine?1:.6);
       if(c.falling&&!p.falling)sfx('fall',h());
       if(p.falling&&!c.falling&&!c.crashed&&!(c.springT>0))sfx('land',h(),20);
     }
     if(c.crashed&&!p.crashed&&state!=='lobby')sfx(groundAt(c.x,c.z).water?'splash':'crash',h());
     if(air)p.vy=Math.min(p.vy,c.vy);
     else{if(p.air&&p.vy<-8&&!c.falling)sfx('land',h(),-p.vy);p.vy=0}
-    p.item=c.item;p.ammo=c.ammo||0;p.boost=c.boostT>0;p.falling=c.falling;p.crashed=c.crashed;p.air=air;p.alive=c.alive;
+    p.item=c.item;p.ammo=c.ammo||0;p.boost=boosted(c);p.falling=c.falling;p.crashed=c.crashed;p.air=air;p.alive=c.alive;
   }
   if(AU.prev.size>12)for(const k of AU.prev.keys())if(!cars.includes(k))AU.prev.delete(k);
   music();

@@ -32,7 +32,7 @@ The item key works in three ways, depending on what you hold. Most items go **on
 
 Every key can be changed in the lobby under **Help & keys**. Each player also picks a steering style on their card:
 
-- **Classic**: up is gas, down is brake and reverse, left and right turn the car from its own point of view.
+- **Classic**: up is gas, down is brake and reverse, left and right turn the car from its own point of view. The steering builds up while you hold it to one side, as in the Mashed games: it starts at two thirds of full lock and doubles over two seconds, and letting go or crossing over starts it again. With the brake down it is at full lock at once. So a tap is a small correction, a long bend tightens as you hold it, and braking turns the car in. Gas and brake together are the handbrake, the same as the drift key: the car keeps its drive, the tail steps out and it turns sharply.
 - **Point the way**: hold the direction on screen you want to go.
 
 ### Phones and tablets
@@ -73,7 +73,7 @@ Three more lobby buttons change the rules for everyone in the game. They are kep
 - **Handling**: **Grip** is the standard game. **Loose** is a rally feel: a sideways slide dies at 45% of the usual rate on any surface, so cars drift through every bend and a shove carries further, but a car pointing nearly the way it is going gets most of its grip back, so it still tracks straight. CPU drivers plan their bends for it the way they do for a wet road.
 - **Jumps**: **Normal**, or **Floaty**: gravity on a car in the air off a hump or a ledge is 70% of normal, so jumps hang longer and carry further. A car that has gone over the edge still falls at full speed. CPU drivers work out their leaps with the gravity in force.
 
-- **Extras**: **Off** plays classic and grand prix by the rules of the Mashed games. **On** brings back what Ledge Rush adds to them. That is the late-round squeeze (from 18 seconds into a round the distance a car may fall behind the leader shrinks, from 12.5 car lengths to 5 over 24 seconds, and the view closes in with it, so two even cars cannot lap for ever) and two items the Mashed games do not have, the Shield and the Grapple, which then turn up among the pickups. Battle always has both items. The button shows in classic and grand prix.
+- **Extras**: **Off** plays classic, grand prix and practice by the rules of the Mashed games. **On** brings back what Ledge Rush adds to them: each car drives its own way and a drift earns a boost (see **Cars**), the late-round squeeze closes the view in (from 18 seconds into a round the distance a car may fall behind the leader shrinks, from 12.5 car lengths to 5 over 24 seconds, so two even cars cannot lap for ever; not in practice), and two items the Mashed games do not have, the Shield and the Grapple, turn up among the pickups. Battle and time trial always have the cars' own handling and the drift boost, and battle always has both items. The button shows in classic, grand prix and practice.
 
 The numbers are in `HANDLINGS`, `JUMPSETS` and `EXTRASETS` in `js/core.js`; the squeeze is `CAM.close`.
 
@@ -117,6 +117,10 @@ On your own machine, `npm start` and `http://localhost:3000` on the host device 
 
 ## Cars
 
+A match of the Mashed games puts everyone in the same car, and so do classic, grand prix and practice here. The car you pick is its look and its size; all four drive on one row of numbers (`EVEN` in `js/core.js`: the Rally's, with a handbrake that turns the car 1.5 times as fast as the wheel alone) and weigh the same, and a drift earns no boost. The card in the lobby says **Same car for everyone** in place of the bars.
+
+With the **Extras** house rule on, and always in battle and time trial, each car drives its own way:
+
 | Car | Character |
 |---|---|
 | Rally | Balanced all-rounder |
@@ -126,7 +130,19 @@ On your own machine, `npm start` and `http://localhost:3000` on the host device 
 
 The cars are tuned so each wins about a quarter of Classic rounds between CPU drivers across all the tracks, but not on every track: Dart does best on the twisty tracks with drop-offs (Ridge, Switchback), Hauler on long sweeps (Corkscrew), Slider where it can drift (Classic, random tracks). See **Tuning** for how this is measured.
 
-Hold a slide for about half a second and straighten up to get a drift boost. The smoke turns yellow, then orange, as the boost charges.
+Where the cars drive their own way, hold a slide for about half a second and straighten up to get a drift boost. The smoke turns yellow, then orange, as the boost charges.
+
+### The start, the slipstream and catching up
+
+These three follow the Mashed games (`TURBO` and `DRAFT` in `js/core.js`) and count the same for people and CPU drivers.
+
+**Turbo start.** The gas held on the grid winds the car up, a second for a second, and letting go unwinds it as fast. At GO a car wound up for a third of a second or less gets a turbo start, a short hard shove: the longer inside that third the better, so the best start is the gas pressed a third of a second before GO. It is worth about two car lengths after two seconds; a press right on GO still gets about one and a half. A car wound up for longer bogs down and has no drive for up to a quarter of a second, which costs up to two lengths, so holding the gas through the countdown is the worst start. With four cars the two at the back of the grid are shoved 1.6 times as hard, about three lengths, which nearly makes up their row. **TURBO START** or **BOGGED DOWN** shows over the car, and the engine revs with the wind-up. Of the CPU drivers 15% of the easy ones, 45% of the normal ones and 75% of the hard ones get a turbo start, and 25%, 15% and 8% bog down. A time trial has neither.
+
+**Slipstream.** Straight behind another car (within 8 degrees of the line it travels on) and nearer than six car lengths, a car loses an eighth of its drag for every car length inside that, down to a quarter on the bumper. Drag is what sets the top speed, so a car in the tow pulls harder near its top speed and runs on past it: a quarter faster at three lengths. Out of the tow the extra speed is gone in about a second.
+
+**Left behind.** In the first 30 seconds of a round, while three or more cars are racing, a car in the warning zone of the shared view (8.75 car lengths behind the leader and more) has half its drag, so it comes back at up to 1.4 times its top speed. With two cars left, or later in the round, there is no such help. CPU drivers get no other speed help in any mode.
+
+**Contact.** Car against car gives back half the closing speed, as in the Mashed games, plus a fixed shove apart (`FEEL.restitution` and `bumpKick`). Where everyone has the same car, everyone weighs the same, so a shove is decided by speed and angle.
 
 The cars drive with some weight to them. Braking shifts the weight onto the nose so the car turns in sharper and the tail goes light, and a tyre only grips so hard, so a big sideways slide from a shove or a landing scrubs off at a steady rate. The body rides on springs: it leans out of corners, squats on the throttle, dives on the brakes and bounces on landing, while the wheels stay on the road, droop in the air, spin up on a launch and point along the slide when the tail steps out. The suspension is looks only and every device works it out from the same car state.
 
@@ -208,7 +224,7 @@ Every hand-made track also has at least one open stretch that narrows to about t
 
 ## The start
 
-In classic and grand prix the cars line up on a staggered grid, each one half a row behind the car beside it, so nobody launches door to door. For the first 6 seconds after GO a low red and white start fence stands on the open edges of the first 150 m of road from the grid; then it sinks into the road. While it stands nobody is out for falling behind either. Rounds used to be decided in the scrum off the line: in 2,100 simulated rounds a third of all knock-outs (and 39% of the people's) came in the first 6 seconds, four in five of them right after two cars touched beside an open edge. With the fence and the staggered grid it is under 1%. Battle, practice and time trial have no fence. The numbers are in `START` in `js/core.js`, and `node tools/startcheck.js` measures it (see **Tuning**).
+In classic and grand prix the cars line up on a staggered grid, each one half a row behind the car beside it, so nobody launches door to door. For the first 6 seconds after GO a low red and white start fence stands on the open edges of the first 150 m of road from the grid; then it sinks into the road. While it stands nobody is out for falling behind either, but the badge already warns a car that is too far back, and when the fence sinks a car more than 12.5 car lengths behind the leader is out at once. Rounds used to be decided in the scrum off the line: in 2,100 simulated rounds a third of all knock-outs (and 39% of the people's) came in the first 6 seconds, four in five of them right after two cars touched beside an open edge. With the fence and the staggered grid hardly anybody falls off in those 6 seconds. What is left is the car that is already too far behind when the fence sinks: in the last measurement (240 rounds a field) that was 6% of the knock-outs between normal CPU drivers and 20% with two simulated people in the field, most of those the people's. Battle, practice and time trial have no fence. The numbers are in `START` in `js/core.js`, and `node tools/startcheck.js` measures it (see **Tuning**).
 
 ## Camera
 
@@ -261,15 +277,16 @@ A track names its surface in `META` in `js/track.js` (`surface:'ice'` on Frost P
 
 All tuning numbers live in four tables in `js/core.js`:
 
-- `SPECS`: one row per car (top speed, acceleration, grip, drift grip, mass, boost length, collider size).
+- `SPECS`: one row per car (top speed, acceleration, grip, drift grip, mass, boost length, collider size). `EVEN`: the one row everybody drives on where the Mashed rules are in force.
+- `TURBO`, `DRAFT`, `STEER`: the turbo start, the slipstream and the help for a car left behind, and how classic steering builds up.
 - `FEEL`: shared settings (steering response, weight transfer, tyre grip limit, drift-boost timing, collision bounce, how long a hit loosens grip, how hard hills pull).
 - `TEETER`: the open edge: how far past it a car can hang, how fast it tips, what hanging costs in speed, and how much slower an assisted car tips.
 - `START`: the start of a classic round: grid row spacing and stagger, and how long and how far the start fence stands.
 - `CAM`: the shared view's rule: zoom per car length of gap between first and last, the lowest zoom, the angle, how far it looks ahead, the spring it follows on, how the view turns with the road (`turn`, set `on:false` for a view with north always at the top), and from what share of the out distance the falling-behind badge shows.
 
-`node tools/startcheck.js` checks the start of classic rounds. It plays classic rounds in headless Chromium on every track with four hard CPU drivers, four normal ones, and a mixed field (a beginner and an average driver on the persona driver model, plus two normal CPUs), and for every car that goes out it records when, how, and whether a car or a weapon touched it just before. It prints the share of knock-outs in the first 6 seconds per track. Options: `--rounds 100`, `--tracks classic,leap`, `--scen cpu,normal,mixed`, `--early 6`, `--json file`, and `--start '{"fence":0}'` to try other `START` numbers. 100 rounds per track and field take about two and a half minutes.
+`node tools/startcheck.js` checks the start of classic rounds. It plays classic rounds in headless Chromium on every track with four hard CPU drivers, four normal ones, and a mixed field (a beginner and an average driver on the persona driver model, plus two normal CPUs; on the grid half of the beginner's starts and a quarter of the average driver's bog down and 5% and 35% are turbo starts, which is an assumption and not playtest data), and for every car that goes out it records when, how, and whether a car or a weapon touched it just before. It prints the share of knock-outs in the first 6 seconds per track. Options: `--rounds 100`, `--tracks classic,leap`, `--scen cpu,normal,mixed`, `--early 6`, `--json file`, and `--start '{"fence":0}'` to try other `START` numbers. 100 rounds per track and field take about two and a half minutes.
 
-`node tools/balance.js` checks car balance. It runs CPU-only races in headless Chromium (Playwright needed, as for the tests) on every hand-made track and a random one, and prints per car and track: the solo lap time, the share of Classic rounds won with one car of each type on the grid (25% is even), and knock-offs scored and crashes per Battle match. Options: `--level easy|normal|hard`, `--rounds 120`, `--battles 10`, `--tracks classic,leap`, `--only lap,win,battle`, and `--specs '{"dart":{"maxV":44}}'` or `--feel '{"hill":.5}'` to try new numbers without editing the file. A full run takes about three minutes.
+`node tools/balance.js` checks car balance, with the Extras house rule on so each car is on its own row. It runs CPU-only races in headless Chromium (Playwright needed, as for the tests) on every hand-made track and a random one, and prints per car and track: the solo lap time, the share of Classic rounds won with one car of each type on the grid (25% is even), and knock-offs scored and crashes per Battle match. Options: `--level easy|normal|hard`, `--rounds 120`, `--battles 10`, `--tracks classic,leap`, `--only lap,win,battle`, and `--specs '{"dart":{"maxV":44}}'` or `--feel '{"hill":.5}'` to try new numbers without editing the file. A full run takes about three minutes.
 
 `node tools/kocheck.js` checks what decides classic rounds. It plays classic matches in headless Chromium on every track with four normal CPU drivers (`normal`), four hard ones (`hard`) or two simulated people and two normal CPUs (`mixed`, the persona model of `startcheck.js`), and prints per track: the share of knock-outs a weapon decided, how many cars fell, landed in the water or were left behind, the average round, and rounds and minutes per match; then the share by weapon, how many cars each weapon hit and how often each item was used per round. A knock-out counts as a weapon's when that weapon hit the car (or a Flash dazzled it) in the 2.5 seconds (`KO.window`) before the car started to fall or first fell far enough behind for its badge to show (`koCause` in `js/items.js`). Options: `--rounds 30`, `--tracks classic,ridge`, `--scen normal,mixed`, `--json file`, and `--set '{"WPN":{"pow":1.5},"STRIKE":{"reload":4}}'` to patch any tuning table for a run. 25 rounds per track and field take about a minute.
 
@@ -397,6 +414,10 @@ The test files run one at a time (`--test-concurrency=1`, Node 20.10 or newer), 
 
 - the page loads with no errors each way, and the server serves the game files and nothing else;
 - every car nears but never passes its top speed on the level and brakes to a stop, hills pull, a head-on hit keeps momentum and moves the lighter car more, rails hold, a wet road is slower and slicker than dry while snow and ice keep the top speed and pull but let a shove slide further, hardly slow a coasting car and cut the pull of a sliding car, CPU cars get milder ice and plan slower for it, the ice weather freezes every track and a stretch can name its own surface, open edges drop you to the ground, on Frost Pier the land beside the road slows a car and its barrier holds it while the pier still drops into the sea, bridges and the road under them each keep their car, a drop off Ridge or Switchback lands on the road below and counts as a short cut, the Leap hump clears the canyon at top speed (and the car stays on the low road after landing) and not at 30, and a drop that skips too much of a lap costs a lap;
+- classic, grand prix and practice put everyone in the same car while Extras, battle and a time trial give each car its own row and the drift boost; car against car gives back half the closing speed plus a fixed shove, alike for both where they weigh the same;
+- the start: gas pressed just before GO is a turbo start, held too long the engine bogs down, both are called out over the car, the back of a four-car grid is shoved harder, harder CPU drivers get more turbo starts and a time trial has neither;
+- straight behind another car within six car lengths a car has less drag and runs past its top speed, not beside it, ahead of it or behind a parked car; a car left behind early in a round with three or more racing has half its drag;
+- classic steering builds up while it is held on a key or a stick and is at full lock at once with the brake down, gas and brake together are the handbrake (so is the drift key) and turn the car 1.5 times as fast, and point-the-way and CPU drivers steer as before;
 - in classic a start fence holds the open edges ahead of the staggered grid until it sinks away 6 seconds after GO, nobody is out for falling behind meanwhile, and practice and battle have none;
 - the shared view looks at the middle of the first and the last car and zooms by the gap between them, a car 12.5 car lengths behind the leader is out on the spot with a badge warning before and a little more room with Assist, and the Extras house rule is off unless picked, is kept, goes to guests and brings the late-round squeeze back;
 - the lobby Track button reaches every track, and a record set on a hand-made track goes into that track's own book;
