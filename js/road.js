@@ -151,7 +151,7 @@ function buildTrack(T){
     const dx=x-PX[j],dz=z-PZ[j];if(dx*dx+dz*dz<(HW[j]+2.5)**2)return true}return false};
   const bLegM=woodMat(0xdcb47e,.36),wTieM=woodMat(0x8e6438,.42),woodTr=[];
   for(let i=0;i<N;i+=18){
-    if(CROSS[i]||SOLID)continue;
+    if(CROSS[i]||SOLID&&!BRIDGE[i])continue; // a solid track stands on its quay, but a bridge still needs legs
     const span=HW[i]*.56;
     if([-1,1].some(s=>onLower(PX[i]+NX[i]*s*span,PZ[i]+NZ[i]*s*span,i)))continue;
     const g=groundAt(PX[i],PZ[i]),gyRel=g.y-PY[i],h=Math.max(4,PY[i]-g.y-2),rot=Math.atan2(TX[i],TZ[i])+Math.PI/2;
@@ -277,7 +277,7 @@ function buildEdges(){
           quad(pt(i,s*r1,H),pt(j,s*r2,H),pt(j,s*hj,H),pt(i,s*hi,H),WALL_TOP,UP);
           quad(pt(i,s*hi),pt(j,s*hj),pt(j,s*hj,H),pt(i,s*hi,H),WALL,out);
         }
-        if(SOLID)quad(pt(i,s*hi,-2.05),pt(j,s*hj,-2.05),foot(j,s*hj),foot(i,s*hi),Math.floor(i/6)%2?QUAY:QUAY2,out); // the quay wall
+        if(SOLID&&!BRIDGE[i])quad(pt(i,s*hi,-2.05),pt(j,s*hj,-2.05),foot(j,s*hj),foot(i,s*hi),Math.floor(i/6)%2?QUAY:QUAY2,out); // the quay wall
       }
     }
     // where land starts or stops, close the end of the strip
