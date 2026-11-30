@@ -4,16 +4,29 @@
 const pickTex={},pickMats={},pickRingG=new THREE.RingGeometry(1.05,1.45,32);pickRingG.rotateX(-Math.PI/2);
 function badgeTex(k){
   if(pickTex[k])return pickTex[k];
-  const it=ITEMS[k]||ITEMS.gun,S=128,cv=document.createElement('canvas');cv.width=cv.height=S;const g=cv.getContext('2d');
+  const it=ITEMS[k]||ITEMS.gun,S=256,c=S/2,cv=document.createElement('canvas');cv.width=cv.height=S;const g=cv.getContext('2d');
   const disc=()=>{g.clearRect(0,0,S,S);
-    g.beginPath();g.arc(S/2,S/2,S/2-3,0,7);g.fillStyle='#2b2622';g.fill();             // a dark paper edge
-    g.beginPath();g.arc(S/2,S/2,S/2-7,0,7);g.fillStyle=it.col;g.fill();                // the power-up's colour
-    g.beginPath();g.arc(S/2,S/2,S/2-19,0,7);g.fillStyle='#fffaf0';g.fill()};           // and a cream face for the icon
-  disc();
+    g.beginPath();g.arc(c,c,122,0,7);g.fillStyle='#1e1b18';g.fill();                                // outer dark lacquer rim
+    g.beginPath();g.arc(c,c,115,0,7);g.fillStyle=it.col;g.fill();                                  // power-up motorsport bezel
+    const rim=g.createLinearGradient(0,13,0,243);
+    rim.addColorStop(0,'rgba(255,255,255,.34)');rim.addColorStop(.45,'rgba(255,255,255,0)');rim.addColorStop(1,'rgba(0,0,0,.28)');
+    g.fillStyle=rim;g.fill();
+    g.save();g.strokeStyle='#fffaf0';g.globalAlpha=.55;g.lineWidth=4.8;g.lineCap='round';          // subtle motorsport bezel notches
+    g.beginPath();g.moveTo(c,18);g.lineTo(c,28);g.moveTo(c,228);g.lineTo(c,238);g.moveTo(18,c);g.lineTo(28,c);g.moveTo(228,c);g.lineTo(238,c);g.stroke();g.restore();
+    g.beginPath();g.arc(c,c,91,0,7);g.fillStyle='rgba(30,27,24,.35)';g.fill();                     // recessed face shadow
+    const face=g.createRadialGradient(c,97,0,c,c,88);
+    face.addColorStop(0,'#fffdf8');face.addColorStop(.78,'#f7efe0');face.addColorStop(1,'#e8dcc8');
+    g.beginPath();g.arc(c,c,88,0,7);g.fillStyle=face;g.fill();                                     // warm cream enamel face
+    g.save();g.beginPath();g.arc(c,c,84,0,7);g.strokeStyle=it.col;g.globalAlpha=.22;g.lineWidth=2.6;g.stroke();g.restore()};
+  const gloss=()=>{const gl=g.createLinearGradient(0,44,0,114);
+    gl.addColorStop(0,'rgba(255,255,255,.44)');gl.addColorStop(1,'rgba(255,255,255,0)');
+    g.beginPath();g.arc(c,c,84,Math.PI+.395,-.395);g.quadraticCurveTo(c,120,c-77.67,96);g.closePath();g.fillStyle=gl;g.fill()};
+  disc();gloss();
   const t=new THREE.CanvasTexture(cv);t.encoding=THREE.sRGBEncoding;pickTex[k]=t;
   const img=new Image();
-  img.onload=()=>{disc();g.drawImage(img,S*.2,S*.2,S*.6,S*.6);t.needsUpdate=true};
-  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96" fill="${it.col}" stroke="${it.col}" stroke-width="0">${it.svg}</svg>`);
+  img.onload=()=>{disc();g.save();g.shadowColor='rgba(20,23,29,.26)';g.shadowBlur=6;g.shadowOffsetY=5;
+    g.drawImage(img,S*.208,S*.212,S*.584,S*.584);g.restore();gloss();t.needsUpdate=true};
+  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="160" height="160" fill="none">${it.svg}</svg>`);
   return t;
 }
 function pickMat(k){
