@@ -133,7 +133,7 @@ function burn(c,dt){
 // on the road a moment later. Its steering moves the crosshair across the screen and its item key drops a bomb there.
 const strikeOn=()=>state==='race'&&!practice&&!trial&&(!battle||battleWin==='lives')&&cars.filter(c=>c.alive).length>=2;
 // which way is "up the screen" for this player: the shared camera turns with the road, a battle chase view turns
-// with the car it watches (the leader, once you are out), and a "point the way" view holds the way its car faced on the grid
+// with the car it watches (the leader, once you are out), and a "point the way" view turns with the road under its car
 function strikeYaw(c){
   if(!battle)return camYaw;
   const v=views.find(v=>v.car===c);if(v)return v.yaw;

@@ -74,9 +74,7 @@ function layoutViews(){
 }
 // A player's own view is a chase camera: behind their car, turning with it, looking ahead.
 // "Point the way" steering reads the stick against the screen, so a turning view would chase its
-// own tail; those players keep a view that always faces the same way. That way is the one their car
-// faces on the grid, so the match still starts from behind the car (it used to be north, which put the
-// view side-on or even head-on to the car on most tracks).
+// own tail; those players get a view that turns with the road instead, like the shared classic camera.
 function chaseView(v){return CAM.chase.on&&!!v.car&&v.car.mode!=='point'}
 function frameViews(dt){
   for(const v of views){if(v.over)continue;
@@ -92,7 +90,13 @@ function frameViews(dt){
     }else{
       v.t.x+=(c.x+c.vx*.3-v.t.x)*k;v.t.z+=(c.z+c.vz*.3-v.t.z)*k; // look a little ahead of where the car is heading
       v.t.y+=((c.falling?v.t.y:c.gy)-v.t.y)*Math.min(1,dt*2);
-      if(state==='countdown')v.yaw+=wrapA(c.h-v.yaw)*Math.min(1,dt*8); // line up behind the car on the grid, then hold
+      // line up behind the car on the grid, then turn with the road under the car (not with the car, so the stick
+      // keeps a steady "up"): roughly behind it on any track, without spinning when it steers
+      if(state==='countdown')v.yaw+=wrapA(c.h-v.yaw)*Math.min(1,dt*8);
+      else if(!c.falling&&!c.crashed){
+        let r=roadYaw(c.idx);if(Math.abs(wrapA(r-v.yaw))>Math.PI/2)r+=Math.PI; // keep looking the way it already looks along the road
+        const sp=Math.hypot(c.vx,c.vz);if(sp>8&&Math.abs(wrapA(Math.atan2(c.vx,c.vz)-r))>2.2)r+=Math.PI; // driving the other way: turn round
+        v.yaw+=wrapA(r-v.yaw)*Math.min(1,dt*CAM.turn.rate)}
       v.D=v.car?CAM.chase.dist:CAM.base; // as close and low as the chase view; only a spectator's view of the leader sits back
     }
   }
