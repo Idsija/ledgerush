@@ -30,10 +30,10 @@ const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.
    boost      drift-boost length multiplier  len / rad  collider: three circles of radius rad, at -len, 0 and +len.
    The bodies are drawn to the proportions of real cars (js/blueprints.js): about 5 long and 2 wide. */
 const SPECS=[
-  {id:'rally', name:'Rally', blurb:'A rally hatchback. Balanced all-rounder.',               maxV:45.4,accel:58,brake:64,turn:3.4,driftTurn:4.3,grip:14,  driftGrip:2,  mass:1,   boost:1,  len:1.3, rad:1},
-  {id:'dart',  name:'Dart',  blurb:'A low coupe. Light, quick off the line and to turn. Lowest top speed.',maxV:43.6,accel:64,brake:70,turn:3.9,driftTurn:4.8,grip:14.5,driftGrip:2.6,mass:.62, boost:.9, len:1.37,rad:1.04},
-  {id:'hauler',name:'Hauler',blurb:'A pickup. Heavy, slow off the line, highest top speed. Shoves everyone.',maxV:46,accel:54,brake:58,turn:3.1,driftTurn:3.8,grip:15,driftGrip:2.8,mass:1.9,boost:.8, len:1.66,rad:1.1},
-  {id:'slider',name:'Slider',blurb:'A muscle car. Slides easily. Biggest boost out of drifts.',maxV:46,  accel:56,brake:60,turn:3.4,driftTurn:5,  grip:12.5,driftGrip:2,  mass:1.05,boost:2.1,len:1.55,rad:1.05}];
+  {id:'rally', name:'Rally', blurb:'A rally hatchback. Balanced all-rounder.',               maxV:45.4,accel:36,brake:64,turn:3.4,driftTurn:4.3,grip:14,  driftGrip:2,  mass:1,   boost:1,  len:1.3, rad:1},
+  {id:'dart',  name:'Dart',  blurb:'A low coupe. Light, quick off the line and to turn. Lowest top speed.',maxV:43.6,accel:40,brake:70,turn:3.9,driftTurn:4.8,grip:14.5,driftGrip:2.6,mass:.62, boost:.9, len:1.37,rad:1.04},
+  {id:'hauler',name:'Hauler',blurb:'A pickup. Heavy, slow off the line, highest top speed. Shoves everyone.',maxV:46,accel:33.5,brake:58,turn:3.1,driftTurn:3.8,grip:15,driftGrip:2.8,mass:1.9,boost:.8, len:1.66,rad:1.1},
+  {id:'slider',name:'Slider',blurb:'A muscle car. Slides easily. Biggest boost out of drifts.',maxV:46,  accel:35,brake:60,turn:3.4,driftTurn:5,  grip:12.5,driftGrip:2,  mass:1.05,boost:2.1,len:1.55,rad:1.05}];
 // Tuned with tools/balance.js (CPU-only races on every track, each car on its own row): each car wins about a quarter
 // of rounds overall, but not on every track. Dart does best on the twisty drop-off tracks, Hauler on long sweeps,
 // Slider where it can drift.
@@ -41,7 +41,7 @@ const SPECS=[
 // you pick is a look, and every one of them drives on EVEN (the Rally's row, with a handbrake that turns the car 1.5
 // times as fast, as theirs does, and one collider for all four bodies) and earns no drift boost. The Extras house rule brings each car's own
 // row and the drift boost back; battle and a time trial always have them.
-const EVEN={maxV:45.4,accel:58,brake:64,turn:3.4,driftTurn:5.1,grip:14,driftGrip:2,mass:1,boost:1,len:1.45,rad:1.05},
+const EVEN={maxV:45.4,accel:36,brake:64,turn:3.4,driftTurn:5.1,grip:14,driftGrip:2,mass:1,boost:1,len:1.45,rad:1.05},
   EVENSPECS=SPECS.map(S=>Object.assign({},S,EVEN));
 const ownCars=()=>EXTRA.on||battle||trial,specOf=k=>(ownCars()?SPECS:EVENSPECS)[k];
 // Shared feel settings
@@ -53,8 +53,8 @@ const FEEL={
   driftMax:1.6,      // charge cap
   boostBase:.35,boostExtra:.5, // boost seconds = (base + extra * charge) * spec.boost
   boostSpeed:1.28,boostAccel:1.9,
-  restitution:.5,bumpKick:5.5, // car against car: half the closing speed comes back, as in the Mashed games, plus a fixed shove apart
-                     // (set so a side-swipe at about 10 m/s moves a car as far as it did with a bounce of .8)
+  restitution:.5,bumpKick:2.75, // car against car: half the closing speed comes back, as in the Mashed games, plus a fixed shove apart
+                     // of about 6% of top speed, as theirs is (it was twice that, and cars bounced off each other like toys)
   spinDamp:5,        // how fast tyres kill a spin from a hit (1/s)
   knockGrip:.25,     // grip multiplier for a moment after a hard hit, so shoves carry
   rough:.8,          // share of its top speed a car keeps on the rough ground beside the road (land and shore edges):

@@ -28,7 +28,7 @@ const KO={window:2.5};
 // (no wall, no road below) is also pushed out toward it by edge.push times the hit, so a hit near the edge ends a round
 // up: how much of a blast's sideways push, times the weapon's own share (LIFT), kicks a car up; spread: each push and kick
 // lands this much either side of its number, so no two hits are quite alike
-const WPN={pow:1.3,edge:{zone:4.5,push:.5},up:.535,spread:.2}; // tuned with tools/kocheck.js
+const WPN={pow:.65,edge:{zone:4.5,push:0},up:1.07,spread:.2}; // a dead-on blast throws a car sideways at about a third of top speed (it was two thirds, three times what the Mashed games do), as high as before, and no longer adds a push toward a drop
 // How a blast splits between throwing a car sideways and kicking it up, as in the Mashed games: a mine lifts most, then
 // the barrel bomb, the Seeker and the Mortar; the Airstrike mostly shoves. With WPN.up a Seeker dead on throws a car
 // about a car length and a half into the air.
