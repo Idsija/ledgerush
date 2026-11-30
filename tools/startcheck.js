@@ -38,7 +38,7 @@ async function job(browser, url, track, scen, seed) {
       m.wn = (m.wn || 0) * .995 + (Math.random() - .5) * (m.noise || 0) * .06;
       const o = { thr: inp.thr, steer: clamp(m.st + m.wn, -1, 1), hb: m.drift === false ? false : inp.hb, item: inp.item };
       if (m.item === 'instant') { m.t = (m.t || 0) + STEP; o.item = !!c.item && m.t % .6 < .1; }
-      else if (m.item === 'slow') { if (c.item) { m.held = (m.held || 0) + STEP; o.item = m.held > 4; } else m.held = 0; }
+      else if (m.item === 'slow') { if (c.item) { m.held = (m.held || 0) + STEP; o.item = m.held > 4 && m.held % 1.2 < .6; } else m.held = 0; } // after a while: the key down for .6 s, up for .6 s, until the item is used up
       return o;
     };
     // what touched each car last: another car (a real hit, not a nudge) or a weapon

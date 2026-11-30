@@ -14,7 +14,7 @@ function drive(c,inp,dt){
   }
   let vf=c.vx*fx+c.vz*fz,vr=c.vx*rx+c.vz*rz;
   const boosting=c.boostT>0,slick=c.slickT>0;
-  const fire=c.flameT>0,rough=!!c.rough,maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1)*(fire?FLAME.boost:1)*(rough?FEEL.rough:1)*SURF.top; // a flamethrower pushes you along a little
+  const fire=c.flameT>0&&(battle||c!==leader),rough=!!c.rough,maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1)*(fire?FLAME.boost:1)*(rough?FEEL.rough:1)*SURF.top; // a flamethrower pushes you along a little
   const thr=boosting&&inp.thr>=0?Math.max(inp.thr,.7):inp.thr;
   // weight transfer: braking loads the nose (sharper turn-in, a lighter tail that steps out), throttle loads the tail
   const loadT=thr<0&&vf>1?1:thr>0?-.5:0;c.load=(c.load||0)+(loadT-(c.load||0))*Math.min(1,dt*FEEL.loadRate);

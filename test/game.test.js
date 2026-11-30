@@ -1184,7 +1184,9 @@ test.describe('browser', { skip }, () => {
         let i = 0; while (i < N && !ok(i)) i += 3; return i; };
       window.park = (c, k, f = 0) => { place(c, wrapI(k), f); c.vx = c.vz = 0; };
       window.stepItems = sec => { for (let t = 0; t < sec; t += STEP) updateItems(STEP); };
+      // fire: the item key goes down, and stays down. tap: down and up again (what the Mortar needs to fire)
       window.fire = (c, k) => { giveItem(c, k); useItem(c); };
+      window.tap = c => { useItem(c); releaseItem(c); };
     });
     return page;
   }
@@ -1201,22 +1203,26 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('a Rattler stream of about 50 rounds knocks the car ahead sideways and twists it, credits the shooter, and a shield stops it', async () => {
+  test('a Rattler fires its 50 rounds only while the key is held, knocks the car ahead sideways and twists it, credits the shooter, and a shield stops it', async () => {
     const page = await armory();
     const r = await page.evaluate(() => {
       const [a, b] = cars, i = straight(), k = i + Math.round(18 / SPACING), side = () => (b.vx * NX[k] + b.vz * NZ[k]);
-      park(a, i); park(b, k); fire(a, 'gun'); const rounds = a.gunN; let spin = 0;
-      for (let t = 0; t < 3; t += STEP) { updateItems(STEP); spin = Math.max(spin, Math.abs(b.w)); }
-      const hit = { side: Math.abs(side()), along: b.vx * TX[k] + b.vz * TZ[k], by: b.hitBy === a, left: shots.length, spin };
-      park(a, i); park(b, k); b.shieldT = 5; fire(a, 'gun'); stepItems(3);
-      return { rounds, hit, shielded: Math.hypot(b.vx, b.vz) };
+      park(a, i); park(b, k); fire(a, 'gun'); const rounds = a.ammo; let spin = 0;
+      for (let t = 0; t < .6; t += STEP) { updateItems(STEP); spin = Math.max(spin, Math.abs(b.w)); }
+      const after = a.ammo; releaseItem(a); stepItems(.6); const paused = a.ammo, kept = a.item; // key up: the stream stops, the rest stays
+      useItem(a); for (let t = 0; t < 3.2; t += STEP) { updateItems(STEP); spin = Math.max(spin, Math.abs(b.w)); }
+      const hit = { side: Math.abs(side()), along: b.vx * TX[k] + b.vz * TZ[k], by: b.hitBy === a, left: shots.length, spin, item: a.item };
+      park(a, i); park(b, k); b.shieldT = 5; fire(a, 'gun'); stepItems(3.6);
+      return { rounds, after, paused, kept, every: GUN.every, hit, shielded: Math.hypot(b.vx, b.vz) };
     });
     assert.equal(r.rounds, 50);
+    assert.ok(Math.abs((50 - r.after) - .6 / r.every) <= 1.5, `held for .6 s it fired ${50 - r.after} rounds, one every ${r.every} s`);
+    assert.ok(r.paused === r.after && r.kept === 'gun', 'with the key up nothing fires and the gun stays in hand');
     assert.ok(r.hit.side > 12, `pushed ${r.hit.side.toFixed(1)} sideways`);
     assert.ok(r.hit.side > Math.abs(r.hit.along), 'more sideways than forward');
     assert.ok(r.hit.spin > 1.5, `twisted (${r.hit.spin.toFixed(2)} rad/s), so it is hard to steer`);
     assert.ok(r.hit.by, 'the shooter gets the knock-off');
-    assert.equal(r.hit.left, 0, 'every round is gone after the stream');
+    assert.ok(r.hit.left === 0 && r.hit.item === null, 'every round is gone after the stream, and the gun with it');
     assert.equal(r.shielded, 0);
     assert.deepEqual(page.errors, []);
     await page.close();
@@ -1234,10 +1240,10 @@ test.describe('browser', { skip }, () => {
       park(b, i + Math.round(30 / SPACING)); b.x = a.x + Math.sin(a.h) * 30 - Math.cos(a.h) * 3; b.z = a.z + Math.cos(a.h) * 30 + Math.sin(a.h) * 3; fire(a, 'gun'); stepItems(.1);
       const lt = s => (s.vx * NX[i] + s.vz * NZ[i]) * Math.sign((b.x - a.x) * NX[i] + (b.z - a.z) * NZ[i]);
       const bend = shots.length ? shots.reduce((m, s) => m + lt(s), 0) / shots.length : -99;
-      clearItems(); a.gunN = 0;
+      clearItems(); a.item = null;
       // a Seeker with a lock goes for the locked car, not the leader
       park(b, i + Math.round(50 / SPACING)); leader = a; giveItem(a, 'missile'); const locked = lockOn(a, 'missile') === b; useItem(a);
-      return { gunLock, free, bend, locked, target: missiles[0] && missiles[0].t === b, none: !S.beam.visible || !!a.item || a.gunN > 0 };
+      return { gunLock, free, bend, locked, target: missiles[0] && missiles[0].t === b, none: !S.beam.visible || !!a.item };
     });
     assert.deepEqual(r.gunLock, { lock: true, red: true, shown: true });
     assert.deepEqual(r.free, { lock: false, green: true, ring: false });
@@ -1335,22 +1341,23 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('a Mortar lobs three shells one after another, each ring shows just ahead of landing, a direct hit throws the car high, and a car far from the rings is safe', async () => {
+  test('a Mortar holds three shells, one a press, lobbed when the key is let go; each ring shows just ahead of landing, a direct hit throws the car high, and a car far from the rings is safe', async () => {
     const page = await armory();
     const r = await page.evaluate(() => {
       const [a, b] = cars, i = straight(), k = i + Math.round(40 / SPACING); park(a, i); park(b, k);
-      fire(a, 'mortar'); stepItems(STEP); const first = mortars.length; stepItems(MOR.every * 2 + .01);
+      fire(a, 'mortar'); stepItems(.3); const cocked = mortars.length; releaseItem(a); const first = mortars.length, left = a.ammo; tap(a); tap(a); const gone = a.item;
       const three = mortars.length, near = Math.min(...mortars.map(m => Math.hypot(m.tx - b.x, m.tz - b.z))), marks = mortars.every(m => m.mark.parent === scene);
       let up = 0; for (let t = 0; t < 1.6; t += STEP) { updateItems(STEP); up = Math.max(up, b.vy); }
       const hit = { dv: Math.hypot(b.vx, b.vz), up, gone: !mortars.length };
       // a direct hit beats a near miss
       park(b, k); blast(b.x, b.gy, b.z + MORTAR_R * .8, MORTAR_R, MOR.pow, a); const miss = b.vy;
-      park(a, i); park(b, k); fire(a, 'mortar'); let far = k + Math.round(50 / SPACING); while (Math.hypot(PX[wrapI(far)] - PX[wrapI(i)], PZ[wrapI(far)] - PZ[wrapI(i)]) < 95) far += 5; // out of the mortar's reach, wherever the road goes
+      park(a, i); park(b, k); giveItem(a, 'mortar'); tap(a); tap(a); tap(a); let far = k + Math.round(50 / SPACING); while (Math.hypot(PX[wrapI(far)] - PX[wrapI(i)], PZ[wrapI(far)] - PZ[wrapI(i)]) < 95) far += 5; // out of the mortar's reach, wherever the road goes
       park(b, far); stepItems(2.2);
-      return { first, three, near, marks, hit, miss, dodged: Math.hypot(b.vx, b.vz) };
+      return { cocked, first, left, gone, three, near, marks, hit, miss, dodged: Math.hypot(b.vx, b.vz) };
     });
-    assert.equal(r.first, 1, 'one shell at once');
-    assert.equal(r.three, 3, 'then three in the air');
+    assert.equal(r.cocked, 0, 'nothing flies while the key is held down');
+    assert.deepEqual([r.first, r.left], [1, 2], 'letting go lobs one shell and leaves two');
+    assert.ok(r.three === 3 && r.gone === null, 'two more presses, three in the air, and the Mortar is spent');
     assert.ok(r.near < 6, `aimed near the parked car (${r.near.toFixed(1)} off)`);
     assert.ok(r.marks, 'each shell has its ring');
     assert.ok(r.hit.dv > 10 && r.hit.gone, `the car is hit (thrown at ${r.hit.dv.toFixed(1)})`); // the shells land a little off on purpose, so how hard depends on the draw
@@ -1371,7 +1378,7 @@ test.describe('browser', { skip }, () => {
       park(b, i + 400); out.push(go(1000, 46)); // nobody ahead: down the road
       return out;
     });
-    for (const d of r) assert.ok(d > 6.5, `a ring ${d.toFixed(1)} m from where the shooter will be`);
+    for (const d of r) assert.ok(d > 9, `a ring ${d.toFixed(1)} m from where the shooter will be`);
     await page.close();
   });
   test('a Scattergun holds three shells, one per press, and the same car hit again quickly is thrown harder', async () => {
@@ -1381,7 +1388,7 @@ test.describe('browser', { skip }, () => {
       const put = () => { park(a, i); park(b, i); b.x += NX[i] * 5; b.z += NZ[i] * 5; };
       giveItem(a, 'scatter'); const push = [];
       for (let k = 0; k < 3; k++) { put(); roundTime += SCAT.gap + .01; useItem(a); push.push(Math.hypot(b.vx, b.vz)); held.push(a.item); }
-      put(); roundTime += .05; giveItem(a, 'scatter'); useItem(a); roundTime += .1; put(); useItem(a); const tooSoon = a.scatN;
+      put(); roundTime += .05; giveItem(a, 'scatter'); useItem(a); roundTime += .1; put(); useItem(a); const tooSoon = a.ammo;
       // a rival a little ahead on one side: that side's blast swings toward it
       park(a, i); park(b, i + Math.round(9 / SPACING)); b.x += NX[i] * 6; b.z += NZ[i] * 6; b.scatBy = null; giveItem(a, 'scatter'); useItem(a); const angled = Math.hypot(b.vx, b.vz);
       return { held, push, tooSoon, angled };
@@ -1392,82 +1399,235 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.angled > 5, `a rival ahead on that side is hit (${r.angled.toFixed(1)})`);
     await page.close();
   });
-  test('Mines drop one after another and arm after a second, when their red light comes on', async () => {
+  test('Mines: two in a pickup, one dropped a press right behind the car; each arms after a moment, when its red light comes on, and blows a 7 m hole', async () => {
     const page = await armory();
     const r = await page.evaluate(() => {
       const [a, b] = cars, i = straight(); park(a, i + 40); park(b, i);
-      fire(a, 'mine'); stepItems(STEP); const one = hazards.length; stepItems(MINE.every * 2 + .01); const three = hazards.length;
-      const m = hazards[0]; sync(1 / 60); const dark = m.mesh.userData.cap.material === mineLightOff;
+      fire(a, 'mine'); stepItems(.5); const one = hazards.length, kept = [a.item, a.ammo]; releaseItem(a);
+      const m = hazards[0], behind = -((m.x - a.x) * TX[a.idx] + (m.z - a.z) * TZ[a.idx]), aside = Math.abs((m.x - a.x) * NX[a.idx] + (m.z - a.z) * NZ[a.idx]);
+      sync(1 / 60); const dark = m.mesh.userData.cap.material === mineLightOff;
       // driving over one that is not armed yet does nothing
       b.x = m.x; b.z = m.z; b.y = b.gy = m.y; stepItems(STEP); const early = !m.dead;
       park(b, i); stepItems(MINE.arm); sync(1 / 60);
       const lit = [mineLightOn, mineLightDim].includes(m.mesh.userData.cap.material);
-      b.x = m.x; b.z = m.z; b.y = b.gy = m.y; stepItems(STEP);
-      return { one, three, dark, early, lit, boom: m.dead, dv: Math.hypot(b.vx, b.vz) };
+      // a car just inside the blast is thrown, one just outside is not
+      park(a, i + 200); park(b, i); b.x = m.x + NX[i] * (MINE.R + 1); b.z = m.z + NZ[i] * (MINE.R + 1); detonateMine(m); stepItems(STEP); const outside = Math.hypot(b.vx, b.vz);
+      fire(a, 'mine'); useItem(a); const two = hazards.length, spent = a.item; // the second press drops the second mine
+      const m2 = hazards[0]; stepItems(MINE.arm + .01); park(b, i); b.x = m2.x; b.z = m2.z; b.y = b.gy = m2.y; stepItems(STEP);
+      return { one, kept, behind, aside, dark, early, lit, outside, two, spent, boom: m2.dead, dv: Math.hypot(b.vx, b.vz), arm: MINE.arm, R: MINE.R };
     });
-    assert.deepEqual([r.one, r.three], [1, 3]);
+    assert.equal(r.one, 1, 'one press, one mine, however long the key is held');
+    assert.deepEqual(r.kept, ['mine', 1], 'the second stays in hand');
+    assert.ok(r.behind > 4 && r.aside < .5, `dropped ${r.behind.toFixed(1)} m straight behind`);
     assert.ok(r.dark && r.early, 'dark and harmless while arming');
     assert.ok(r.lit, 'the red light is on once armed');
+    assert.deepEqual([r.arm, r.R], [.75, 7]);
+    assert.equal(r.outside, 0, 'a car a metre outside the blast is not touched');
+    assert.ok(r.two === 2 && r.spent === null, 'the second press drops the second and the hands are empty');
     assert.ok(r.boom && r.dv > 10, 'and it goes off under a car');
     await page.close();
   });
 
-  test('an Oil slick leaves a trail; a car that drives over it spins, and each pool wears out', async () => {
+  test('an Oil slick is laid while the key is held, a pool every 1.3 m driven and ten in all; a car that drives over it spins, each pool wears out, and it lies for over a minute', async () => {
     const page = await armory();
     const r = await page.evaluate(() => {
       const [a, b] = cars, i = straight(); park(a, i + 30); park(b, i);
-      a.vx = TX[a.idx] * 30; a.vz = TZ[a.idx] * 30;
-      fire(a, 'oil'); for (let t = 0; t < 1.2; t += STEP) { a.x += a.vx * STEP; a.z += a.vz * STEP; updateItems(STEP); }
-      const pools = hazards.filter(h => h.k === 0), spread = Math.hypot(pools[0].x - pools[pools.length - 1].x, pools[0].z - pools[pools.length - 1].z);
-      stepItems(.6); const h = pools[0];
+      const roll = sec => { for (let t = 0; t < sec; t += STEP) { a.x += a.vx * STEP; a.z += a.vz * STEP; updateItems(STEP); } }, pools = () => hazards.filter(h => h.k === 0);
+      fire(a, 'oil'); stepItems(.3); const parked = pools().length; // standing still: just the first pool
+      a.vx = TX[a.idx] * 30; a.vz = TZ[a.idx] * 30; roll(.13); const some = pools().length; releaseItem(a); roll(.3); const paused = pools().length, kept = [a.item, a.ammo];
+      useItem(a); roll(1); const all = pools(), spread = Math.hypot(all[0].x - all[all.length - 1].x, all[0].z - all[all.length - 1].z), gone = a.item;
+      const gaps = []; for (let k = 2; k < 4; k++) gaps.push(Math.hypot(all[k].x - all[k - 1].x, all[k].z - all[k - 1].z));
+      stepItems(.6); const h = all[0];
       const hits = []; for (let n = 0; n < OIL.hits + 1; n++) { b.x = h.x; b.z = h.z; b.y = b.gy = h.y; b.slickT = 0; b.w = 0; stepItems(STEP); hits.push(b.slickT > 0 && Math.abs(b.w) > 3 ? h.hits : 0); }
-      return { n: pools.length, spread, hits, left: h.dead };
+      const last = all[all.length - 1]; stepItems(60); const stillThere = !last.dead; stepItems(10.5);
+      return { parked, some, paused, kept, n: all.length, spread, gaps, gone, hits, left: h.dead, stillThere, dried: last.dead };
     });
-    assert.equal(r.n, 8, 'eight pools');
-    assert.ok(r.spread > 20, `a trail ${r.spread.toFixed(0)} long`);
+    assert.equal(r.parked, 1, 'a parked car lays one pool and no more');
+    assert.ok(r.some >= 3 && r.some <= 5, `rolling at 30 m/s for .13 s adds a few (${r.some})`);
+    assert.ok(r.paused === r.some && r.kept[0] === 'oil' && r.kept[1] === 10 - r.some, 'key up: no more pools, the rest stays in hand');
+    assert.ok(r.n === 10 && r.gone === null, 'ten pools in all');
+    assert.ok(r.gaps.every(g => Math.abs(g - 1.3) < .2), `a pool every 1.3 m (${r.gaps.map(g => g.toFixed(2))})`);
     assert.deepEqual(r.hits.slice(0, 3), [1, 2, 3], 'three cars spin on one pool, then it is gone');
     assert.ok(r.left);
+    assert.ok(r.stillThere && r.dried, 'a pool nobody touches lies for 70 seconds');
     await page.close();
   });
 
-  test('a Flamethrower burns the car behind (slower, twisted, scorched) and gives its owner a little more speed', async () => {
+  test('a Flamethrower burns while the key is held, for 2.4 seconds in all; the car behind slows, twists and scorches, and its owner goes a little faster unless it leads', async () => {
     const page = await armory();
     const r = await page.evaluate(() => {
       const [a, b] = cars, i = straight(); park(a, i + Math.round(8 / SPACING)); park(b, i);
-      b.vx = TX[i] * 30; b.vz = TZ[i] * 30; fire(a, 'flame'); const T = a.flameT;
+      b.vx = TX[i] * 30; b.vz = TZ[i] * 30; fire(a, 'flame'); const T = a.ammo;
       let w = 0; for (let t = 0; t < .5; t += STEP) { updateItems(STEP); w = Math.max(w, Math.abs(b.w)); }
       const burnt = { v: b.vx * TX[i] + b.vz * TZ[i], w, by: b.hitBy === a, dents: b.hits | 0 };
-      // top speed with and without the fire
-      const top = fire => { park(a, i); a.flameT = fire ? 99 : 0; let v = 0; for (let t = 0; t < 6; t += STEP) { drive(a, { thr: 1, steer: 0, hb: false, item: false }, STEP); v = Math.max(v, a.vf); } return v; };
-      return { T, burnt, plain: top(false), fire: top(true) };
+      const used = T - a.ammo; releaseItem(a); stepItems(.3); const out = a.flameT, kept = [a.item, a.ammo];
+      useItem(a); stepItems(2.2); const spent = a.item;
+      // top speed with and without the fire, behind another car and in the lead
+      const top = (fire, first) => { park(a, i); leader = first ? a : b; a.flameT = fire ? 99 : 0; let v = 0; for (let t = 0; t < 6; t += STEP) { drive(a, { thr: 1, steer: 0, hb: false, item: false }, STEP); v = Math.max(v, a.vf); } return v; };
+      return { T, burnt, used, out, kept, spent, plain: top(false, false), fire: top(true, false), lead: top(true, true), battle };
     });
-    assert.ok(r.T > 2, 'burns for a couple of seconds');
+    assert.equal(r.T, 2.4, 'fire for a couple of seconds in all');
+    assert.ok(Math.abs(r.used - .5) < .02, `half a second held burns half a second of it (${r.used.toFixed(2)})`);
+    assert.ok(r.out === 0 && r.kept[0] === 'flame' && Math.abs(r.kept[1] - 1.9) < .02, 'key up: the fire stops and the rest stays in hand');
+    assert.equal(r.spent, null, 'held again, it burns out');
     assert.ok(r.burnt.v < 24, `the car behind slows (${r.burnt.v.toFixed(1)})`);
     assert.ok(r.burnt.w > 1 && r.burnt.by && r.burnt.dents > 0, 'twisted, credited and scorched');
     assert.ok(r.fire > r.plain * 1.05, `faster with the fire (${r.fire.toFixed(1)} vs ${r.plain.toFixed(1)})`);
+    assert.ok(r.battle || Math.abs(r.lead - r.plain) < .01, `but not for the car that leads (${r.lead.toFixed(1)})`);
     assert.deepEqual(page.errors, []);
     await page.close();
   });
 
-  test('a Barrel bomb rolls two barrels back down the road, steering swings them to that side, and each goes off on a car or after a few seconds', async () => {
+  test('a Barrel bomb holds two barrels, one a press, rolled back down the road; steering swings one to that side, and it goes off on a car, on a wall or after 5 seconds with a 14 m blast', async () => {
     const page = await armory();
     const r = await page.evaluate(() => {
       const [a, b] = cars, i = straight(), k = i + Math.round(30 / SPACING); park(b, i + 80);
       const land = steer => { park(a, k); a.steer = steer; fire(a, 'drum'); stepItems(STEP); const p = barrels[0]; let x = p.x, z = p.z, rolled = false, gone = 0;
         for (let t = 0; t < 1.2 && !p.dead; t += STEP) { x = p.x; z = p.z; updateItems(STEP); rolled = rolled || !!p.rolling; }
         for (let t = 0; t < DRUM.life && !p.dead; t += STEP) { updateItems(STEP); gone = t; }
-        stepItems(.5); return { back: -((x - a.x) * TX[k] + (z - a.z) * TZ[k]), side: (x - a.x) * NX[k] + (z - a.z) * NZ[k], rolled, dead: p.dead, two: barrels.length === 0 }; };
+        stepItems(.5); const left = a.ammo; a.item = null; return { back: -((x - a.x) * TX[k] + (z - a.z) * TZ[k]), side: (x - a.x) * NX[k] + (z - a.z) * NZ[k], rolled, dead: p.dead, lasted: gone, one: barrels.length === 0, left }; };
       const straightOn = land(0), right = land(1), left = land(-1);
       // a car behind is thrown by a barrel landing on it
-      park(a, k); park(b, k - Math.round(16 / SPACING)); a.steer = 0; fire(a, 'drum'); stepItems(1.5);
-      return { straightOn, right, left, hit: Math.hypot(b.vx, b.vz), by: b.hitBy === a, rightIs: { x: -Math.cos(a.h), z: Math.sin(a.h) }, nx: NX[k] };
+      park(a, k); park(b, k - Math.round(16 / SPACING)); a.steer = 0; fire(a, 'drum'); stepItems(1.5); const hit = Math.hypot(b.vx, b.vz), by = b.hitBy === a;
+      useItem(a); const second = [barrels.length, a.item]; for (const q of barrels) q.dead = true; stepItems(STEP);
+      // a car 13 m from a barrel that goes off is thrown, one 15 m away is not
+      const reach = d => { park(b, k); b.vx = b.vz = 0; barrelBoom({ x: b.x + NX[k] * d, y: b.gy, z: b.z + NZ[k] * d, owner: a, mesh: barrelMesh() }); return Math.hypot(b.vx, b.vz) > 0; };
+      // a barrel that rolls into a wall goes off there
+      let j = 0; while (j < N && !(RAIL[j] && RAIL[wrapI(j + 6)] && RAIL[wrapI(j - 6)] && !CROSS[j])) j++;
+      park(a, j + 150); park(b, j + 150); const q = { id: 9e6, x: PX[j] + NX[j] * (HW[j] - 3), y: PY[j] + .72, z: PZ[j] + NZ[j] * (HW[j] - 3), vx: NX[j] * 12, vz: NZ[j] * 12, vy: 0, owner: a, arm: 0, rot: 0, life: DRUM.life, rolling: true, mesh: barrelMesh() };
+      barrels.push(q); let wallT = 0; for (; wallT < 1 && !q.dead; wallT += STEP) updateItems(STEP);
+      return { straightOn, right, left, hit, by, second, near: reach(13), far: reach(15), life: DRUM.life, R: DRUM.R, railed: j < N, wall: q.dead, wallT };
     });
     assert.ok(r.straightOn.back > 10 && Math.abs(r.straightOn.side) < 3, `straight back ${r.straightOn.back.toFixed(1)}`);
-    assert.ok(r.straightOn.rolled && r.straightOn.dead && r.straightOn.two, 'it lands, rolls and goes off by itself');
+    assert.ok(r.straightOn.rolled && r.straightOn.dead && r.straightOn.one, 'it lands, rolls and goes off by itself');
+    assert.ok(r.straightOn.left === 1 && r.straightOn.lasted > 2, `one press rolls one barrel and leaves one; it rolled on for ${r.straightOn.lasted.toFixed(1)} s more before it went off`);
+    assert.deepEqual([r.life, r.R], [5, 14]);
     assert.ok(Math.abs(r.right.side) > 6 && Math.abs(r.left.side) > 6 && Math.sign(r.right.side) !== Math.sign(r.left.side), `swung ${r.right.side.toFixed(1)} and ${r.left.side.toFixed(1)}`);
     assert.ok(r.hit > 10 && r.by, 'the car behind is thrown');
+    assert.deepEqual(r.second, [1, null], 'the second press rolls the second barrel and empties the hands');
+    assert.ok(r.near && !r.far, 'the blast reaches 14 m');
+    assert.ok(r.railed && r.wall && r.wallT < .4, `a barrel rolling into a wall goes off there (after ${r.wallT.toFixed(2)} s)`);
     assert.deepEqual(page.errors, []);
     await page.close();
+  });
+
+  test('pickups stand in rows of four across the road, three or four rows a lap, each of the four a different item, clear of crossings, and the same on every device', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'race', 'lr2-theme': 'day' } });
+    const r = await page.evaluate(() => {
+      const out = {};
+      for (const id of [...Object.keys(TRACKS), 'random']) {
+        trackMode = id; rollTrack();
+        const rows = {}; for (const p of pickups) (rows[p.row] = rows[p.row] || []).push(p);
+        const spots = pickups.map(p => [p.x, p.z].map(v => v.toFixed(3)).join()).join(';'); setupProps();
+        const R = Object.values(rows), at = R.map(q => q[0].i).sort((a, b) => a - b), gaps = at.map((i, k) => ((at[(k + 1) % at.length] - i + N) % N || N) * SPACING);
+        out[id] = { lap: Math.round(N * SPACING), n: pickups.length, rows: R.length,
+          four: R.every(q => q.length === 4 && q.every(p => p.i === q[0].i) && new Set(q.map(p => p.k)).size === 4),
+          across: Math.min(...R.map(q => (q[3].lat - q[0].lat) / (2 * HW[q[0].i]))), // share of the road's width a row spans
+          edge: Math.min(...R.map(q => Math.min(HW[q[0].i] + q[0].lat, HW[q[0].i] - q[3].lat))), // metres from the outer ones to the edge
+          apart: Math.min(...R.map(q => q[1].lat - q[0].lat)), gap: Math.min(...gaps),
+          clear: pickups.every(p => !CROSS[p.i] && !nearCrossing(p.x, p.z, 14)), same: spots === pickups.map(p => [p.x, p.z].map(v => v.toFixed(3)).join()).join(';') };
+      }
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    for (const [id, v] of Object.entries(r)) {
+      assert.ok(v.rows >= 3 && v.rows <= 4 && v.n === v.rows * 4, `${id}: ${v.rows} rows on a ${v.lap} m lap`);
+      assert.ok(v.four, `${id}: every row is four different items side by side`);
+      assert.ok(v.across > .55 && v.edge >= 1.39 && v.edge < 2.6 && v.apart > 2.5, `${id}: a row spans ${(v.across * 100).toFixed(0)}% of the road, ${v.edge.toFixed(1)} m in from the edge, ${v.apart.toFixed(1)} m apart`);
+      assert.ok(v.gap > 150, `${id}: rows are at least ${v.gap.toFixed(0)} m apart`);
+      assert.ok(v.clear && v.same, `${id}: clear of crossings, and placed the same way every time`);
+    }
+    await page.close();
+  });
+
+  test('a pickup goes to the empty-handed car that drives through it and is back 20 seconds later; a car that already holds something only knocks it; its name shows for everyone; no Oil while a slick lies, and no Shield or Grapple without Extras', async () => {
+    const page = await race('classic', [0, 1], 'race', { 'lr2-theme': 'day' });
+    const r = await page.evaluate(() => {
+      __game.sim(3.5); readInput = () => ({ thr: 0, steer: 0, hb: false, item: false });
+      const [a, b] = cars, stepItems = sec => { for (let t = 0; t < sec; t += STEP) updateItems(STEP); }, on = (c, p) => { place(c, p.i, p.lat / HW[p.i]); c.vx = c.vz = 0; };
+      // a row that stands on the starting grid is not there when the round starts
+      const onGrid = o => { const d = ((o.i - lastBase) % N + N) % N; return d > N - 15 || d < 22; }, out = { grid: 0, gridOk: true };
+      for (const k of [0, 4, 8]) { startRound(pickups[k].i + 8); out.grid = Math.max(out.grid, pickups.filter(onGrid).length); out.gridOk = out.gridOk && pickups.every(o => onGrid(o) === o.t > 0); }
+      startRound(0); __game.sim(3.5);
+      const row = pickups.filter(p => p.t <= 0 && p.row === pickups.find(q => q.t <= 0).row), [p, q] = row; out.rowLive = row.length;
+      place(b, p.i + 150, 0); giveItem(b, 'mine'); const want = p.k;
+      on(a, p); stepItems(STEP);
+      out.take = { got: a.item === want, ammo: a.ammo === ammoOf(want), gone: p.t > 19.9 && !p.mesh.visible, call: calls.some(c => c.t > 0 && c.m.visible && c.m.material.map === callTex[want]) };
+      on(b, q); stepItems(STEP); out.bump = { kept: b.item, there: q.t <= 0, hop: q.bumpT > 0 }; stepItems(.2); out.hopped = q.mesh.position.y - (q.y + 1.6) > .5;
+      on(a, q); stepItems(STEP); out.full = { item: a.item === want, there: q.t <= 0 }; // hands full: the second one stays
+      place(a, p.i + 150, .3); place(b, p.i + 150, -.3); stepItems(GEM.call); updateFx(GEM.call * .8); const fading = calls.some(c => c.t > 0 && c.m.material.opacity < 1); updateFx(GEM.call * .3); out.callGone = fading && calls.every(c => c.t <= 0 && !c.m.visible);
+      stepItems(19.5 - GEM.call); out.notYet = p.t > 0; stepItems(.5); out.back = p.t <= 0 && p.mesh.visible && row.filter(o => o !== p && o.t <= 0).every(o => o.k !== p.k);
+      const count = {}, roll = tally => { const seen = new Set(); for (let n = 0; n < 900; n++) { const k = rollPickup(null); seen.add(k); if (tally) count[k] = (count[k] || 0) + 1; } return [...seen].sort().join(); };
+      out.plain = roll(true); out.even = [Math.min(...Object.values(count)), Math.max(...Object.values(count))]; hazards.push({ k: 0, dead: false, life: 9, hits: 0, arm: 0, x: 1e4, z: 1e4, y: 0, r: 1, mesh: oilMesh() }); out.slick = roll(); clearItems();
+      EXTRA = EXTRASETS.on; out.extras = roll(); EXTRA = EXTRASETS.off; battle = true; out.battle = roll(); battle = false;
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.gridOk && r.grid === 4 && r.rowLive === 4, `a row on the starting grid is not there at the start of a round, the others are (${r.grid} held back)`);
+    assert.deepEqual(r.take, { got: true, ammo: true, gone: true, call: true }, 'the car gets what the pickup showed, with its ammo, and the name shows over the spot');
+    assert.deepEqual(r.bump, { kept: 'mine', there: true, hop: true }, 'a car that holds something cannot take another'); assert.ok(r.hopped, 'the pickup it ran into hops');
+    assert.deepEqual(r.full, { item: true, there: true });
+    assert.ok(r.callGone, 'the name is gone after a second');
+    assert.ok(r.notYet && r.back, 'back after 20 seconds, with an item none of its row has');
+    assert.equal(r.plain, 'drum,flame,flash,gun,mine,missile,mortar,oil,scatter', 'classic offers the nine Mashed weapons');
+    assert.ok(r.even[0] > 65 && r.even[1] < 140, `each about as often as the next: between ${r.even[0]} and ${r.even[1]} times in 900`);
+    assert.equal(r.slick, 'drum,flame,flash,gun,mine,missile,mortar,scatter', 'no Oil while a slick lies on the road');
+    assert.equal(r.extras, 'drum,flame,flash,gun,hook,mine,missile,mortar,oil,scatter,shield', 'the Shield and the Grapple come with Extras');
+    assert.equal(r.battle, 'drum,flame,flash,gun,hook,mine,missile,mortar,oil,scatter,shield', 'and battle keeps them');
+    await page.close();
+  });
+
+  test('a blast throws a car sideways and up, and each weapon has its own balance of the two: a mine lifts most, the Airstrike least', async () => {
+    const page = await armory();
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = straight(), out = { up: WPN.up, spread: WPN.spread };
+      for (const kind of ['mine', 'drum', 'missile', 'mortar', 'strike']) {
+        let side = 0, up = 0, lo = 1e9, hi = 0; const n = 60;
+        for (let k = 0; k < n; k++) { park(a, i + 200); park(b, i); blast(b.x + NX[i] * 2, b.gy, b.z + NZ[i] * 2, 10, 1, a, kind); const h = Math.hypot(b.vx, b.vz); side += h / n; up += b.vy / n; lo = Math.min(lo, h); hi = Math.max(hi, h); }
+        out[kind] = { ratio: up / side, want: LIFT[kind] * WPN.up, side, up, range: hi / lo };
+      }
+      park(a, i + 200); park(b, i); blast(b.x + NX[i] * .3, b.gy, b.z + NZ[i] * .3, MIS.R, MIS.pow, a, 'missile'); out.seeker = b.vy * b.vy / (2 * G) / CAM.len; // how high a Seeker dead on throws a car, in car lengths
+      return out;
+    });
+    for (const kind of ['mine', 'drum', 'missile', 'mortar', 'strike']) {
+      const v = r[kind];
+      assert.ok(Math.abs(v.ratio / v.want - 1) < .1, `${kind}: up ${v.up.toFixed(1)} for ${v.side.toFixed(1)} sideways, ${v.ratio.toFixed(2)} against ${v.want.toFixed(2)}`);
+      assert.ok(v.range > 1.2 && v.range <= (1 + r.spread) / (1 - r.spread) + .01, `${kind}: no two hits alike, within a fifth either side (${v.range.toFixed(2)})`);
+    }
+    assert.ok(r.mine.ratio > r.drum.ratio && r.drum.ratio > r.missile.ratio && r.missile.ratio > r.mortar.ratio && r.mortar.ratio > r.strike.ratio, 'a mine lifts most, then the barrel bomb, the Seeker, the Mortar and the Airstrike');
+    assert.ok(r.seeker > 1 && r.seeker < 2.2, `a Seeker dead on throws a car ${r.seeker.toFixed(1)} car lengths up`);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('the Drop key throws away what a car holds, unused; every keyboard layout has one, a guest can send it, and a saved key that clashes leaves it unset', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'practice', 'lr2-track': 'classic' } });
+    const r = await page.evaluate(() => {
+      join('kb0'); join('kb1'); startMatch(); while (state !== 'race') update(STEP);
+      const [a, b] = cars, K = KB[0].keys, out = { keys: KB.map(m => m.keys.drop), label: ACTLABEL.drop, rows: document.querySelectorAll('#binds button').length };
+      giveItem(a, 'mine'); keys.add(K.drop); update(STEP); keys.delete(K.drop); update(STEP);
+      out.mine = { item: a.item, ammo: a.ammo, laid: hazards.length };
+      giveItem(a, 'gun'); keys.add(K.item); for (let k = 0; k < 60; k++) update(STEP); const fired = 50 - a.ammo;
+      keys.add(K.drop); update(STEP); const left = shots.length; keys.delete(K.drop); for (let k = 0; k < 240; k++) update(STEP); keys.delete(K.item);
+      out.gun = { fired: fired > 2, item: a.item, stopped: shots.length === 0 && left > 0, trig: a.trig };
+      keys.add(K.drop); update(STEP); keys.delete(K.drop); out.empty = a.item; // nothing in hand: nothing happens
+      // a guest's car: the host reads the drop from what that device sent
+      giveItem(b, 'oil'); b.net = 1; b.netIn = { thr: 0, steer: 0, hb: false, item: false, drop: false, latch: false, dlatch: true, at: performance.now(), q: 1, used: 0 };
+      update(STEP); out.guest = { item: b.item, pools: hazards.filter(h => h.k === 0).length };
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.deepEqual(r.keys, ['KeyQ', 'Period', 'KeyP', 'KeyB', 'NumpadSubtract']); assert.equal(r.label, 'Drop item');
+    assert.deepEqual(r.mine, { item: null, ammo: -1, laid: 0 }, 'the mines are gone and none was laid');
+    assert.deepEqual(r.gun, { fired: true, item: null, stopped: true, trig: false }, 'dropping a Rattler in mid-stream stops it');
+    assert.equal(r.empty, null);
+    assert.deepEqual(r.guest, { item: null, pools: 0 });
+    await page.close();
+    const old = await openGame(browser, server.url + '/', { store: { 'lr2-keys': [{ up: 'KeyQ' }, null, { item: 'Period' }] } });
+    const k = await old.evaluate(() => ({ drops: KB.map(m => m.keys.drop), up: KB[0].keys.up, item: KB[2].keys.item, name: keyName(KB[0].keys.drop) }));
+    assert.deepEqual(k, { drops: ['', '', 'KeyP', 'KeyB', 'NumpadSubtract'], up: 'KeyQ', item: 'Period', name: 'none' }, 'a key somebody already uses is not taken for Drop');
+    assert.deepEqual(old.errors, []);
+    await old.close();
   });
 
   test('a Flash dazzles everyone else with one soft rise and fade (no flicker), and dazzled CPU drivers lose their line', async () => {
@@ -1608,17 +1768,18 @@ test.describe('browser', { skip }, () => {
     const host = await armory('classic', 'race');
     const snap = await host.evaluate(() => {
       const [a, b] = cars, i = straight(); park(a, i); park(b, i + 40); leader = b;
-      fire(a, 'missile'); fire(a, 'gun'); stepItems(.2); fire(a, 'mortar'); fire(a, 'oil'); fire(b, 'mine'); fire(b, 'drum'); stepItems(.1); a.flameT = 1; b.blindT = 2;
+      fire(a, 'missile'); fire(a, 'gun'); stepItems(.2); fire(a, 'mortar'); releaseItem(a); fire(a, 'oil'); fire(b, 'mine'); fire(b, 'drum'); stepItems(.1); a.flameT = 1; b.blindT = 2;
       return JSON.parse(JSON.stringify(netSnapshot()));
     });
     const guest = await armory('classic', 'race');
     const r = await guest.evaluate(m => {
       net.role = 'guest'; net.mid = m.mid; net.lastSeq = 0; netSnap(m);
-      const n = { ms: missiles.length, sh: shots.length, mo: mortars.length, hz: [...new Set(hazards.map(h => h.k))].sort().join(), gun: cars[0].gunN, br: barrels.length, fire: cars[0].flameT, blind: cars[1].blindT };
+      const n = { ms: missiles.length, sh: shots.length, mo: mortars.length, hz: [...new Set(hazards.map(h => h.k))].sort().join(), ammo: cars[0].ammo, br: barrels.length, fire: cars[0].flameT, blind: cars[1].blindT };
       netGuestUpdate(1 / 30); sync(1 / 60); m.n++; m.ms = []; m.sh = []; m.mo = []; m.br = []; netSnap(m);
       return { n, want: { ms: m.ms.length, sh: m.sh.length, mo: m.mo.length }, after: [missiles.length, shots.length, mortars.length], ok: missiles.length + shots.length + mortars.length + barrels.length === 0 };
     }, snap);
-    assert.deepEqual(r.n, { ms: snap.ms.length, sh: snap.sh.length, mo: snap.mo.length, hz: '0,1', gun: snap.c[0][21], br: snap.br.length, fire: 1, blind: 2 });
+    assert.deepEqual(r.n, { ms: snap.ms.length, sh: snap.sh.length, mo: snap.mo.length, hz: '0,1', ammo: snap.c[0][21], br: snap.br.length, fire: 1, blind: 2 });
+    assert.equal(snap.c[0][21], 9, 'the guest is told what a car has left: nine pools of oil');
     assert.ok(snap.ms.length === 1 && snap.sh.length > 0 && snap.mo.length === 1 && snap.br.length === 1);
     assert.ok(r.ok, 'they go when the host drops them');
     assert.deepEqual(host.errors, []); assert.deepEqual(guest.errors, []);
@@ -1631,6 +1792,37 @@ test.describe('browser', { skip }, () => {
     assert.deepEqual(r.used, ['gun', 'hook', 'missile', 'oil', 'scatter']);
     assert.equal(r.have, 5); assert.equal(r.goal, 12);
     assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('a CPU driver with empty hands moves over for a pickup in the row ahead, one that holds something drives on, and what goes out of the back waits for a bend with a rival close behind', async () => {
+    const page = await race('pier', [0, 0], 'race', { 'lr2-cpu': 'hard', 'lr2-theme': 'day' });
+    const r = await page.evaluate(() => {
+      __game.sim(3.2); const [a, b] = cars, out = {};
+      // a row with straight road before it
+      const row = pickups.filter(p => p.row === pickups.find(q => { for (let d = -60; d <= 5; d++) if (Math.abs(TX[wrapI(q.i + d)] - TX[q.i]) > .01) return false; return true; }).row), i = row[0].i;
+      const run = held => { for (const p of pickups) { p.t = 0; p.bumpT = 0; } place(a, i - 45, .1, 0); a.vx = TX[a.idx] * 30; a.vz = TZ[a.idx] * 30; a.item = null; if (held) giveItem(a, held); a.botItemT = 99; place(b, i + 60, 0, 0);
+        let lat = 0; for (let t = 0; t < 2.2 && a.idx !== i; t += STEP) { update(STEP); if (wrapI(i - a.idx) < 4) lat = (a.x - PX[a.idx]) * NX[a.idx] + (a.z - PZ[a.idx]) * NZ[a.idx]; }
+        for (let t = 0; t < .4; t += STEP) update(STEP);
+        return { lat, item: a.item, taken: row.filter(p => p.t > 0).map(p => +p.lat.toFixed(1)) }; };
+      out.lats = row.map(p => +p.lat.toFixed(1)); out.empty = run(null); out.full = run('mine');
+      // mines in hand, a rival ten metres behind: on a straight it waits, before a bend it drops one
+      const P = planNow(), L = BOTLEVEL.hard, V = speedsFor(P, a.spec, L), fast = k => V[wrapI(k)] >= a.spec.maxV * SURF.top * .92;
+      let st = -1, bend = -1; for (let k = 0; k < N && (st < 0 || bend < 0); k++) { let all = true; for (let d = 0; d < 30; d += 2) if (!fast(k + d)) all = false; if (all && st < 0) st = k; if (fast(k) && fast(k + 2) && !fast(k + 10) && bend < 0) bend = k; }
+      const rnd = Math.random; Math.random = () => 0;
+      const wants = (k, item, held) => { place(a, k, 0, 0); place(b, k - Math.round(10 / SPACING), 0, 0); a.item = item; a.ammo = 2; a.used = false; a.botItemT = -held; return botWantsItem(a, P, L, V); };
+      out.rear = { found: st >= 0 && bend >= 0, straight: ['mine', 'oil', 'drum'].map(k => wants(st, k, 1)), bend: ['mine', 'oil', 'drum'].map(k => wants(bend, k, 1)), late: wants(st, 'mine', 9.5) };
+      Math.random = rnd;
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.empty.item && r.empty.taken.length === 1, `with empty hands it takes one of the row (${JSON.stringify(r.empty)}, row at ${r.lats})`);
+    assert.ok(Math.abs(r.empty.lat - r.empty.taken[0]) < 1.6, `it drove across to the one it took (${JSON.stringify(r.empty)}, row at ${r.lats})`);
+    assert.ok(r.full.item === 'mine' && r.full.taken.length === 0, 'with its hands full it takes none');
+    assert.ok(r.rear.found, 'the pier has a straight and a bend');
+    assert.deepEqual(r.rear.straight, [false, false, false], 'on a straight, mines, oil and barrels wait');
+    assert.deepEqual(r.rear.bend, [true, true, true], 'before a bend, with a rival close behind, they go');
+    assert.equal(r.rear.late, true, 'and after long enough they go anyway');
     await page.close();
   });
 
@@ -1900,7 +2092,8 @@ test.describe('browser', { skip }, () => {
       camYaw = Math.PI; c.h = 0; TOUCH.x = 0; TOUCH.y = 1; out.ahead = readInput(c); // view facing north: screen down is +z, the way the car faces
       camYaw = Math.PI / 2; c.h = Math.PI / 2; TOUCH.x = 0; TOUCH.y = -1; out.turned = readInput(c); // the view turned to face +x: screen up is +x
       TOUCH.x = 0; TOUCH.y = 0; out.idle = readInput(c);
-      TOUCH.btn.drift.add(1); TOUCH.btn.item.add(2); out.btns = readInput(c); touchRelease(); out.released = readInput(c);
+      TOUCH.btn.drift.add(1); TOUCH.btn.item.add(2); TOUCH.btn.drop.add(4); out.btns = readInput(c); touchRelease(); out.released = readInput(c);
+      out.dropBtn = !!document.querySelector('#touch .tb.drop');
       c.mode = 'turn'; TOUCH.x = 1; TOUCH.btn.gas.add(3); out.classic = readInput(c); touchRelease();
       return out;
     });
@@ -1908,7 +2101,7 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.ahead.thr > .9 && Math.abs(r.ahead.steer) < .01, JSON.stringify(r.ahead));
     assert.ok(r.turned.thr > .9 && Math.abs(r.turned.steer) < .01, JSON.stringify(r.turned));
     assert.equal(r.idle.thr, 0);
-    assert.ok(r.btns.hb && r.btns.item); assert.ok(!r.released.hb && !r.released.item);
+    assert.ok(r.btns.hb && r.btns.item && r.btns.drop && r.dropBtn); assert.ok(!r.released.hb && !r.released.item && !r.released.drop);
     assert.equal(r.classic.thr, 1); assert.equal(r.classic.steer, 1);
     assert.deepEqual(page.errors, []);
     await page.close();

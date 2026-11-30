@@ -26,7 +26,13 @@ function rivalAhead(c,lo,hi){
 const KO={window:2.5};
 // Weapon punch: pow scales every blast, round and Scattergun shot; a car hit within edge.zone metres of an open drop
 // (no wall, no road below) is also pushed out toward it by edge.push times the hit, so a hit near the edge ends a round
-const WPN={pow:1.3,edge:{zone:4.5,push:.5}}; // tuned with tools/kocheck.js: most knock-outs come from a weapon
+// up: how much of a blast's sideways push, times the weapon's own share (LIFT), kicks a car up; spread: each push and kick
+// lands this much either side of its number, so no two hits are quite alike
+const WPN={pow:1.3,edge:{zone:4.5,push:.5},up:.535,spread:.2}; // tuned with tools/kocheck.js
+// How a blast splits between throwing a car sideways and kicking it up, as in the Mashed games: a mine lifts most, then
+// the barrel bomb, the Seeker and the Mortar; the Airstrike mostly shoves. With WPN.up a Seeker dead on throws a car
+// about a car length and a half into the air.
+const LIFT={mine:1.5,drum:1.33,missile:1.25,mortar:1,strike:.75};
 function edgeShove(b,k){
   if(!WPN.edge.push||b.crate)return;const i=b.idx,lat=(b.x-PX[i])*NX[i]+(b.z-PZ[i])*NZ[i];
   if(CROSS[i]||barrierAt(i,lat)||HW[i]-Math.abs(lat)>WPN.edge.zone)return;
@@ -45,9 +51,9 @@ function blast(x,y,z,R,pow,owner,kind){
   shake=Math.min(1,shake+.55*pow);
   for(const b of cars.concat(crates))if(b.alive&&!b.falling&&!(b.shieldT>0)&&Math.abs(b.y-y)<4){
     const dx=b.x-x,dz=b.z-z,d=Math.hypot(dx,dz);if(d>=R)continue;
-    const a=Math.random()*6.283,ux=d>.05?dx/d:Math.cos(a),uz=d>.05?dz/d:Math.sin(a),f=1-d/R,p=(9+14*f)*pow*WPN.pow/Math.sqrt(b.m);
-    b.vx+=ux*p;b.vz+=uz*p;edgeShove(b,(9+14*f)*pow*WPN.pow);
-    if(b.y-b.gy<2){b.vy=Math.max(b.vy,(10+4*f)*Math.min(1,pow));b.y=Math.max(b.y,b.gy+.2)}
+    const a=Math.random()*6.283,ux=d>.05?dx/d:Math.cos(a),uz=d>.05?dz/d:Math.sin(a),f=1-d/R,q=(9+14*f)*pow*WPN.pow,jit=()=>1+(Math.random()*2-1)*WPN.spread,p=q*jit()/Math.sqrt(b.m);
+    b.vx+=ux*p;b.vz+=uz*p;edgeShove(b,q);
+    if(b.y-b.gy<2){b.vy=Math.max(b.vy,q*(LIFT[kind]||1)*WPN.up*jit());b.y=Math.max(b.y,b.gy+.2)}
     b.w+=(Math.random()<.5?-1:1)*(4+Math.random()*3);b.knockT=Math.max(b.knockT,.55);
     bodyHit(b,x,z,12+14*f);wpnHit(b,kind||'mine',owner);
     if(owner&&b!==owner){b.hitBy=owner;b.hitAt=roundTime}
@@ -57,63 +63,101 @@ function blast(x,y,z,R,pow,owner,kind){
 }
 function detonateMine(h){
   if(h.dead)return;
-  h.dead=true;scene.remove(h.mesh);emit('mine',h.x,h.z);blast(h.x,h.y,h.z,11.5,1,h.owner,'mine');
+  h.dead=true;scene.remove(h.mesh);emit('mine',h.x,h.z,MINE.R);blast(h.x,h.y,h.z,MINE.R,1,h.owner,'mine');
 }
-// the chances of each power-up from a gem: what helps depends on where you are
+// The chances of each power-up from a pickup. race (classic and grand prix): the nine weapons of the Mashed games, each
+// as likely as the next, and Ledge Rush's own Shield and Grapple, which rollPickup only lets through with Extras on.
+// battle, and solo for a car alone, have their own tables.
 const ROLL={
-  solo:  {hook:2,gun:3,mortar:2,mine:2,oil:1,shield:1,scatter:2},
-  battle:{gun:3,mine:2,scatter:3,mortar:2,missile:2,oil:2,hook:1,shield:2,flame:2,drum:2,flash:1},
-  lead:  {oil:3,mine:3,drum:3,flame:2,shield:2,gun:1,scatter:2,flash:2},
-  chase: {hook:2,missile:3,gun:3,mortar:3,scatter:2,shield:1,flash:2,flame:1,mine:1,oil:1}};
-// what a pickup on the road holds is settled when it appears, so you can see it and choose: in battle the battle odds,
-// in a race the leader's and the chasers' odds together (anyone may reach it first). Of a pair side by side, the two differ.
+  race:  {gun:1,missile:1,mortar:1,scatter:1,flame:1,mine:1,oil:1,drum:1,flash:1,shield:1,hook:1},
+  solo:  {hook:2,gun:3,mortar:2,shield:1,scatter:2}, // nothing that is left lying on the road: alone, it only catches the car that laid it
+  battle:{gun:3,mine:2,scatter:3,mortar:2,missile:2,oil:2,hook:1,shield:2,flame:2,drum:2,flash:1}};
+// What a pickup holds is settled when it appears, so you can see it and choose. The four of a row always differ.
+// No Oil while a slick still lies on the road. The Shield and the Grapple are Ledge Rush's own: in classic and grand
+// prix they only turn up with the Extras house rule on.
 function rollPickup(p){
-  const live=cars.filter(k=>k.alive&&!k.falling),w=live.length<2&&cars.length<2?ROLL.solo:battle?ROLL.battle:{};
-  if(!battle&&!(live.length<2&&cars.length<2))for(const t of[ROLL.lead,ROLL.chase])for(const k in t)w[k]=(w[k]||0)+t[k];
-  const other=p&&p.twin&&p.twin.k;let tot=0;for(const k in w)if(k!==other&&ITEMS[k])tot+=w[k];let r=Math.random()*tot;
-  for(const k in w){if(k===other||!ITEMS[k])continue;r-=w[k];if(r<=0)return k}return Object.keys(w).find(k=>k!==other&&ITEMS[k])||'gun';
+  const alone=cars.length<2&&cars.filter(k=>k.alive&&!k.falling).length<2,w=alone?ROLL.solo:battle?ROLL.battle:ROLL.race;
+  const slick=hazards.some(h=>h.k===0&&!h.dead),plain=!battle&&!practice&&!alone&&!EXTRA.on;
+  const out=k=>!ITEMS[k]||(k==='oil'&&slick)||(plain&&(k==='shield'||k==='hook'))||(p&&pickups.some(q=>q!==p&&q.row===p.row&&q.t<=0&&q.k===k));
+  let tot=0;for(const k in w)if(!out(k))tot+=w[k];let r=Math.random()*tot;
+  for(const k in w){if(out(k))continue;r-=w[k];if(r<=0)return k}return Object.keys(w).find(k=>!out(k))||'gun';
 }
 // give pickup p power-up k, with that power-up's badge
 function setPickup(p,k){
   if(p.mesh&&p.k===k)return;const v=p.mesh?p.mesh.visible:true;p.k=k;
   if(p.mesh)scene.remove(p.mesh);p.mesh=pickupMesh(k);p.mesh.visible=v;p.mesh.position.set(p.x,p.y+1.6,p.z);
 }
-function rollItem(c){
-  const live=cars.filter(k=>k.alive&&!k.falling);
-  const w=ROLL[live.length<2?'solo':battle?'battle':leader===c?'lead':'chase'];
-  let tot=0;for(const k in w)tot+=w[k];let r=Math.random()*tot;
-  for(const k in w){r-=w[k];if(r<=0)return k}return'gun';
-}
-// Rattler: a stream of rounds; aim: how far (radians) a lock bends the stream toward its target; range: laser sight and lock
-const GUN={rounds:50,every:.045,speed:125,life:.45,push:1.25,spin:.45,aim:.12,range:60},
+// Rattler: rounds in a pickup and seconds between two of them while the key is held; aim: how far (radians) a lock bends
+// the stream toward its target; range: laser sight and lock
+const GUN={rounds:50,every:.06,speed:125,life:.45,push:1.25,spin:.45,aim:.12,range:60},
   SCAT={range:18,cone:.72,pow:34,lift:13,shells:3,gap:.35,combo:2.5,mult:[1,1.4,2],aim:.8}, // Scattergun: a blast out of each side (cone: half-angle,
        // radians); lift: how high a light car flies. Three shells a pickup, one a press (gap: seconds between); the same car hit again
        // within `combo` seconds is thrown harder each time (mult)
   HOOK={reach:75,T:1.1,pull:70,drag:.35,max:1.3},                 // Grapple: how far it reaches (along the road), how long it pulls, how hard
-  MIS={speed:64,turn:4.2,life:8,R:8,pow:1.3,range:120},          // Seeker missile; range: how far its laser sight locks on
-  MOR={T:.7,pow:1.1,n:3,every:.22,spread:2.5,walk:4,clear:3,direct:2.6,hit:1.7}, // Mortar: flight time, shells, seconds between them, aim
-       // scatter, metres each shell lands past the one before, and how far past the shooter's own blast reach a ring must stay; a shell
-       // landing within `direct` of a car hits it with `hit` times the power
-  MINE={n:3,every:.32,arm:1,r:3.4,spread:2.6},                   // Mines: how many, seconds between them, seconds before each is armed,
-       // how close a car sets one off, and how far to each side they go (left, middle, right: across the road)
-  OIL={n:8,every:.11,r:2.5,life:14,hits:3};                      // Oil slick: a trail of n small pools
+  MIS={speed:64,turn:4.2,life:8,R:9,pow:1.3,range:120},          // Seeker missile; range: how far its laser sight locks on
+  MOR={T:.7,pow:1.1,n:3,spread:2.5,walk:4,clear:3,direct:2.6,hit:1.7}, // Mortar: flight time, shells (one a press, fired when the key
+       // is let go), aim scatter, metres each shell lands past the one before, and how far past the shooter's own blast reach a ring
+       // must stay; a shell landing within `direct` of a car hits it with `hit` times the power
+  MINE={n:2,arm:.75,r:3.4,R:7},                                  // Mines: how many (one a press), seconds before each is armed, how close
+       // a car sets one off, and the radius of its blast
+  OIL={n:10,step:1.3,r:2.5,life:70,hits:3};                      // Oil slick: n pools, one every `step` metres driven while the key is held;
+       // a pool lies for `life` seconds or until `hits` cars have slid on it
+// What a pickup holds: rounds, shells, mines, barrels, pools, or seconds of fire. Anything else is used up in one go.
+const ammoOf=k=>k==='gun'?GUN.rounds:k==='scatter'?SCAT.shells:k==='mortar'?MOR.n:k==='mine'?MINE.n:k==='drum'?DRUM.n:k==='oil'?OIL.n:k==='flame'?FLAME.T:1;
+// what the tag over a car says is left: a count, the share of the fire, or nothing for an item used in one go
+const ammoText=c=>{const k=c.item,n=ammoOf(k);return!k||n===1?'':k==='flame'?Math.ceil(Math.max(0,c.ammo)/n*100)+'%':'×'+Math.max(0,Math.ceil(c.ammo-1e-6))};
+// use up n of what the car holds; the item leaves its hands with the last of it
+function spend(c,n){
+  if(!c.used){c.used=true;sev(c,'item',ITEMKEYS.indexOf(c.item))}
+  c.ammo-=n;if(c.ammo<=1e-6){c.item=null;c.ammo=0;c.trig=c.cock=false;renderChips()}
+}
+// The item key goes down. One a press: a mine, a barrel, a Scattergun shell, the Seeker, the Grapple, the Shield, the
+// Flash. While it is held (heldItems): the Rattler, the Flamethrower, the Oil slick. The Mortar fires when it comes up.
 function useItem(c){
   const it=c.item,fx=Math.sin(c.h),fz=Math.cos(c.h);if(!it)return;
   if(it==='missile'){ // follows the road to its target, then closes in: the car its laser has locked on, else the usual rival
     const t=lockOn(c,'missile')||pickRival(c);if(!t)return;
     const lead=c.spec.len+c.spec.rad+.8,x=c.x+fx*lead,z=c.z+fz*lead;
     missiles.push({id:++uid,x,y:c.gy+1.4,z,pos:c.idx,lat:(x-PX[c.idx])*NX[c.idx]+(z-PZ[c.idx])*NZ[c.idx],t,owner:c,life:MIS.life,arm:.4,h:c.h,mesh:missileMesh()});
-    emit('burst',c.x-fx*2,c.z-fz*2,0x9aa3ad,8,8,.8);rumble(c,.35,120);
-  }else if(it==='gun'){c.gunN=GUN.rounds;c.gunT=0;c.gunSd=Math.random()<.5?-1:1;rumble(c,.3,500)}
-  else if(it==='mortar'){c.morN=MOR.n;c.morT=0;c.morK=0} // three shells, one after another (updateArsenal)
-  else if(it==='hook')fireHook(c);
-  else if(it==='scatter'){{const g=roundTime-(c.scatAt??-9);if(g>=0&&g<SCAT.gap)return}fireScatter(c);c.scatAt=roundTime;c.scatN=(c.scatN>0?c.scatN:SCAT.shells)-1;
-    if(c.scatN>0){sev(c,'item',ITEMKEYS.indexOf(it));renderChips();return}} // shells left: keep it
-  else if(it==='oil'){c.oilN=OIL.n;c.oilT=0} // a trail of pools behind you (updateArsenal)
-  else if(it==='shield'){c.shieldT=5;emit('ring',c.x,c.z,4,0x58c8ff)}
-  else if(it==='mine'){c.mineN=MINE.n;c.mineT=0} // dropped one after another (updateArsenal)
-  else useArsenal(c,it); // flamethrower, barrel bomb, flash (js/arsenal.js)
-  sev(c,'item',ITEMKEYS.indexOf(it));c.item=null;renderChips();
+    emit('burst',c.x-fx*2,c.z-fz*2,0x9aa3ad,8,8,.8);rumble(c,.35,120);spend(c,1);
+  }else if(it==='gun'){if(!c.trig){c.trig=true;c.gunT=0;c.gunSd=Math.random()<.5?-1:1;rumble(c,.3,300)}}
+  else if(it==='flame'){if(!c.trig){c.trig=true;rumble(c,.4,300);emit('burst',c.x-fx*3,c.z-fz*3,0xff8a1f,8,10,.8)}}
+  else if(it==='oil'){if(!c.trig){c.trig=true;c.oilD=OIL.step}} // the first pool at once, then one every OIL.step metres
+  else if(it==='mortar')c.cock=true; // the shell goes when the key comes up (releaseItem)
+  else if(it==='hook'){fireHook(c);spend(c,1)}
+  else if(it==='scatter'){{const g=roundTime-(c.scatAt??-9);if(g>=0&&g<SCAT.gap)return}fireScatter(c);c.scatAt=roundTime;spend(c,1)}
+  else if(it==='shield'){c.shieldT=5;emit('ring',c.x,c.z,4,0x58c8ff);spend(c,1)}
+  else if(it==='mine'){dropMine(c);spend(c,1)}
+  else if(it==='drum'){throwBarrel(c);spend(c,1)}
+  else{useArsenal(c,it);spend(c,1)} // the Flash (js/arsenal.js)
+}
+// the item key comes up: a cocked Mortar fires its next shell, and whatever was running while the key was held stops
+function releaseItem(c){
+  if(c.cock&&c.item==='mortar'){fireShell(c,MOR.n-Math.round(c.ammo));spend(c,1)}
+  c.cock=c.trig=false;
+}
+// throw away what the car holds, unused (ammo -1 tells the sound and the other devices that it was not fired)
+function dropItem(c){
+  if(!c.item)return;
+  emit('burst',c.x,c.z,parseInt(ITEMS[c.item].col.slice(1),16),5,6,.5);c.item=null;c.ammo=-1;c.trig=c.cock=false;renderChips();
+}
+// one step of a car's item and drop keys (js/round.js): presses and releases are read off the change since the last step
+function itemInput(c,inp){
+  const dn=!!inp.item,dr=!!inp.drop;
+  if(dr&&!c.dropPrev)dropItem(c);
+  c.dropPrev=dr;
+  if(dn&&!c.itemPrev)useItem(c);else if(!dn&&c.itemPrev)releaseItem(c);
+  c.itemPrev=dn;
+}
+// the items that run for as long as the key is held: a round every GUN.every, fire by the second, a pool every OIL.step metres
+function heldItems(dt){
+  for(const c of cars){
+    if(!c.trig)continue;
+    if(!c.item||!c.alive||c.falling||c.crashed){c.trig=false;continue}
+    if(c.item==='gun'){c.gunT-=dt;while(c.item==='gun'&&c.gunT<=0){c.gunT+=GUN.every;fireRound(c);spend(c,1)}}
+    else if(c.item==='flame'){c.flameT=.12;spend(c,dt)}
+    else if(c.item==='oil'){c.oilD+=Math.hypot(c.vx,c.vz)*dt;while(c.item==='oil'&&c.oilD>=OIL.step){c.oilD-=OIL.step;dropOil(c);spend(c,1)}}
+  }
 }
 // coyote ledge save (Assist): cancel the fall and arc back toward the road it slid off
 function ledgeSave(c){
@@ -203,7 +247,7 @@ function updateHook(c,dt){
 // one Rattler round from c's nose, from alternating barrels; with a lock, the stream bends a little toward the target
 function fireRound(c){
   const fx=Math.sin(c.h),fz=Math.cos(c.h),rx=-fz,rz=fx,t=lockOn(c,'gun'),
-    a=c.h+(t?clamp(wrapA(Math.atan2(t.x-c.x,t.z-c.z)-c.h),-GUN.aim,GUN.aim):0)+(Math.random()-.5)*.06,side=c.gunN%2?.55:-.55,lead=c.spec.len+c.spec.rad+.4;
+    a=c.h+(t?clamp(wrapA(Math.atan2(t.x-c.x,t.z-c.z)-c.h),-GUN.aim,GUN.aim):0)+(Math.random()-.5)*.06,side=Math.round(c.ammo)%2?.55:-.55,lead=c.spec.len+c.spec.rad+.4;
   const x=c.x+fx*lead+rx*side,z=c.z+fz*lead+rz*side,sp=Math.max(0,c.vf||0)+GUN.speed;
   shots.push({id:++uid,x,y:c.gy+.9,z,vx:Math.sin(a)*sp,vz:Math.cos(a)*sp,lx:c.x,lz:c.z,sd:c.gunSd,idx:c.idx,life:GUN.life,owner:c,mesh:shotMesh()});
   puff(x,c.gy+.9,z,0xffd75e,fx*8,1,fz*8,.12,.35,0);
@@ -249,28 +293,33 @@ function updateShot(s,dt){
   if(s.dead){scene.remove(s.mesh);return}
   s.mesh.position.set(s.x,s.y,s.z);s.mesh.rotation.y=Math.atan2(s.vx,s.vz);
 }
-// Pickups: a car with empty hands takes one within `take` metres, and one within `pull` metres drifts toward it, so
-// you need not drive right over it; a gem comes back `respawn` seconds after it is taken
-const GEM={take:3.5,pull:7,speed:16,respawn:5,every:32}; // every: road samples (SPACING m each) per gem spot
+// Pickups stand in rows of four across the road, one row every `row` metres or so, each of the four a different item, so
+// every car can have one and picks which. A car with empty hands takes the one it drives through (within `take`
+// metres); a car that already holds something only knocks it: it hops. A taken pickup is back after `respawn` seconds.
+// open, wall: how far in from an open edge, or from a wall or a land edge, the outer two stand. call: seconds the
+// item's name shows where it was taken.
+const GEM={take:2.6,respawn:20,row:300,open:2.5,wall:1.4,clear:14,bump:.35,call:1};
+// where pickup p floats: it bobs, turns, and hops when a car that cannot take it runs into it
+function pickupPose(p,dt){
+  if(p.bumpT>0)p.bumpT-=dt;
+  p.mesh.rotation.y+=dt*2.2;
+  p.mesh.position.set(p.x,p.y+1.6+Math.sin(roundTime*3+p.i+p.n)*.25+(p.bumpT>0?Math.sin(Math.PI*(1-p.bumpT/GEM.bump))*.9:0),p.z);
+}
 function updateItems(dt){
-  for(const p of pickups){ // pickups come back a few seconds after being taken, with a new power-up
-    if(p.t>0){p.t-=dt;if(p.t<=0){p.x=p.hx;p.z=p.hz;setPickup(p,rollPickup(p))}p.mesh.visible=p.t<=0;continue}
-    p.mesh.visible=true;p.mesh.rotation.y+=dt*2.2;
-    let near=null,nd=GEM.pull;
-    for(const c of cars)if(c.alive&&!c.falling&&!c.item&&!(c.gunN>0)&&c.y-p.y<2.8&&c.y-p.y>-1.5){const d=Math.hypot(c.x-p.x,c.z-p.z);if(d<nd){nd=d;near=c}}
-    if(near&&nd<GEM.take){const c=near;
-      giveItem(c,p.k);sev(c,'gem');p.t=GEM.respawn;p.mesh.visible=false;emit('burst',p.x,p.z,parseInt(ITEMS[p.k].col.slice(1),16),8,9);rumble(c,.25,90)}
-    else if(near){const k=Math.min(nd,GEM.speed*dt)/nd;p.x+=(near.x-p.x)*k;p.z+=(near.z-p.z)*k} // drawn to the car
-    else{p.x+=(p.hx-p.x)*Math.min(1,dt*2);p.z+=(p.hz-p.z)*Math.min(1,dt*2)} // and back to its spot
-    p.mesh.position.set(p.x,p.y+1.6+Math.sin(roundTime*3+p.i)*.25,p.z);
+  for(const p of pickups){
+    if(p.t>0){p.t-=dt;if(p.t<=0)setPickup(p,rollPickup(p));p.mesh.visible=p.t<=0;continue} // back, with a new power-up
+    p.mesh.visible=true;
+    for(const c of cars){if(!c.alive||c.falling||c.y-p.y>2.8||c.y-p.y<-1.5)continue;
+      const d=Math.hypot(c.x-p.x,c.z-p.z);if(d>=GEM.take)continue;
+      if(c.item){if(!(p.bumpT>0))emit('bump',p.n);continue}
+      if(pickups.some(q=>q!==p&&q.row===p.row&&q.t<=0&&Math.hypot(c.x-q.x,c.z-q.z)<d))continue; // between two: the nearer one
+      giveItem(c,p.k);sev(c,'gem');p.t=GEM.respawn;p.mesh.visible=false;emit('got',p.x,p.z,ITEMKEYS.indexOf(p.k));
+      emit('burst',p.x,p.z,parseInt(ITEMS[p.k].col.slice(1),16),8,9);rumble(c,.25,90);break}
+    if(p.t<=0)pickupPose(p,dt);
   }
   for(const c of cars)if(c.hookT>0)updateHook(c,dt);
   updateArsenal(dt);
-  // the Rattler keeps firing for a moment after the button
-  for(const c of cars)if(c.gunN>0){
-    if(!c.alive||c.falling||c.crashed){c.gunN=0;continue}
-    c.gunT-=dt;while(c.gunN>0&&c.gunT<=0){c.gunT+=GUN.every;c.gunN--;fireRound(c)}
-  }
+  heldItems(dt);
   for(const s of shots)updateShot(s,dt);
   shots=shots.filter(s=>!s.dead);
   for(const h of hazards){h.life-=dt;h.arm-=dt;
@@ -295,7 +344,7 @@ function updateItems(dt){
     m.x=m.sx+(m.tx-m.sx)*f;m.z=m.sz+(m.tz-m.sz)*f;m.y=m.sy+(m.ty-m.sy)*f+m.H*4*f*(1-f);
     m.mesh.position.set(m.x,m.y,m.z);
     if(Math.random()<dt*30)puff(m.x,m.y,m.z,0x8f8f86,0,.4,0,.35,.3,0);
-    if(f>=1){m.dead=true;scene.remove(m.mesh);scene.remove(m.mark);emit('mine',m.tx,m.tz);
+    if(f>=1){m.dead=true;scene.remove(m.mesh);scene.remove(m.mark);emit('mine',m.tx,m.tz,MORTAR_R);
       // a direct hit: the car right under the shell takes the full force and is thrown high, which usually ends it
       let direct=false;
       for(const b of cars)if(b.alive&&!b.falling&&!(b.shieldT>0)&&Math.abs(b.y-m.ty)<3&&carDist2(b,m.tx,m.tz)<MOR.direct**2){

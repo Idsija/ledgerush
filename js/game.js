@@ -22,11 +22,11 @@ const netNo=src=>src[0]==='n'?parseInt(src.slice(1))||0:0;
 const srcLabel=src=>isCpu(src)?'CPU driver':src[0]==='n'?'Device '+(netNo(src)+1)+(src.includes(':gp')?' · gamepad':src.includes(':tc')?' · touch':' · keyboard'):src[0]==='x'?(src==='x0'?'On the host device':'Device '+((+src.slice(1)||0)+1)):src[0]==='k'?'Keys: '+kbKeys(KB[+src[2]],' '):src[0]==='t'?'Touch screen':'Gamepad '+(+src[2]+1);
 const ctl=c=>c.bot?'CPU':isNet(c.src)?'Net':c.src[0]==='k'?kbShort(KB[+c.src[2]]):c.src[0]==='t'?'Touch':'Pad '+(+c.src[2]+1);
 
-function newBody(o){return Object.assign({x:0,z:0,y:0,gy:0,vx:0,vz:0,vy:0,h:0,w:0,yr:0,load:0,idx:0,rel:0,lap:0,prog:0,falling:false,fallT:0,crashed:false,crashT:0,alive:true,spin:[0,0,0],knockT:0,shieldT:0,springT:0,gunN:0,gunT:0,overRoad:true},o)}
+function newBody(o){return Object.assign({x:0,z:0,y:0,gy:0,vx:0,vz:0,vy:0,h:0,w:0,yr:0,load:0,idx:0,rel:0,lap:0,prog:0,falling:false,fallT:0,crashed:false,crashT:0,alive:true,spin:[0,0,0],knockT:0,shieldT:0,springT:0,ammo:0,trig:false,cock:false,gunT:0,overRoad:true},o)}
 function place(b,i,f,lap){
   i=((i%N)+N)%N;
   Object.assign(b,{x:PX[i]+NX[i]*f*HW[i],z:PZ[i]+NZ[i]*f*HW[i],y:PY[i],gy:PY[i],vx:0,vz:0,vy:0,w:0,yr:0,load:0,h:Math.atan2(TX[i],TZ[i]),idx:i,safe:i,falling:false,fallT:0,crashed:false,crashT:0,scored:false,alive:true,overRoad:true,
-    steer:0,slip:0,vf:0,vr:0,stuck:0,rev:0,charge:0,chargeHold:0,boostT:0,slickT:0,shieldT:0,springT:0,gunN:0,gunT:0,hookT:0,hook:null,knockT:0,skL:null,skR:null,left:0,off:false,tip:0,tipV:0,tipMax:0,leanR:0,leanF:0,hitBy:null,hitAt:0,fellBy:null,wpnAt:-9,wpnK:null,wpnBy:null,offAt:null,blindAt:null,blindBy:null});
+    steer:0,slip:0,vf:0,vr:0,stuck:0,rev:0,charge:0,chargeHold:0,boostT:0,slickT:0,shieldT:0,springT:0,trig:false,cock:false,gunT:0,hookT:0,hook:null,knockT:0,skL:null,skR:null,left:0,off:false,tip:0,tipV:0,tipMax:0,leanR:0,leanF:0,hitBy:null,hitAt:0,fellBy:null,wpnAt:-9,wpnK:null,wpnBy:null,offAt:null,blindAt:null,blindBy:null});
   b.rel=((i-lastBase)%N+N)%N;b.lap=lap!==undefined?lap:(b.rel>N/2?-1:0);b.prog=b.lap*N+b.rel;
   b.mesh.root.visible=true;b.mesh.root.rotation.set(0,b.h,0);resetLook(b);
 }
@@ -55,22 +55,22 @@ function setupProps(){
     if(nearCrossing(x,z,16))continue;
     crates.push(newBody({crate:true,m:.5,I:.6,circles:[0],cr:1.25,reach:1.25,rr:1.05,mesh:crateMesh(),home:[idx,f]}));
   }
+  // pickups: three or four rows of four across the road, spread evenly round the lap. A row that would sit on or
+  // beside a crossing moves along the road to the nearest clear spot. No random numbers here: every device in a
+  // network game works out the same spots.
   pickups=[];
-  const count=Math.max(6,Math.round(N/GEM.every));
-  for(let k=0;k<count;k++){const i=Math.floor((k+.5)/count*N),two=k%3===0;let first=null;
-    for(const f of two?[-.42,.42]:[k%2?.3:-.3]){
-      const x=PX[i]+NX[i]*f*HW[i],z=PZ[i]+NZ[i]*f*HW[i];
-      if(nearCrossing(x,z,14))continue;
-      const p={i,x,y:PY[i],z,hx:x,hz:z,t:0,k:null,mesh:null,twin:first};if(first)first.twin=p;else first=p; // a pair side by side offers two different power-ups
-      setPickup(p,rollPickup(p));pickups.push(p);
-    }}
-  for(const p of pickups)p.mesh.position.set(p.x,p.y+1.6,p.z);
+  const rows=clamp(Math.round(N*SPACING/GEM.row),3,4),lats=i=>{const L=-(HW[i]-(EL[i]?GEM.wall:GEM.open)),R=HW[i]-(ER[i]?GEM.wall:GEM.open);return[0,1,2,3].map(k=>L+(R-L)*k/3)},
+    clear=i=>!CROSS[i]&&lats(i).every(l=>!nearCrossing(PX[i]+NX[i]*l,PZ[i]+NZ[i]*l,GEM.clear));
+  for(let r=0;r<rows;r++){let i=Math.floor((r+.5)/rows*N);
+    for(let d=0;d<=60;d++){if(clear(wrapI(i+d))){i=wrapI(i+d);break}if(clear(wrapI(i-d))){i=wrapI(i-d);break}}
+    for(const lat of lats(i)){const x=PX[i]+NX[i]*lat,z=PZ[i]+NZ[i]*lat,p={n:pickups.length,i,row:r,lat,x,y:PY[i],z,t:0,k:null,mesh:null,bumpT:0};
+      pickups.push(p);setPickup(p,rollPickup(p));p.mesh.position.set(x,p.y+1.6,z)}}
   for(const b of crates)place(b,b.home[0],b.home[1]);
 }
 function clearItems(){
   for(const h of hazards)scene.remove(h.mesh);for(const p of missiles)scene.remove(p.mesh);
   for(const s of shots)scene.remove(s.mesh);for(const m of mortars){scene.remove(m.mesh);scene.remove(m.mark)}
-  for(const c of cars){c.gunN=0;c.hookT=0;c.hook=null}
+  for(const c of cars){c.trig=c.cock=false;c.hookT=0;c.hook=null}
   hazards=[];missiles=[];shots=[];mortars=[];arsenalClear();
 }
 let curTrack=null;
@@ -286,8 +286,10 @@ function startRound(base){
   roundTime=0;for(const c of cars)runReset(c);
   for(const b of crates){const d=((b.home[0]-base)%N+N)%N;place(b,b.home[0],b.home[1]);b.h=0;b.mesh.root.rotation.set(0,0,0);
     if(d>N-20||d<40||trial){b.alive=false;b.mesh.root.visible=false}} // a time trial has the road to itself
-  for(const p of pickups){const d=((p.i-base)%N+N)%N;p.x=p.hx;p.z=p.hz;p.t=d>N-15||d<22?4:0;setPickup(p,rollPickup(p));if(trial){p.t=1e9;p.mesh.visible=false}}
-  clearItems();
+  clearItems(); // before the pickups are rolled: last round's oil must not keep Oil out of this one
+  // every pickup starts the round with a new item; a row right on the grid comes later, and a time trial has none
+  for(const p of pickups)p.t=1;
+  for(const p of pickups){const d=((p.i-base)%N+N)%N;p.bumpT=0;p.t=0;setPickup(p,rollPickup(p));if(d>N-15||d<22)p.t=GEM.respawn;if(trial)p.t=1e9;p.mesh.visible=p.t<=0}
   leader=cars[0];
   base=wrapI(base);camT.set(PX[base]+TX[base]*8,PY[base],PZ[base]+TZ[base]*8);camD=zoomDist(CAM.solo);camWin=0;camYaw=gridYaw(base);
   for(const v of views)if(v.car){v.t.set(v.car.x,v.car.gy,v.car.z);v.yaw=v.car.h}
@@ -298,26 +300,28 @@ function startRound(base){
 // The order is the order the network sends them in.
 const ITEMS={
   hook:{name:'Grapple',short:'reel in the car ahead',does:'hooks the nearest car ahead on the road and reels you in toward it, dragging it back a little. Catch up, or close in for a shove',col:'#0c8fb0',svg:'<path d="M9 3.5v10.5a4.2 4.2 0 0 1-8.4 0" fill="none" stroke-width="2.6" stroke-linecap="round"/><path d="M.6 14 3.4 11" fill="none" stroke-width="2.4" stroke-linecap="round"/><circle cx="9" cy="3.5" r="2.4"/><path d="M11.5 3.5h11" fill="none" stroke-width="2" stroke-dasharray="2.4 1.8" stroke-linecap="round"/>'},
-  gun:{name:'Rattler',short:'machine gun, laser sight',does:'machine gun: a long stream of about 50 rounds straight ahead. Its laser sight turns red when it locks on, and the stream bends toward a locked car. Every hit shoves and twists the car, so it is hard to steer under fire; rounds also set off mines and shoot down missiles',col:'#8a5a2b',svg:'<rect x="1.5" y="8.5" width="11" height="7" rx="1.6"/><rect x="11.5" y="9.6" width="6.5" height="1.8"/><rect x="11.5" y="12.6" width="6.5" height="1.8"/><circle cx="20.6" cy="10.5" r="1.3"/><circle cx="20.6" cy="13.5" r="1.3"/>'},
+  gun:{name:'Rattler',short:'machine gun, laser sight',does:'machine gun: 50 rounds straight ahead, fired for as long as you hold the key. Its laser sight turns red when it locks on, and the stream bends toward a locked car. Every hit shoves and twists the car, so it is hard to steer under fire; rounds also set off mines and shoot down missiles',col:'#8a5a2b',svg:'<rect x="1.5" y="8.5" width="11" height="7" rx="1.6"/><rect x="11.5" y="9.6" width="6.5" height="1.8"/><rect x="11.5" y="12.6" width="6.5" height="1.8"/><circle cx="20.6" cy="10.5" r="1.3"/><circle cx="20.6" cy="13.5" r="1.3"/>'},
   missile:{name:'Seeker',short:'homing missile, laser lock',does:'homing missile: its laser sight is green until a car ahead is in it, then red. Fire on a lock and it hunts that car; without one it follows the road to the leader (in battle, the nearest rival). A big blast on the first car it touches. Swerve late, or shoot it down',col:'#7048e8',svg:'<path d="M20.5 3.5c-4.5.3-8 2.6-11 6.5l4.5 4.5c3.9-3 6.2-6.5 6.5-11z"/><path d="M9.5 10 5 10.5 3 13l4 .5zM14 14.5l-.5 4.5-2.5 2-.5-4z"/><path d="M7.6 16.4 3.5 20.5" stroke="#ff8a1f" stroke-width="2.6" stroke-linecap="round" fill="none"/>'},
-  mortar:{name:'Mortar',short:'three lobbed shells',does:'lobs three shells, one after another, at the car ahead (or down the road). Each red ring shows where a shell will land a moment later. Hard to aim, but a direct hit throws a car right off the road',col:'#6b8e23',svg:'<path d="M3 19.5C5 10.5 11 6 19 6" fill="none" stroke-width="2" stroke-dasharray="2.6 2.2" stroke-linecap="round"/><circle cx="18.5" cy="6.5" r="3.4"/><circle cx="12.5" cy="4" r="2"/><circle cx="21.5" cy="12" r="1.7"/><rect x="1.5" y="17" width="8" height="4.5" rx="1.2"/>'},
+  mortar:{name:'Mortar',short:'three lobbed shells',does:'three shells, one for each press: a shell is lobbed at the car ahead (or down the road) when you let go of the key. Each red ring shows where a shell will land a moment later. Hard to aim, but a direct hit throws a car right off the road',col:'#6b8e23',svg:'<path d="M3 19.5C5 10.5 11 6 19 6" fill="none" stroke-width="2" stroke-dasharray="2.6 2.2" stroke-linecap="round"/><circle cx="18.5" cy="6.5" r="3.4"/><circle cx="12.5" cy="4" r="2"/><circle cx="21.5" cy="12" r="1.7"/><rect x="1.5" y="17" width="8" height="4.5" rx="1.2"/>'},
   scatter:{name:'Scattergun',short:'three side blasts',does:'shotgun with three shells, one per press: each blasts out of both sides of your car at once, so it can hit two rivals. Throws them out toward the edge, harder each time you hit the same car again quickly; light cars fly into the air',col:'#d6336c',svg:'<rect x="8.5" y="3" width="7" height="18" rx="1.6"/><path d="M8 12 1.5 6.5M8 12H1M8 12 1.5 17.5M16 12l6.5-5.5M16 12h7M16 12l6.5 5.5" fill="none" stroke-width="2.2" stroke-linecap="round"/>'},
-  flame:{name:'Flamethrower',short:'fire out of the back',does:'shoots fire out of the back of your car for a couple of seconds and pushes you along a little faster. Cars in the fire slow down, twist and get scorched',col:'#f76707',svg:'<path d="M12.5 2c.6 3.6 6 6.2 6 12.3A6.5 6.5 0 0 1 5.5 14.6c0-2.9 1.6-4.7 2.9-6.4.1 2.4 1 3.7 2.3 4.1-.7-3.7.4-7.5 1.8-10.3z"/><path d="M12 21.5a3 3 0 0 1-3-3c0-1.8 1.6-3 2.4-4.6.7 1.7 3.6 2.6 3.6 4.6a3 3 0 0 1-3 3z" fill="#ffd43b"/>'},
-  mine:{name:'Mines',short:'three blast traps',does:'drops three mines behind you, one after another, spread across the road. Each arms after a second (its red light comes on) and blows up under the next car that touches it',col:'#d62828',svg:'<circle cx="12" cy="12" r="6.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2" fill="none" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.2" fill="#ff2a1a"/>'},
-  oil:{name:'Oil slick',short:'trail behind you',does:'leaves a trail of oil behind you; a car that drives over it loses its grip for a moment and spins',col:'#1b1830',svg:'<path d="M12 2.5c2 3.5 5.5 6 5.5 10a5.5 5.5 0 0 1-11 0c0-4 3.5-6.5 5.5-10z"/><ellipse cx="12" cy="21" rx="9" ry="1.8"/><path d="M9.4 13.2a2.9 2.9 0 0 0 2.6 3" stroke="#9b8cff" stroke-width="1.6" fill="none" stroke-linecap="round"/>'},
-  drum:{name:'Barrel bomb',short:'two rolling barrels, steer to aim',does:'rolls two explosive barrels back down the road at whoever is behind you. Steer while they go to swing them to that side; each blows up on a car it hits, or after a few seconds',col:'#2b9348',svg:'<rect x="5.5" y="4" width="13" height="17" rx="2.6"/><path d="M5.5 9h13M5.5 16h13" stroke="#2b2622" stroke-width="1.8" fill="none"/><path d="M8.5 12.5h7" stroke="#ffd43b" stroke-width="2.2" fill="none"/><path d="M14 4V1.5M14 1.5l3 1" fill="none" stroke-width="1.6" stroke-linecap="round"/>'},
+  flame:{name:'Flamethrower',short:'fire out of the back',does:'shoots fire out of the back of your car for as long as you hold the key, a couple of seconds in all, and pushes you along a little faster unless you lead. Cars in the fire slow down, twist and get scorched',col:'#f76707',svg:'<path d="M12.5 2c.6 3.6 6 6.2 6 12.3A6.5 6.5 0 0 1 5.5 14.6c0-2.9 1.6-4.7 2.9-6.4.1 2.4 1 3.7 2.3 4.1-.7-3.7.4-7.5 1.8-10.3z"/><path d="M12 21.5a3 3 0 0 1-3-3c0-1.8 1.6-3 2.4-4.6.7 1.7 3.6 2.6 3.6 4.6a3 3 0 0 1-3 3z" fill="#ffd43b"/>'},
+  mine:{name:'Mines',short:'two blast traps',does:'two mines, one for each press, dropped right behind you. Each arms after a moment (its red light comes on) and blows up under the next car that touches it',col:'#d62828',svg:'<circle cx="12" cy="12" r="6.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2" fill="none" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.2" fill="#ff2a1a"/>'},
+  oil:{name:'Oil slick',short:'trail behind you',does:'leaves a trail of oil behind you for as long as you hold the key, ten pools in all, and it lies there for a minute; a car that drives over it loses its grip for a moment and spins',col:'#1b1830',svg:'<path d="M12 2.5c2 3.5 5.5 6 5.5 10a5.5 5.5 0 0 1-11 0c0-4 3.5-6.5 5.5-10z"/><ellipse cx="12" cy="21" rx="9" ry="1.8"/><path d="M9.4 13.2a2.9 2.9 0 0 0 2.6 3" stroke="#9b8cff" stroke-width="1.6" fill="none" stroke-linecap="round"/>'},
+  drum:{name:'Barrel bomb',short:'two rolling barrels, steer to aim',does:'two explosive barrels, one for each press, rolled back down the road at whoever is behind you. Steer as one goes to swing it to that side; it blows up on a car or a wall it hits, or after 5 seconds, and the blast is the biggest there is',col:'#2b9348',svg:'<rect x="5.5" y="4" width="13" height="17" rx="2.6"/><path d="M5.5 9h13M5.5 16h13" stroke="#2b2622" stroke-width="1.8" fill="none"/><path d="M8.5 12.5h7" stroke="#ffd43b" stroke-width="2.2" fill="none"/><path d="M14 4V1.5M14 1.5l3 1" fill="none" stroke-width="1.6" stroke-linecap="round"/>'},
   flash:{name:'Flash',short:'dazzles everyone else',does:'dazzles every other car for a few seconds: it flares and its steering wanders, and CPU drivers lift off. Your own view stays clear on a shared screen',col:'#f2c200',svg:'<path d="M12 1.5l2.3 5.4 5.6-2.1-2.1 5.6 5.4 2.3-5.4 2.3 2.1 5.6-5.6-2.1L12 23l-2.3-5.5-5.6 2.1 2.1-5.6L.8 11.7l5.4-2.3-2.1-5.6 5.6 2.1z"/><circle cx="12" cy="11.7" r="3.6" fill="#fff8db"/>'},
   strike:{name:'Airstrike',short:'steer the crosshair, drop a bomb',does:'for players who are out of the round: steer a crosshair over the cars still racing and drop a bomb from above. It reloads after a few seconds',col:'#0b7285',svg:'<circle cx="12" cy="12" r="8" fill="none" stroke-width="2.4"/><path d="M12 1v6.5M12 16.5V23M1 12h6.5M16.5 12H23" fill="none" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="12" r="2.4"/>'},
   shield:{name:'Shield',short:'blocks hits',does:'blocks every weapon for 5 seconds and makes you hard to shove',col:'#2f6fe0',svg:'<path d="M12 2 20 5v6c0 5-3.500 9-8 11-4.500-2-8-6-8-11V5z"/><path d="M12 6.500v11M7.500 11.500h9" stroke="#fff" stroke-width="2.200" fill="none"/>'}};
 const icon=(k,size)=>`<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${ITEMS[k].col}" stroke="${ITEMS[k].col}" stroke-width="0" aria-hidden="true">${ITEMS[k].svg}</svg>`;
 $('legend').innerHTML='<h3 style="grid-column:1/-1">Weapons and gadgets</h3>'+Object.keys(ITEMS).map(k=>`<div>${icon(k,20)}<span><b>${ITEMS[k].name}</b>: ${ITEMS[k].does}</span></div>`).join('');
 const itemKey=c=>c.bot?'':c.src[0]==='k'?keyName(KB[+c.src[2]].keys.item):c.src[0]==='t'?'Item':'X';
+// how the item key works for each kind: one a press, while held, or on letting go
+const HOWTO={gun:'hold',flame:'hold',oil:'hold',mortar:'press and let go of'};
 function showItem(c,k){
   c.tagT=3;
   if(c.tag){ // players on this device get a short call-out saying what it is and which key uses it; other cars just show the icon
-    c.tag.innerHTML=icon(k,22)+(c.mine?`<span><b>${ITEMS[k].name}</b>: ${ITEMS[k].short} · press <kbd>${itemKey(c)}</kbd></span>`:'');c.tag.classList.toggle('open',!!c.mine)}
+    c.tag.innerHTML=icon(k,22)+'<i class="n"></i>'+(c.mine?`<span><b>${ITEMS[k].name}</b>: ${ITEMS[k].short} · ${HOWTO[k]||'press'} <kbd>${itemKey(c)}</kbd></span>`:'');c.tag._n='';c.tag.classList.toggle('open',!!c.mine)}
 }
-function giveItem(c,k){c.item=k;c.scatN=0;c.scatAt=-9;c.botItemT=.4+Math.random()*1.6;showItem(c,k);renderChips()}
+function giveItem(c,k){c.item=k;c.ammo=ammoOf(k);c.used=c.trig=c.cock=false;c.scatAt=-9;c.botItemT=.4+Math.random()*1.6;showItem(c,k);renderChips()}
 function makeTags(){
   $('tags').innerHTML='';
   for(const c of cars){

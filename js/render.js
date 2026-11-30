@@ -55,6 +55,7 @@ function placeTags(dt,list){
     if(pin){tagAt(c.pin,c,dy);dy-=20}
     // holding an item for a long time: say again what it is and which key uses it
     if(hasItem&&c.mine){c.heldT=(c.heldT||0)+dt;if(c.heldT>10){c.heldT=-5;showItem(c,c.item)}}else c.heldT=0;
+    if(hasItem){const n=ammoText(c);if(c.tag._n!==n){c.tag._n=n;const e=c.tag.querySelector('.n');if(e)e.textContent=n}} // what is left of it
     if(hasItem||aim){tagAt(c.tag,aim?c.strike:c,aim?0:dy);if(!aim)dy-=34;if(c.tagT>0&&(c.tagT-=dt)<=0)c.tag.classList.remove('open')}
     if(hunted){tagAt(c.warn,c,dy);dy-=30}
     if(edge){const raw=NAMES[c.slot].toUpperCase()+' '+Math.max(0,Math.ceil(c.left||0))+' m',

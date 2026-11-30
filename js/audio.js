@@ -120,16 +120,16 @@ const SFX={
   use:{
     gun:h=>{tone(h,{type:'square',f0:520,f1:260,dur:.04,vol:.1});tone(h,{type:'square',f0:380,f1:200,dur:.04,vol:.1,at:.07})}, // the bolt; each round is 'rat'
     missile:h=>{hiss(h,{kind:'bandpass',f0:600,f1:2600,q:1.5,dur:.7,vol:.28,a:.02});tone(h,{type:'sawtooth',f0:90,f1:220,dur:.5,vol:.08})},
-    mortar:h=>{for(let k=0;k<3;k++){const at=k*.28;tone(h,{type:'sine',f0:140,f1:40,dur:.3,vol:.5,at});hiss(h,{f0:1500,f1:200,dur:.25,vol:.28,at});tone(h,{type:'sine',f0:1400-k*120,f1:500,dur:1,vol:.04,at:at+.2})}},
+    mortar:h=>{tone(h,{type:'sine',f0:140,f1:40,dur:.3,vol:.5});hiss(h,{f0:1500,f1:200,dur:.25,vol:.28});tone(h,{type:'sine',f0:1400,f1:500,dur:1,vol:.04,at:.2})}, // one shell
     hook:h=>{hiss(h,{kind:'bandpass',f0:3000,f1:900,q:2,dur:.25,vol:.22});for(let k=0;k<5;k++)tone(h,{type:'square',f0:300+k*40,dur:.03,vol:.08,at:.1+k*.07})},
     scatter:h=>{tone(h,{type:'sine',f0:120,f1:35,dur:.35,vol:.6});hiss(h,{f0:3500,f1:300,dur:.3,vol:.5});hiss(h,{kind:'bandpass',f0:900,f1:200,q:.8,dur:.5,vol:.2,at:.04})},
-    oil:h=>{for(let k=0;k<6;k++)tone(h,{type:'sine',f0:220-(k%3)*30,f1:90,dur:.14,vol:.2,at:k*.15});hiss(h,{f0:500,f1:120,dur:.9,vol:.16})},
+    oil:h=>{for(let k=0;k<3;k++)tone(h,{type:'sine',f0:220-(k%3)*30,f1:90,dur:.14,vol:.2,at:k*.12});hiss(h,{f0:500,f1:120,dur:.45,vol:.16})}, // a stretch of the trail
     shield:h=>{[72,76,79,83].forEach((n,i)=>tone(h,{type:'sine',f0:midi(n),dur:.4,vol:.08,at:i*.04}));hiss(h,{kind:'highpass',f0:4000,dur:.4,vol:.06})},
     spring:h=>{tone(h,{type:'sine',f0:180,f1:900,dur:.3,vol:.25});tone(h,{type:'triangle',f0:360,f1:1500,dur:.25,vol:.08,at:.04})},
-    mine:h=>{for(let k=0;k<3;k++){const at=k*.32;tone(h,{type:'sine',f0:140,f1:70,dur:.12,vol:.25,at});tone(h,{type:'square',f0:midi(88),dur:.05,vol:.08,at:at+1})}}, // a thunk each, then a beep as each arms
-    flame:h=>{hiss(h,{kind:'bandpass',f0:420,f1:900,q:.6,dur:FLAME.T,vol:.34,a:.08});hiss(h,{kind:'lowpass',f0:300,f1:200,dur:FLAME.T,vol:.3,a:.05});
-      for(let k=0;k<10;k++)hiss(h,{kind:'highpass',f0:2500,dur:.03,vol:.1,at:.1+Math.random()*(FLAME.T-.2)})},
-    drum:h=>{for(let k=0;k<2;k++){const at=k*DRUM.every;tone(h,{type:'sine',f0:180,f1:60,dur:.2,vol:.4,at});tone(h,{type:'triangle',f0:420,f1:300,dur:.08,vol:.12,at:at+.02});hiss(h,{f0:900,f1:300,dur:.15,vol:.15,at})}},
+    mine:h=>{tone(h,{type:'sine',f0:140,f1:70,dur:.12,vol:.25});tone(h,{type:'square',f0:midi(88),dur:.05,vol:.08,at:MINE.arm})}, // a thunk, then a beep as it arms
+    flame:h=>{hiss(h,{kind:'bandpass',f0:420,f1:900,q:.6,dur:.55,vol:.34,a:.08});hiss(h,{kind:'lowpass',f0:300,f1:200,dur:.55,vol:.3,a:.05});
+      for(let k=0;k<3;k++)hiss(h,{kind:'highpass',f0:2500,dur:.03,vol:.1,at:.05+Math.random()*.4})}, // half a second of fire, played again while it burns
+    drum:h=>{tone(h,{type:'sine',f0:180,f1:60,dur:.2,vol:.4});tone(h,{type:'triangle',f0:420,f1:300,dur:.08,vol:.12,at:.02});hiss(h,{f0:900,f1:300,dur:.15,vol:.15})}, // one barrel
     flash:h=>{tone(H1,{type:'sine',f0:900,f1:5200,dur:.28,vol:.07,a:.02});hiss(H1,{kind:'highpass',f0:2000,f1:6000,dur:.5,vol:.22,a:.005,at:.28});tone(H1,{type:'triangle',f0:midi(96),dur:.6,vol:.06,at:.28})},
     strike:h=>{tone(h,{type:'sine',f0:1900,f1:380,dur:STRIKE.T,vol:.13,a:.05});tone(h,{type:'sine',f0:1960,f1:400,dur:STRIKE.T,vol:.05,a:.05})}, // the whistle of the bomb coming down
     other:h=>{tone(h,{type:'triangle',f0:400,f1:800,dur:.15,vol:.15})}}};
@@ -215,20 +215,23 @@ function audioTick(dt){
   // each car: what changed since the last frame
   for(const c of cars){let p=AU.prev.get(c);
     const air=!c.falling&&c.y-c.gy>.25;
-    if(!p||p.cars!==cars){p={cars,item:c.item,boost:c.boostT>0,falling:c.falling,crashed:c.crashed,air,vy:0,alive:c.alive};AU.prev.set(c,p);continue}
+    if(!p||p.cars!==cars){p={cars,item:c.item,ammo:c.ammo||0,fireAt:-9,boost:c.boostT>0,falling:c.falling,crashed:c.crashed,air,vy:0,alive:c.alive};AU.prev.set(c,p);continue}
     const h=()=>hear(c.x,c.z,c.y),racing=state==='race'||state==='roundover';
     if(racing&&c.alive){
       if(c.item&&!p.item)sfx('pickup',c.mine?{g:1,p:h().p}:h());
-      else if(!c.item&&p.item&&state==='race')sfx('use:'+p.item,h());
+      else if(p.item&&state==='race'){ // a shot is ammo going down, or the item gone from the hands (ammo -1: thrown away unused)
+        const am=c.ammo||0,shot=c.item?c.item===p.item&&am<p.ammo-1e-6:am>=0,now=performance.now()/1000;
+        if(shot){if(p.item==='gun')sfx('rat',h());
+          else if(p.item==='flame'||p.item==='oil'){if(now-p.fireAt>.45){p.fireAt=now;sfx('use:'+p.item,h())}} // a stream: one sound per stretch of it
+          else sfx('use:'+p.item,h())}}
       if(c.boostT>0&&!p.boost)sfx('boost',h(),c.mine?1:.6);
-      if((c.gunN|0)<(p.gunN|0))sfx('rat',h());
       if(c.falling&&!p.falling)sfx('fall',h());
       if(p.falling&&!c.falling&&!c.crashed&&!(c.springT>0))sfx('land',h(),20);
     }
     if(c.crashed&&!p.crashed&&state!=='lobby')sfx(groundAt(c.x,c.z).water?'splash':'crash',h());
     if(air)p.vy=Math.min(p.vy,c.vy);
     else{if(p.air&&p.vy<-8&&!c.falling)sfx('land',h(),-p.vy);p.vy=0}
-    p.item=c.item;p.gunN=c.gunN|0;p.boost=c.boostT>0;p.falling=c.falling;p.crashed=c.crashed;p.air=air;p.alive=c.alive;
+    p.item=c.item;p.ammo=c.ammo||0;p.boost=c.boostT>0;p.falling=c.falling;p.crashed=c.crashed;p.air=air;p.alive=c.alive;
   }
   if(AU.prev.size>12)for(const k of AU.prev.keys())if(!cars.includes(k))AU.prev.delete(k);
   music();

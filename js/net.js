@@ -16,7 +16,7 @@ const NETCFG={
   lost:5000,                                     // a guest that hears nothing from the host this long (ms) starts getting back in
   drop:10000,                                    // the host hands the cars of a device it has not heard from this long to CPU drivers
   retry:30000};                                  // how long a guest keeps trying to get back into the game
-const NETV=11,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
+const NETV=12,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
 const LOBBYKINDS=['open','password','local'];
 const net={role:null,kind:'',sig:null,pending:null,pick:null,form:false,code:'',name:'',lk:'open',pw:'',status:'',warn:false,busy:false,peers:new Map(),host:null,
   me:0,mid:0,seq:0,lastSeq:0,sendT:0,snapT:0,fxq:[],fresh:false,lobbyOk:false,joinT:0,ui:['','',''],
@@ -51,7 +51,9 @@ const FX={
   ring:(x,z,max,col,y=.5)=>ring(x,z,max,col,fxY(x,z,y)),
   sparks:(x,z)=>{const y=fxY(x,z,1);for(let k=0;k<6;k++)puff(x,y,z,0xffd75e,(Math.random()-.5)*14,4+Math.random()*5,(Math.random()-.5)*14,.45,.25,25)},
   splat:(x,z)=>{const y=fxY(x,z,.6);for(let k=0;k<8;k++)puff(x,y,z,k%3?0x120f14:0x5b4f8a,(Math.random()-.5)*10,3+Math.random()*4,(Math.random()-.5)*10,.5,.3,25)},
-  mine:(x,z)=>{const y=fxY(x,z,0);ring(x,z,11,0xff5a22,y+.5);ring(x,z,6.5,0xffe033,y+.5);burst(x,z,0xff6a1f,18,18,y+1.2);burst(x,z,0x2b2622,10,12,y+1)},
+  mine:(x,z,R=11)=>{const y=fxY(x,z,0);ring(x,z,R,0xff5a22,y+.5);ring(x,z,R*.6,0xffe033,y+.5);burst(x,z,0xff6a1f,18,18+R*.5,y+1.2);burst(x,z,0x2b2622,10,12,y+1)}, // a blast R metres across
+  got:(x,z,ki)=>callOut(x,fxY(x,z,0),z,ITEMKEYS[ki]),             // a car took the pickup there: its name, for everyone
+  bump:n=>{if(pickups[n])pickups[n].bumpT=GEM.bump},                // a car that already holds something ran into pickup n: it hops
   cable:(x1,z1,x2,z2)=>cable(x1,fxY(x1,z1,1),z1,x2,fxY(x2,z2,1),z2),
   hop:(x,z,y=.3)=>{y=fxY(x,z,y);ring(x,z,5,0x2ec49c,y);burst(x,z,0x2ec49c,8,9,y+.4)},
   tink:(x,z)=>{const y=fxY(x,z,1);for(let k=0;k<3;k++)puff(x,y,z,k?0xffd75e:0xffffff,(Math.random()-.5)*10,3+Math.random()*4,(Math.random()-.5)*10,.25,.18,25)},
@@ -309,13 +311,13 @@ function netStarted(){if(net.role!=='host')return;net.mid++;net.seq=0;netAll(net
 // so the guest knows how far the host got and can replay only the rest (see netRebase)
 function netInput(c){
   const n=c.netIn;if(!n||performance.now()-n.at>700)return NOINPUT;
-  const item=n.item||n.latch;n.latch=false;n.used++;return{thr:n.thr,steer:n.steer,hb:n.hb,item};
+  const item=n.item||n.latch,drop=n.drop||n.dlatch;n.latch=n.dlatch=false;n.used++;return{thr:n.thr,steer:n.steer,hb:n.hb,item,drop};
 }
 function netSnapshot(){
   return{t:'s',mid:net.mid,n:++net.seq,ht:Math.round(performance.now()),st:state,tm:r2(timer),rt:r2(roundTime),lb:lastBase,ld:leader?leader.slot:0,sh:r2(shake),
     ui:[$('big').textContent,$('small').textContent,$('big').style.color],
     c:cars.map(c=>[r2(c.x),r2(c.y),r2(c.z),r3(c.h),r1(c.vx),r1(c.vz),r2(c.w),(c.alive?1:0)|(c.falling?2:0)|(c.off?4:0)|(c.crashed?8:0)|(c.mesh.root.visible?16:0)|(c.overRoad?32:0),r2(c.steer||0),r1(c.vr||0),r1(c.vf||0),
-      r2(c.charge||0),r2(c.boostT||0),r2(c.shieldT||0),r2(c.slickT||0),c.item?ITEMKEYS.indexOf(c.item)+1:0,c.points,r1(c.left||0),c.idx,c.crashes,c.score,c.gunN|0,r2(c.springT||0),r1(c.vy||0),r2(c.hitA||0),r2(c.hitK||0),c.hits|0,
+      r2(c.charge||0),r2(c.boostT||0),r2(c.shieldT||0),r2(c.slickT||0),c.item?ITEMKEYS.indexOf(c.item)+1:0,c.points,r1(c.left||0),c.idx,c.crashes,c.score,r1(c.ammo||0),r2(c.springT||0),r1(c.vy||0),r2(c.hitA||0),r2(c.hitK||0),c.hits|0,
       c.netIn&&c.netIn.q>=0?c.netIn.q+c.netIn.used-1:-1,r3(c.knockT||0),r2(c.flameT||0),r2(c.blindT||0),r2(c.leanR||0),r2(c.leanF||0)]),
     b:crates.map(b=>[r2(b.x),r2(b.y),r2(b.z),r2(b.h),(b.alive?1:0)|(b.falling?2:0)|(b.crashed?8:0)|(b.mesh.root.visible?16:0)]),
     p:pickups.map(p=>p.t>0?0:(ITEMKEYS.indexOf(p.k)+1).toString(36)).join(''), // 0: taken, else which power-up it holds
@@ -500,9 +502,9 @@ function netMsg(p,m){
         if(Array.isArray(m.i))for(const a of m.i.slice(0,4)){if(!Array.isArray(a))continue;
           const c=cars[a[0]|0];if(!c||c.net!==p.no)continue;
           const n=c.netIn||(c.netIn={latch:false,q:-1,used:0,at:0}),q=Number.isFinite(a[5])?a[5]:-1;
-          if(a[4])n.latch=true;
+          if(a[4])n.latch=true;if(a[6])n.dlatch=true;
           if(q>=0&&q<=n.q)continue; // an older input that arrived late
-          n.thr=clamp(+a[1]||0,-1,1);n.steer=clamp(+a[2]||0,-1,1);n.hb=!!a[3];n.item=!!a[4];n.at=now;n.q=q;n.used=0}
+          n.thr=clamp(+a[1]||0,-1,1);n.steer=clamp(+a[2]||0,-1,1);n.hb=!!a[3];n.item=!!a[4];n.drop=!!a[6];n.at=now;n.q=q;n.used=0}
         break;
       case'bye':netDropPeer(p.id,false);break;
     }
@@ -566,7 +568,7 @@ function netSnap(m){
     const ox=c.x,oz=c.z,fell=c.falling,wreck=c.crashed,item=ITEMKEYS[a[15]-1]||null,alive=!!(a[7]&1);
     c.x=a[0];c.y=a[1];c.z=a[2];c.h=a[3];c.vx=a[4];c.vz=a[5];c.w=a[6];c.falling=!!(a[7]&2);c.off=!!(a[7]&4);c.crashed=!!(a[7]&8);c.overRoad=!!(a[7]&32);
     c.steer=a[8];c.vr=a[9];c.vf=a[10];c.slip=Math.abs(a[9]);c.charge=a[11];c.boostT=a[12];c.shieldT=a[13];c.slickT=a[14];c.left=a[17];c.idx=wrapI(a[18]);if(!c.falling&&!c.crashed)c.gy=surfY(c.idx,c.x,c.z);
-    c.gunN=a[21];c.springT=a[22];c.vy=a[23];if(a.length>=27){c.hitA=a[24];c.hitK=a[25];c.hits=a[26]}
+    c.ammo=a[21];c.springT=a[22];c.vy=a[23];if(a.length>=27){c.hitA=a[24];c.hitK=a[25];c.hits=a[26]}
     if(a.length>=29)c.knockT=a[28];
     if(a.length>=31){c.flameT=a[29];c.blindT=a[30]}
     if(a.length>=33){c.leanR=a[31];c.leanF=a[32]}
@@ -708,7 +710,7 @@ function netGuestUpdate(dt){
     else if(c.alive&&state!=='lobby'){const inp=readInput(c),e=[net.step,r2(clamp(inp.thr,-1,1)),r2(clamp(inp.steer,-1,1)),inp.hb?1:0,inp.item?1:0];
       let h=net.hist.get(c.slot);if(!h)net.hist.set(c.slot,h=[]);
       h.push(e);if(h.length>720)h.splice(0,h.length-600);
-      if(inp.item)c.itemQ=3; // sent with the next few inputs, so a lost packet does not lose the press
+      if(inp.item)c.itemQ=3;if(inp.drop)c.dropQ=3; // sent with the next few inputs, so a lost packet does not lose the press
       if(netCanPredict(c))netDrive(c,e,dt);
       else if(c.alive&&fresh){c.x+=c.vx*dt;c.z+=c.vz*dt; // falling or not racing: keep going the way the host had it
         if(!c.falling&&!c.crashed){const up=c.y-c.gy;c.idx=nearest(c.x,c.z,c.idx,6);c.gy=surfY(c.idx,c.x,c.z);
@@ -716,7 +718,7 @@ function netGuestUpdate(dt){
     c.ox*=ease;c.oz*=ease;c.oh*=ease;
     c.x+=c.ox;c.z+=c.oz;c.h+=c.oh}
   for(const b of cars.concat(crates))if(b.crashed)b.crashT+=dt; // keeps the wreck animation running
-  for(const p of pickups){p.mesh.visible=p.t<=0;if(p.t<=0){p.mesh.rotation.y+=dt*2.2;p.mesh.position.y=p.y+1.6+Math.sin(roundTime*3+p.i)*.25}}
+  for(const p of pickups){p.mesh.visible=p.t<=0;if(p.t<=0)pickupPose(p,dt)}
   for(const p of missiles)if(Math.random()<dt*45)puff(p.x-Math.sin(p.h)*1.4,p.y,p.z-Math.cos(p.h)*1.4,Math.random()<.4?0xff8a1f:0xb8bcc2,0,.5,0,.35,.3,0);
   for(const s of shots){s.x+=s.vx*dt;s.z+=s.vz*dt;s.mesh.position.set(s.x,s.y,s.z)}
   for(const q of mortars)if(Math.random()<dt*30)puff(q.x,q.y,q.z,0x8f8f86,0,.4,0,.35,.3,0);
@@ -736,7 +738,7 @@ function netTick(){
     if(state!=='lobby'&&net.host&&now-net.sendT>=15){net.sendT=now;
       const i=[];
       for(const c of cars)if(c.mine&&(c.alive||c.strike)){const h=net.hist.get(c.slot),e=h&&h[h.length-1];if(!e)continue;
-        i.push([c.slot,e[1],e[2],e[3],c.itemQ>0||e[4]?1:0,e[0]]);if(c.itemQ>0)c.itemQ--}
+        i.push([c.slot,e[1],e[2],e[3],c.itemQ>0||e[4]?1:0,e[0],c.dropQ>0?1:0]);if(c.itemQ>0)c.itemQ--;if(c.dropQ>0)c.dropQ--}
       if(i.length)netSend(net.host,{t:'in',i},false);
     }
   }
