@@ -244,8 +244,9 @@ function fenceAt(i){return fenceUp()&&fenceSpan(i)}
 // where a body is held on that side of sample i: the distance from the middle of the road to the wall, the start
 // fence or the barrier beyond a land edge; 0 where the side is open
 const barrierAt=(i,lat)=>{const e=edgeOf(i,lat);return e===2?HW[i]+VERGE:e===1||fenceAt(i)?HW[i]:0};
-// The edges of the road that are not drops: land (a strip of rough ground, its barrier and the bank under it), walls
-// on one side only, and on a solid track the quay wall down to the ground or the water. One mesh, in every look.
+// What stands beside and under the edges of the road: land (a strip of rough ground, its barrier and the bank under
+// it), walls on one side only, and under every other edge the face of the cliff or the quay, down to the ground or
+// the water. One mesh, in every look.
 const edgeMat=new THREE.MeshLambertMaterial({vertexColors:true});
 function buildEdges(){
   const pos=[],col=[],c=new THREE.Color();
