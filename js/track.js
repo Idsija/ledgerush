@@ -43,7 +43,8 @@ const PRETZEL=[
   [-115,71,7.5,0,2],[-150,48,7.5,1,3.5],[-160,0,7.5,1,5],[-150,-48,7.5,1,6.5],[-115,-71,7.5,0,8],[-78,-46,7.5,1,9.5],[-50,0,7.5,1,10],[-28,60,8,0,5]];
 // Leap: a fast climb to a high mesa that ends in a hump, right where the road ducks down into a narrow canyon bend.
 // Brake and take the bend, or hit the hump flat out and fly across the canyon onto the low road on the far side.
-// The jump comes down across that low road, so its stretch from [-43,-82] has a fence to catch the slide.
+// The jump comes down across that low road, where the rough ground and its bank of rock catch the slide. The two
+// points at the hump keep the canyon side open at the road: with rough ground there a slow car would not fall in.
 const LEAP=[
   [-40,115,8.5,0,0],[20,118,8.5,0,0],[80,110,8,0,1],[125,75,8,1,3],[140,20,8,1,5.5],[130,-40,8,1,8],[100,-92,8,0,10.5],[50,-116,8,0,12.5],
   [8,-116,8,0,13,3.95,'-o'],[-11,-104,7,0,12.5,0,'-o'],[-15,-80,6.5,0,10],[-15,-58,6,1,8.2],[-19.1,-48.1,5.5,1,7.4],[-29,-44,5.5,1,6.6],[-38.9,-48.1,5.5,1,5.9],

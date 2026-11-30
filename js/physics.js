@@ -52,7 +52,7 @@ function drive(c,inp,dt){
   if(HAND.help&&!drift){const ang=Math.atan2(Math.abs(vr),Math.abs(vf)+1)*57.2958;grip*=1+HAND.help*clamp((HAND.to-ang)/(HAND.to-HAND.from),0,1)} // Loose handling: a car going nearly straight still grips
   if(slick)grip=Math.min(grip,.5);
   // the tyres can only pull so hard: a big sideways slide (a shove, a landing, a flick) scrubs off at a steady rate
-  vr-=Math.sign(vr)*Math.min(Math.abs(vr)*Math.min(1,grip*dt),FEEL.tyreMu*G*(SU.mu??SU.grip)*dt);
+  vr-=Math.sign(vr)*Math.min(Math.abs(vr)*Math.min(1,grip*dt),FEEL.tyreMu*G*(SU.mu??SU.grip)*(rough?FEEL.roughGrip:1)*dt);
   if(drift)vf-=vf*.3*dt;
   // drift boost: slide for a while, straighten up, get a kick
   if(!ownCars())c.charge=0; // the Mashed rules have no drift boost
