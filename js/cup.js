@@ -1,6 +1,6 @@
 // Ledge Rush · Grand Prix: a cup of three or four tracks, raced by people and CPU cars, locally or over the network.
 // ================= grand prix =================
-// Every track in a cup is GP_ROUNDS knockout rounds of classic (shared screen, off screen or off the road and you are out).
+// Every track in a cup is GP_ROUNDS knockout rounds of classic (shared screen, too far behind the leader or off the road and you are out).
 // Each round, a car scores one point for every car it outlasts: with four cars the last one on the road gets 3, the
 // next 2, then 1 and 0. Cars that go out in the same moment share a place. The points add up over the whole cup;
 // a points table shows between tracks and a podium at the end. Ties on points go to the car with more round wins.

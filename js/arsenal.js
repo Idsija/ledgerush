@@ -187,7 +187,7 @@ function updateStrikes(dt){
       s.lock=cand&&s.lockT>=STRIKE.lock?cand:null;
       if(s.lock&&Math.hypot(wx,wz)<.15){s.x+=(s.lock.x-s.x)*Math.min(1,dt*10);s.z+=(s.lock.z-s.z)*Math.min(1,dt*10)}
       // keep it on screen: near the shared camera, or near the car a battle view follows
-      const f=battle?leader:null,cx=f?f.x:camT.x,cz=f?f.z:camT.z,R=battle?42:camD*.6,dx=s.x-cx,dz=s.z-cz,d=Math.hypot(dx,dz);
+      const f=battle?leader:null,cx=f?f.x:camT.x,cz=f?f.z:camT.z,R=battle?42:Math.max(30,camD*.75),dx=s.x-cx,dz=s.z-cz,d=Math.hypot(dx,dz);
       if(d>R){s.x=cx+dx/d*R;s.z=cz+dz/d*R}
       if((s.yk=(s.yk+1)%4)===0)s.y=roadY(s.x,s.z);
       if(fire&&!s.prev&&s.cd<=0&&!s.bomb){

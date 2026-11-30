@@ -16,7 +16,7 @@ const NETCFG={
   lost:5000,                                     // a guest that hears nothing from the host this long (ms) starts getting back in
   drop:10000,                                    // the host hands the cars of a device it has not heard from this long to CPU drivers
   retry:30000};                                  // how long a guest keeps trying to get back into the game
-const NETV=10,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
+const NETV=11,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
 const LOBBYKINDS=['open','password','local'];
 const net={role:null,kind:'',sig:null,pending:null,pick:null,form:false,code:'',name:'',lk:'open',pw:'',status:'',warn:false,busy:false,peers:new Map(),host:null,
   me:0,mid:0,seq:0,lastSeq:0,sendT:0,snapT:0,fxq:[],fresh:false,lobbyOk:false,joinT:0,ui:['','',''],
@@ -294,7 +294,7 @@ function netRestore(p,rec){
   toast('Device '+(p.no+1)+' is back','#f7f0df');
 }
 const netSeat=s=>({o:isCpu(s.src)?-1:netNo(s.src),ls:s.src[0]==='n'?s.src.slice(s.src.indexOf(':')+1):'',car:s.car,mode:s.mode,as:s.assist?1:0});
-const netLobbyMsg=p=>({t:'lobby',v:NETV,gv:net.gv,you:p.no,gm:gameMode,bw:battleWin,hd:handId,jp:jumpId,tm:trackMode,cu:cupId,seed:trackSeed,th:themeId,open:state==='lobby',slots:slots.map(netSeat)});
+const netLobbyMsg=p=>({t:'lobby',v:NETV,gv:net.gv,you:p.no,gm:gameMode,bw:battleWin,hd:handId,jp:jumpId,ex:extraId,tm:trackMode,cu:cupId,seed:trackSeed,th:themeId,open:state==='lobby',slots:slots.map(netSeat)});
 const netTrackMsg=()=>({t:'track',cp:curTrack.cp,shift:curTrack.shift,seed:curTrack.seed|0,id:trackId,meta:curTrack.meta||null});
 const netStartMsg=p=>Object.assign(netLobbyMsg(p),{t:'start',mid:net.mid,practice,cr:cupOn&&cup?cup.race:0}); // cr: the track of a grand prix
 function netAll(make,reliable){for(const p of net.peers.values())if(p.ready)netSend(p,make(p),reliable)}
@@ -315,7 +315,7 @@ function netSnapshot(){
   return{t:'s',mid:net.mid,n:++net.seq,ht:Math.round(performance.now()),st:state,tm:r2(timer),rt:r2(roundTime),lb:lastBase,ld:leader?leader.slot:0,sh:r2(shake),
     ui:[$('big').textContent,$('small').textContent,$('big').style.color],
     c:cars.map(c=>[r2(c.x),r2(c.y),r2(c.z),r3(c.h),r1(c.vx),r1(c.vz),r2(c.w),(c.alive?1:0)|(c.falling?2:0)|(c.off?4:0)|(c.crashed?8:0)|(c.mesh.root.visible?16:0)|(c.overRoad?32:0),r2(c.steer||0),r1(c.vr||0),r1(c.vf||0),
-      r2(c.charge||0),r2(c.boostT||0),r2(c.shieldT||0),r2(c.slickT||0),c.item?ITEMKEYS.indexOf(c.item)+1:0,c.points,r2(c.offT||0),c.idx,c.crashes,c.score,c.gunN|0,r2(c.springT||0),r1(c.vy||0),r2(c.hitA||0),r2(c.hitK||0),c.hits|0,
+      r2(c.charge||0),r2(c.boostT||0),r2(c.shieldT||0),r2(c.slickT||0),c.item?ITEMKEYS.indexOf(c.item)+1:0,c.points,r1(c.left||0),c.idx,c.crashes,c.score,c.gunN|0,r2(c.springT||0),r1(c.vy||0),r2(c.hitA||0),r2(c.hitK||0),c.hits|0,
       c.netIn&&c.netIn.q>=0?c.netIn.q+c.netIn.used-1:-1,r3(c.knockT||0),r2(c.flameT||0),r2(c.blindT||0),r2(c.leanR||0),r2(c.leanF||0)]),
     b:crates.map(b=>[r2(b.x),r2(b.y),r2(b.z),r2(b.h),(b.alive?1:0)|(b.falling?2:0)|(b.crashed?8:0)|(b.mesh.root.visible?16:0)]),
     p:pickups.map(p=>p.t>0?0:(ITEMKEYS.indexOf(p.k)+1).toString(36)).join(''), // 0: taken, else which power-up it holds
@@ -522,7 +522,7 @@ function netMsg(p,m){
         if(m.v!==NETV||(typeof m.gv==='string'&&m.gv&&net.gv&&m.gv!==net.gv)){netLeave('This device runs a different version of Ledge Rush than the host. Reload the page on every device so they all run the same version, then join again.');return}
         net.lobbyOk=true;clearTimeout(net.joinT);net.me=m.you|0;
         if(net.recon){const ok=net.recon.ok;net.recon=null;net.status='';net.warn=false;toast('Back in the game','#f7f0df');if(ok)ok(true)}
-        gameMode=MODES.includes(m.gm)?m.gm:'race';battleWin=WINS.includes(m.bw)?m.bw:'lives';handId=HANDLINGS[m.hd]?m.hd:'grip';jumpId=JUMPSETS[m.jp]?m.jp:'normal';applyRules(false); // the host's house rules, not saved as this device's own
+        gameMode=MODES.includes(m.gm)?m.gm:'race';battleWin=WINS.includes(m.bw)?m.bw:'lives';handId=HANDLINGS[m.hd]?m.hd:'grip';jumpId=JUMPSETS[m.jp]?m.jp:'normal';extraId=EXTRASETS[m.ex]?m.ex:'off';applyRules(false); // the host's house rules, not saved as this device's own
         trackMode=TRACKMODES.includes(m.tm)?m.tm:'classic';trackSeed=m.seed|0;
         if(lookKnown(m.th)&&m.th!==themeId)applyTheme(m.th); // the host's look, not saved as this device's own choice
         if(CUPS.some(k=>k.id===m.cu))cupId=m.cu;
@@ -533,7 +533,7 @@ function netMsg(p,m){
         if(m.t==='start'){if(!slots.length)return;
           practice=gameMode==='practice';battle=gameMode==='battle';trial=false;cupOn=gameMode==='cup';net.mid=m.mid|0;net.lastSeq=0;net.fresh=true;net.ui=['','',''];
           net.buf.length=0;net.clk=null;net.jit=0;net.lastHt=0;net.hist.clear();net.snapT=performance.now();
-          cupClear();clearItems();makeCars(cupOn&&(m.cr|0)>0);for(const c of cars)Object.assign(c,{ox:0,oz:0,oh:0,steer:0,slip:0,vf:0,vr:0,charge:0,chargeHold:0,boostT:0,slickT:0,offT:0}); // the host's first message fills in the rest
+          cupClear();clearItems();makeCars(cupOn&&(m.cr|0)>0);for(const c of cars)Object.assign(c,{ox:0,oz:0,oh:0,steer:0,slip:0,vf:0,vr:0,charge:0,chargeHold:0,boostT:0,slickT:0,left:0}); // the host's first message fills in the rest
           state='countdown';timer=3;roundTime=0;leader=cars[0];say('','');renderChips()}
         else if(m.open&&state!=='lobby'){net.mid=0;toLobby()}
         else if(state==='lobby')renderSlots();
@@ -565,7 +565,7 @@ function netSnap(m){
   m.c.forEach((a,i)=>{const c=cars[i];if(!Array.isArray(a)||a.length<24||!a.every(Number.isFinite))return;
     const ox=c.x,oz=c.z,fell=c.falling,wreck=c.crashed,item=ITEMKEYS[a[15]-1]||null,alive=!!(a[7]&1);
     c.x=a[0];c.y=a[1];c.z=a[2];c.h=a[3];c.vx=a[4];c.vz=a[5];c.w=a[6];c.falling=!!(a[7]&2);c.off=!!(a[7]&4);c.crashed=!!(a[7]&8);c.overRoad=!!(a[7]&32);
-    c.steer=a[8];c.vr=a[9];c.vf=a[10];c.slip=Math.abs(a[9]);c.charge=a[11];c.boostT=a[12];c.shieldT=a[13];c.slickT=a[14];c.offT=a[17];c.idx=wrapI(a[18]);if(!c.falling&&!c.crashed)c.gy=surfY(c.idx,c.x,c.z);
+    c.steer=a[8];c.vr=a[9];c.vf=a[10];c.slip=Math.abs(a[9]);c.charge=a[11];c.boostT=a[12];c.shieldT=a[13];c.slickT=a[14];c.left=a[17];c.idx=wrapI(a[18]);if(!c.falling&&!c.crashed)c.gy=surfY(c.idx,c.x,c.z);
     c.gunN=a[21];c.springT=a[22];c.vy=a[23];if(a.length>=27){c.hitA=a[24];c.hitK=a[25];c.hits=a[26]}
     if(a.length>=29)c.knockT=a[28];
     if(a.length>=31){c.flameT=a[29];c.blindT=a[30]}
