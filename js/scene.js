@@ -374,7 +374,7 @@ const groundGeo=new THREE.PlaneGeometry(GROUND_SIZE,GROUND_SIZE,GROUND_SEG,GROUN
 // Shape the land for the current look's terrain and this track. True when it changed (the caller repaints it).
 let groundKey='';
 function shapeGround(T){
-  const id=TH.terrain||'valley',key=id+'|'+waterLevel()+'|'+(T?T.n+':'+T.px[0]+':'+T.pz[T.n>>1]+':'+T.py[T.n>>2]+':'+(T.seed||0):'');
+  const id=TH.terrain||'valley',key=id+'|'+waterLevel()+'|'+(typeof ARENA!=='undefined'&&ARENA?'a|':'')+(T?T.n+':'+T.px[0]+':'+T.pz[T.n>>1]+':'+T.py[T.n>>2]+':'+(T.seed||0):'');
   if(key===groundKey)return false;
   groundKey=key;TER=TERRAINS[id];clearCap.fill(1e9);liftW.fill(0);liftS.fill(0);
   if(T){const W=GROUND_SEG+1,cell=GROUND_SIZE/GROUND_SEG,reach=Math.ceil(130/cell),near=new Float32Array(W*W).fill(1e9),eff=new Float32Array(W*W).fill(1e9),who=new Int32Array(W*W).fill(-1),top=new Float32Array(W*W).fill(1e9);

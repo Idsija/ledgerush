@@ -248,6 +248,8 @@ The **Track** button cycles through seven hand-made tracks and Random. Every tra
 - **Shore.** On the **outside of every bend** tighter than 80 m, from 8 m ahead of the bend to 25 m past it, the same strip ends in a drop: the glowing rim and the grit are at its far edge, and that is where a car teeters and falls.
 - **Where there is no room** for the strip, because another stretch of road runs through it or right behind it, the side gets a rail in place of land and a drop right at the road in place of shore. A ridge above a lower stretch of road keeps its rail, unless the track means the drop there to be a short cut, and a bridge has rails.
 
+**Battle** is the game of knocking each other off the road, so there every shore is built as a drop right at the road, with no rough ground before it (`ARENA` in `js/road.js`); the land along the road stays. The track is built again when the mode changes.
+
 A recipe can still set a side by hand, and that is how Ridge and Switchback open their drops, how Leap keeps its canyon open under the jump, how three pinch points on straights get a drop at the road, and how Frost Pier keeps its open jetties. On the hand-made tracks other than Frost Pier about four fifths of all edges have rough ground beside them (a quarter of those end in a drop), a tenth are a rail and a tenth or less are a drop right at the road.
 
 **Tyre stacks** stand along the drops the rule lays, about 1.7 m in from the drop (so out on the rough ground of a shore), one every 30 m or so (`CLUTTER` in `js/game.js`). A car that slides into one is caught and the stack is shoved off the road; it stands there again the next round. They also show where the edge is. None stand on an edge a recipe opens by hand, and a time trial has none.
@@ -451,6 +453,7 @@ The test files run one at a time (`--test-concurrency=1`, Node 20.10 or newer), 
 - tree crowns sway and cloud shade drifts over the land by day, not at night or in the rain, a patch dims the picture under it, and reduced motion keeps both still;
 - every engine has a beat of its own and no two seats are tuned alike, lifting off at high revs pops once and not again at once, easing off or low revs do not, and a little of every sound goes through the room;
 - a car that runs wide ends against the bank of rock along the road and goes over the drop on the outside of a bend, and a driver who steers back is on the road again with most of the speed kept;
+- battle keeps the drop right at the road on the outside of the bends, and the track is built again when the mode changes;
 - tyre stacks stand a little in from the drops the rule lays and nowhere a recipe opens an edge by hand, a car that slides into one is caught and the stack is shoved off, and it is back the next round;
 - in classic a start fence holds the open edges ahead of the staggered grid until it sinks away 6 seconds after GO, nobody is out for falling behind meanwhile, and practice and battle have none;
 - the shared view looks at the middle of the first and the last car and zooms by the gap between them, a car 12.5 car lengths behind the leader is out on the spot with a badge warning before and a little more room with Assist, and the Extras house rule is off unless picked, is kept, goes to guests and brings the late-round squeeze back;

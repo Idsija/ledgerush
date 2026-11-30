@@ -7,6 +7,9 @@ let N=0,PX,PZ,PY,TX,TZ,NX,NZ,HW,RAIL,CROSS,CROSSINGS=[],BRIDGE;
 // 3 shore (the same rough ground, then a drop). RAIL is 1 where both sides are walls, SAFE where neither side is a
 // drop at the road. SOLID: the road is the top of a quay or bank, not a deck on stilts.
 let EL,ER,SAFE,SOLID=false;
+// Battle is the game of knocking each other off the road, so there the drop on the outside of a bend is right at the
+// road, with no rough ground before it: a shore is built as an open edge (ARENA: the track as it stands is built that way)
+let ARENA=false;
 const edgeOf=(i,lat)=>lat<0?EL[i]:ER[i];
 const extOf=(i,lat)=>HW[i]+(edgeOf(i,lat)>=2?VERGE:0); // how far from the middle of the road there is something to drive on
 const trackGroup=new THREE.Group();scene.add(trackGroup);
@@ -23,6 +26,7 @@ function buildTrack(T){
   setDetail(roadU,'asphalt',surfId==='ice'?5:surfId==='wet'?3.5:1); // a wet or an icy road shines more (js/detail.js)
   N=T.n;PX=T.px;PZ=T.pz;PY=T.py;TX=T.tx;TZ=T.tz;NX=T.nx;NZ=T.nz;HW=T.hw;RAIL=T.rail;
   EL=T.el?T.el.slice():Uint8Array.from(RAIL);ER=T.er?T.er.slice():Uint8Array.from(RAIL);SAFE=new Uint8Array(N);
+  ARENA=typeof gameMode!=='undefined'&&gameMode==='battle';if(ARENA)for(let i=0;i<N;i++){if(EL[i]===3)EL[i]=0;if(ER[i]===3)ER[i]=0}
   SOLID=!!trackMeta(T).solid;
   const info=analyzeLoop(T,true);CROSSINGS=info.crossings;
   CROSS=new Uint8Array(N);BRIDGE=new Uint8Array(N);const yDeck=new Float32Array(N);

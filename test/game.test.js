@@ -1447,6 +1447,26 @@ test.describe('browser', { skip }, () => {
       await page.close();
     });
   }
+  test('battle keeps the drop right at the road on the outside of the bends: the rough ground before a drop is for the racing modes, and the track is built again when the mode changes', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'race', 'lr2-track': 'classic' } });
+    const r = await page.evaluate(() => {
+      const kinds = () => { const k = [0, 0, 0, 0]; for (let i = 0; i < N; i++) { k[EL[i]]++; k[ER[i]]++; } return k; }, stacks = () => crates.filter(b => b.tyre).map(b => +(Math.abs(b.home[1]) * HW[b.home[0]] - HW[b.home[0]]).toFixed(1));
+      const out = { race: kinds(), raceArena: ARENA };
+      while (gameMode !== 'battle') document.getElementById('gmode').click();
+      out.battle = kinds(); out.battleArena = ARENA; out.rule = [0, 0, 0, 0]; for (let i = 0; i < N; i++) { out.rule[curTrack.el[i]]++; out.rule[curTrack.er[i]]++; }
+      slots = [0, 1].map((car, k) => ({ src: 'cpu' + k, car, mode: 'turn' })); startMatch(); out.started = kinds(); out.stacks = [...new Set(stacks())]; toLobby();
+      gameMode = 'race'; startMatch(); out.back = kinds(); out.backStacks = [...new Set(stacks())]; out.backArena = ARENA;
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.race[3] > 100 && r.raceArena === false, 'a race has shores');
+    assert.deepEqual(r.battle, [r.race[0] + r.race[3], r.race[1], r.race[2], 0], 'in battle every shore is a drop at the road, the rest is as it was');
+    assert.equal(r.battleArena, true); assert.deepEqual(r.rule, r.race, 'the track itself still says shore');
+    assert.deepEqual(r.started, r.battle); assert.ok(r.stacks.every(d => d < 0), 'the tyre stacks stand on the road there');
+    assert.deepEqual(r.back, r.race, 'and a race after it has its shores again'); assert.equal(r.backArena, false); assert.ok(r.backStacks.every(d => d > 5), 'with the stacks out on the rough ground');
+    await page.close();
+  });
+
   test('in battle, CPU cars hunt each other down instead of spreading out round the track', async () => {
     // two draws: a minute and a half gives 1 to 16 knock-offs from draw to draw (about 7 on average), so one draw alone says little
     let near = 0, kos = 0;
