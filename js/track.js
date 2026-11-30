@@ -69,8 +69,8 @@ const PIER=[
   [62,18,6.5,1,7,0,'ww'],[0,20,6.5,1,10,0,'ww'],[-36,14,7,1,8,0,'ww'],[-56,-10,7.5,0,4.5,0,'oo'],
   [-58,-60,7,0,1.6,0,'oo'],[-56,-110,5.2,0,1.2,0,'oo'],[-54,-142,7.5,1,1,0,'ww','snow'],[-42,-168,7.5,1,1,0,'ww','snow'],[-20,-180,7.5,1,1,0,'ww','snow'],[-3,-172,7.5,0,1,0,'wo']];
 // what a hand-made track needs beyond its recipe. sea: it sits just above the sea, at that height, instead of high over
-// the valley. solid: the road is the top of a quay or bank that goes down to the ground, not a deck on stilts (a
-// bridge still stands on legs, so the road under it stays open).
+// the lake. solid: marks such a track, and goes to guests with it. Every road lies on the land now (shapeGround in
+// js/scene.js) and only a bridge stands on legs, so it no longer changes how the road is drawn.
 // surface: what the road is made of (SURFACES in js/core.js); dry when not given.
 const META={pier:{sea:-2.7,solid:true,surface:'ice'}};
 const VERGE=12; // metres of rough ground between a land edge and its barrier

@@ -92,12 +92,14 @@ function crateMesh(s=1,parent=scene){
 // The shape of the land, one row per kind (a look names its kind with `terrain`; the valley when it names none).
 // roll: how much the floor rolls. river: how deep the river bed is cut. r0, rs: where the rim of hills starts and how
 // fast it rises. amp, a3, a5: its height and how much it varies round the compass. cap: the tallest it gets (a low
-// cap gives flat-topped mesas). step: the height of one terrace.
+// cap gives flat-topped mesas). step: the height of one terrace. sink: how far the low land lies under the old
+// valley floor: the road now lies on land of its own (shapeGround), and what is left below it is a lake with a few
+// islands where there is water, so a drop reads as a drop from above. The desert is dry and keeps its floor.
 const TERRAINS={
-  valley:  {roll:1,  river:1,  r0:96, rs:152,amp:15,a3:5.5,a5:3,cap:34,step:2.4},
-  forest:  {roll:1.7,river:.8, r0:104,rs:150,amp:13,a3:5,  a5:4,cap:28,step:2.4},
-  mountain:{roll:1.2,river:1.1,r0:100,rs:92, amp:30,a3:12, a5:8,cap:86,step:3.2},
-  desert:  {roll:2,  river:.3, r0:86, rs:112,amp:17,a3:9,  a5:7,cap:19,step:3.8}};
+  valley:  {roll:1,  river:1,  r0:96, rs:152,amp:15,a3:5.5,a5:3,cap:34,step:2.4,sink:4.2},
+  forest:  {roll:1.7,river:.8, r0:104,rs:150,amp:13,a3:5,  a5:4,cap:28,step:2.4,sink:5.4},
+  mountain:{roll:1.2,river:1.1,r0:100,rs:92, amp:30,a3:12, a5:8,cap:86,step:3.2,sink:4.6},
+  desert:  {roll:2,  river:.3, r0:86, rs:112,amp:17,a3:9,  a5:7,cap:19,step:3.8,sink:0}};
 let TER=TERRAINS.valley;
 const riverX=z=>z*.30+Math.sin(z*.011)*46;
 function rawNordicY(x,z){
@@ -108,7 +110,7 @@ function rawNordicY(x,z){
   const rim=Math.max(0,(r-TER.r0)/TER.rs);
   const ang=Math.atan2(z,x);
   const outer=Math.min(TER.cap,rim*rim*(TER.amp+TER.a3*Math.sin(ang*3+.9)+TER.a5*Math.cos(ang*5-.4)));
-  return FLOOR+1.1+undul+channel+outer;
+  return FLOOR+1.1-TER.sink+undul+channel+outer;
 }
 // Quantize hillsides above the valley floor into crisp stepped birch-plywood contour tiers while keeping riverbanks smooth
 function stepPlyY(raw){
@@ -120,8 +122,24 @@ function stepPlyY(raw){
 // The land never stands in the road's way: around the track it is held under the road (CLEAR_Y below it out to
 // CLEAR_R past the edge, then rising CLEAR_K a metre), so tall hills open into a pass wherever a track runs through
 // them. clearCap holds that ceiling on the grid of the ground mesh, worked out again for each track (shapeGround).
-const GROUND_SIZE=1280,GROUND_SEG=88,CLEAR_Y=4.5,CLEAR_R=14,CLEAR_K=.85;
+const GROUND_SIZE=1280,GROUND_SEG=176,CLEAR_Y=4.5,CLEAR_R=14,CLEAR_K=.85;
 const clearCap=new Float32Array((GROUND_SEG+1)*(GROUND_SEG+1)).fill(1e9);
+// The road lies on the ground. Beside a rail, a wall or a land edge the land comes up to the road: RAISE.under below
+// the lowest point of the road nearby (RAISE.span samples either way, so no hump pokes through), level for RAISE.flat
+// metres out from the edge, then easing back to the lie of the land by RAISE.reach. Beside an open edge it does not:
+// there the land is a cliff, held at least CLIFF.drop below the road for CLIFF.shelf metres out, so a car that goes
+// over has somewhere to fall. Where the scenery has water the foot of the cliff is under it, CLIFF.deep below the
+// surface for CLIFF.pool metres out: every open edge looks down on water, which is what tells a drop from level
+// ground when seen from above. The half of the road toward an open edge stands out over the drop (js/road.js draws
+// the cliff face under it), from CLIFF.back metres on the safe side of the middle. A bridge is not lifted to.
+// liftW holds how much of the lift each grid point gets (0 to 1) and liftS that times the height it is lifted to.
+const RAISE={under:.6,flat:12,reach:80,span:6},CLIFF={drop:10,shelf:22,pool:60,deep:1.5,back:3};
+const liftW=new Float32Array((GROUND_SEG+1)*(GROUND_SEG+1)),liftS=new Float32Array((GROUND_SEG+1)*(GROUND_SEG+1));
+function lifted(x,z,h){
+  const u=clamp((x/GROUND_SIZE+.5)*GROUND_SEG,0,GROUND_SEG-1e-6),v=clamp((z/GROUND_SIZE+.5)*GROUND_SEG,0,GROUND_SEG-1e-6);
+  const i=u|0,j=v|0,fu=u-i,fv=v-j,W=GROUND_SEG+1,a=j*W+i,b=a+1,c=a+W,d=c+1,bl=(F)=>(F[a]*(1-fu)+F[b]*fu)*(1-fv)+(F[c]*(1-fu)+F[d]*fu)*fv;
+  const w=bl(liftW);return w>1e-4?h+(bl(liftS)/w-h)*w:h;
+}
 function capAt(x,z){
   const u=clamp((x/GROUND_SIZE+.5)*GROUND_SEG,0,GROUND_SEG-1e-6),v=clamp((z/GROUND_SIZE+.5)*GROUND_SEG,0,GROUND_SEG-1e-6);
   const i=u|0,j=v|0,fu=u-i,fv=v-j,W=GROUND_SEG+1,a=clearCap[j*W+i],b=clearCap[j*W+i+1],c=clearCap[(j+1)*W+i],d=clearCap[(j+1)*W+i+1];
@@ -129,7 +147,7 @@ function capAt(x,z){
   const m=Math.min(a,b,c,d)+90,q=t=>Math.min(t,m); // far cells have no ceiling: treat them as high, not endless
   return(q(a)*(1-fu)+q(b)*fu)*(1-fv)+(q(c)*(1-fu)+q(d)*fu)*fv;
 }
-function hillY(x,z){return stepPlyY(Math.min(rawNordicY(x,z),capAt(x,z)))}
+function hillY(x,z){return lifted(x,z,stepPlyY(Math.min(rawNordicY(x,z),capAt(x,z))))}
 // a track that sits just above the sea (META in js/track.js) floods the land up to seaY: only the far hills stay dry.
 // A dry scenery (the desert) has no water at all unless the track brings its own sea.
 let seaY=null;
@@ -211,20 +229,24 @@ function buildScenery(T){
     [-148,118,0x42677e,TH.roof,-.45,1.12],
     [168,-112,0xb8382c,TH.roof,.55,1.10]];
   const cabins=[],dress=Object.assign({cabins:true,groves:16,trees:64,per:3,rocks:20,rockSize:1},TH.dress);
-  for(const[cx,cz,wc,rc,rot,sc]of dress.cabins?cabinSpots:[]){
-    const g=groundAt(cx,cz);
-    if(g.water||g.y<WATER_Y+1.0||nearTrack(cx,cz,26))continue;
+  // Tall things keep SIGHT metres clear of the road: the land is level with it now, and the low view rides a little
+  // way behind the cars, so a tree or a cabin right by the road would stand between the view and the pack.
+  const SIGHT=30,nearCabin=(x,z,pad=24)=>cabins.some(([cx,cz])=>Math.hypot(x-cx,z-cz)<pad);
+  // each cabin stands on its own spot if that is dry land clear of the road, else on the nearest such spot found nearby
+  for(let[cx,cz,wc,rc,rot,sc]of dress.cabins?cabinSpots:[]){
+    let g=groundAt(cx,cz);const ok=()=>!(g.water||g.y<WATER_Y+1.0||nearTrack(cx,cz,SIGHT+6)||nearCabin(cx,cz,50));
+    for(let k=0,x0=cx,z0=cz;k<40&&!ok();k++){cx=x0+(r()-.5)*(60+k*6);cz=z0+(r()-.5)*(60+k*6);g=groundAt(cx,cz)}
+    if(!ok())continue;
     const h=makeCabin(wc,rc,sc);
     h.position.set(cx,g.y-.2,cz);h.rotation.y=rot;sceneryGroup.add(h);
     cabins.push([cx,cz]);
   }
-  const nearCabin=(x,z,pad=24)=>cabins.some(([cx,cz])=>Math.hypot(x-cx,z-cz)<pad);
   const mx=new THREE.Matrix4(),q=new THREE.Quaternion(),sv=new THREE.Vector3(),eu=new THREE.Euler();
   // 2. Lathe-turned Danish wooden pine groves
   const groves=[];
   for(let k=0;k<180+dress.groves*8&&groves.length<dress.groves;k++){
     const gx=(r()-.5)*520,gz=(r()-.5)*460,g=groundAt(gx,gz);
-    if(g.water||g.y<WATER_Y+1.2||nearTrack(gx,gz,24)||nearCabin(gx,gz,20))continue;
+    if(g.water||g.y<WATER_Y+1.2||nearTrack(gx,gz,SIGHT+4)||nearCabin(gx,gz,20))continue;
     if(groves.some(([ox,oz])=>Math.hypot(gx-ox,gz-oz)<(dress.groves>30?24:40)))continue;
     groves.push([gx,gz]);
   }
@@ -233,7 +255,7 @@ function buildScenery(T){
     let left=dress.per+Math.floor(r()*4);
     for(let a=0;a<24+dress.per*3&&left>0&&treeCoords.length<dress.trees;a++){
       const ang=r()*Math.PI*2,rad=4+r()*24,x=gx+Math.cos(ang)*rad,z=gz+Math.sin(ang)*rad,g=groundAt(x,z);
-      if(g.water||g.y<WATER_Y+.9||nearTrack(x,z,17)||nearCabin(x,z,17))continue;
+      if(g.water||g.y<WATER_Y+.9||nearTrack(x,z,SIGHT)||nearCabin(x,z,17))continue;
       if(treeCoords.some(([tx,,tz])=>Math.hypot(x-tx,z-tz)<6.2))continue;
       treeCoords.push([x,g.y,z]);left--;
     }
@@ -291,14 +313,30 @@ const groundGeo=new THREE.PlaneGeometry(GROUND_SIZE,GROUND_SIZE,GROUND_SEG,GROUN
 // Shape the land for the current look's terrain and this track. True when it changed (the caller repaints it).
 let groundKey='';
 function shapeGround(T){
-  const id=TH.terrain||'valley',key=id+'|'+(T?T.n+':'+T.px[0]+':'+T.pz[T.n>>1]+':'+T.py[T.n>>2]+':'+(T.seed||0):'');
+  const id=TH.terrain||'valley',key=id+'|'+waterLevel()+'|'+(T?T.n+':'+T.px[0]+':'+T.pz[T.n>>1]+':'+T.py[T.n>>2]+':'+(T.seed||0):'');
   if(key===groundKey)return false;
-  groundKey=key;TER=TERRAINS[id];clearCap.fill(1e9);
-  if(T){const W=GROUND_SEG+1,cell=GROUND_SIZE/GROUND_SEG,reach=Math.ceil(130/cell);
-    for(let i=0;i<T.n;i+=2){const ci=Math.round((T.px[i]/GROUND_SIZE+.5)*GROUND_SEG),cj=Math.round((T.pz[i]/GROUND_SIZE+.5)*GROUND_SEG);
+  groundKey=key;TER=TERRAINS[id];clearCap.fill(1e9);liftW.fill(0);liftS.fill(0);
+  if(T){const W=GROUND_SEG+1,cell=GROUND_SIZE/GROUND_SEG,reach=Math.ceil(130/cell),near=new Float32Array(W*W).fill(1e9),who=new Int32Array(W*W).fill(-1),top=new Float32Array(W*W).fill(1e9);
+    // the track as the road has it (js/road.js): its edges, and which samples are a bridge or a crossroads
+    const built=typeof BRIDGE!=='undefined'&&BRIDGE&&BRIDGE.length===T.n&&PX===T.px,el=built?EL:T.el,er=built?ER:T.er,n=T.n,w=i=>((i%n)+n)%n;
+    // the lowest the road gets within RAISE.span samples of each one: what the land beside and under it is lifted to
+    const low=new Float32Array(n);for(let i=0;i<n;i++){let m=1e9;for(let d=-RAISE.span;d<=RAISE.span;d++)m=Math.min(m,T.py[w(i+d)]);low[i]=m-RAISE.under}
+    for(let i=0;i<n;i+=2){const ci=Math.round((T.px[i]/GROUND_SIZE+.5)*GROUND_SEG),cj=Math.round((T.pz[i]/GROUND_SIZE+.5)*GROUND_SEG),br=built&&BRIDGE[i];
       for(let j=Math.max(0,cj-reach);j<=Math.min(GROUND_SEG,cj+reach);j++)for(let k=Math.max(0,ci-reach);k<=Math.min(GROUND_SEG,ci+reach);k++){
         const d=Math.hypot((k/GROUND_SEG-.5)*GROUND_SIZE-T.px[i],(j/GROUND_SEG-.5)*GROUND_SIZE-T.pz[i]);
-        const cap=T.py[i]-CLEAR_Y+Math.max(0,d-T.hw[i]-CLEAR_R-cell)*CLEAR_K;if(cap<clearCap[j*W+k])clearCap[j*W+k]=cap}}}
+        const cap=T.py[i]-CLEAR_Y+Math.max(0,d-T.hw[i]-CLEAR_R-cell)*CLEAR_K;if(cap<clearCap[j*W+k])clearCap[j*W+k]=cap;
+        if(d<T.hw[i]+cell&&low[i]<top[j*W+k])top[j*W+k]=low[i]; // no land lifted to one stretch may come up through another (the road under a bridge, the foot of a ramp)
+        if(!br&&d<near[j*W+k]){near[j*W+k]=d;who[j*W+k]=i}}}
+    // each grid point by the stretch of road nearest to it: lifted to the road, or kept low as the foot of a cliff
+    const span=Math.ceil(cell*1.3/SPACING);
+    for(let v=0;v<W*W;v++){const i=who[v];if(i<0)continue;
+      const x=(v%W/GROUND_SEG-.5)*GROUND_SIZE,z=(Math.floor(v/W)/GROUND_SEG-.5)*GROUND_SIZE,lat=(x-T.px[i])*T.nx[i]+(z-T.pz[i])*T.nz[i],out=near[v]-T.hw[i];
+      // a drop on that side here or within a grid cell or so along the road: the land is already down where an open stretch begins and ends, so the whole of it is a real drop
+      const open=s=>{for(let d=-span;d<=span;d++){const j=w(i+d);if(!(built&&CROSS[j])&&!(s<0?el[j]:er[j]))return true}return false},side=lat<0?-1:1;
+      if(open(side)||Math.abs(lat)<CLIFF.back&&open(-side)){
+        const wy=waterLevel(),wet=wy>-900,cap=(wet?Math.min(T.py[i]-CLIFF.drop,wy-CLIFF.deep):T.py[i]-CLIFF.drop)+Math.max(0,out-(wet?CLIFF.pool:CLIFF.shelf))*CLEAR_K;
+        if(cap<clearCap[v])clearCap[v]=cap;continue}
+      const t=clamp((out-RAISE.flat)/(RAISE.reach-RAISE.flat),0,1),wt=1-t*t*(3-2*t);liftW[v]=wt;liftS[v]=wt*Math.min(low[i],top[v])}}
   const pos=groundGeo.attributes.position;for(let i=0;i<pos.count;i++)pos.setY(i,hillY(pos.getX(i),pos.getZ(i)));
   pos.needsUpdate=true;groundGeo.computeVertexNormals();groundGeo.computeBoundingSphere();
   return true;

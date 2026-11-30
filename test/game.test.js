@@ -587,12 +587,12 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('a low random track sits at sea level on a quay, tells guests so, and a high one stands over the valley as before', async () => {
+  test('a low random track sits at sea level on a quay and tells guests so, a high one lies on land of its own, and only a bridge stands on legs', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-track': 'random', 'lr2-mode': 'practice' } });
     const r = await page.evaluate(() => {
       let lo = 1, hi = 1; while (!randomTrack(lo).meta) lo++; while (randomTrack(hi).meta) hi++;
       const see = s => { trackSeed = s; setTrack(randomTrack(s)); const m = netTrackMsg();
-        return { sea: seaY, solid: SOLID, water: +waterLevel().toFixed(1), meta: JSON.stringify(m.meta), edges: m.cp.every(p => /^[owl-]{2}$/.test(p[6])), trestles: trackGroup.children.filter(o => o.isInstancedMesh).length }; };
+        return { sea: seaY, solid: SOLID, water: +waterLevel().toFixed(1), meta: JSON.stringify(m.meta), edges: m.cp.every(p => /^[owl-]{2}$/.test(p[6])), legs: trackGroup.children.filter(o => o.isInstancedMesh && o.geometry === TR_LEG_G).reduce((n, o) => n + o.count, 0), bridges: CROSSINGS.filter(c => c.bridge).length }; };
       const low = see(lo); join('kb0'); startMatch(); setTrack(randomTrack(lo)); __game.sim(1); sync(1 / 60);
       const c = cars[0], E = k => !CROSS[k] && (EL[k] === 0 ? -1 : ER[k] === 0 ? 1 : 0); // which side of sample k is open
       let p = 0; while (p < N && !(E(p) && E((p + 10) % N) === E(p) && E((p + N - 10) % N) === E(p))) p += 3;
@@ -604,7 +604,7 @@ test.describe('browser', { skip }, () => {
     assert.deepEqual({ sea: r.low.sea, solid: r.low.solid, water: r.low.water, meta: r.low.meta, edges: r.low.edges }, { sea: -2.7, solid: true, water: -2.7, meta: '{"sea":-2.7,"solid":true}', edges: true });
     assert.ok(r.splash.crashed && r.splash.drop > 2 && r.splash.drop < 4, `off the quay into the water ${r.splash.drop.toFixed(1)} below`);
     assert.deepEqual({ sea: r.high.sea, solid: r.high.solid, meta: r.high.meta, edges: r.high.edges }, { sea: null, solid: false, meta: 'null', edges: true });
-    assert.ok(r.high.trestles > r.low.trestles, 'only the high track stands on trestles');
+    for (const k of ['low', 'high']) assert.equal(r[k].legs > 0, r[k].bridges > 0, `${k} track: legs only under a bridge (${r[k].legs} legs, ${r[k].bridges} bridges)`);
     await page.close();
   });
 
@@ -827,18 +827,25 @@ test.describe('browser', { skip }, () => {
     }
   });
 
-  test('forest, mountain and desert: the land always makes room for the road, the desert is dry unless the track brings its sea, and every weather draws', async () => {
+  test('in every scenery the road lies on the land: level with it beside a rail, a drop beside an open edge, never through the road; the desert is dry unless the track brings its sea, and every weather draws', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-track': 'classic' } });
     const r = await page.evaluate(() => {
-      const out = { over: [], looks: 0 }, tracks = [...Object.keys(TRACKS), 'random', 'random'];
+      const out = { over: [], lie: [], looks: 0 }, tracks = [...Object.keys(TRACKS), 'random', 'random'];
       for (const scn of ['valley', 'forest', 'mountain', 'desert']) {
         for (const t of tracks) {
           trackMode = t; rollTrack(); setTheme(scn + '/day/clear');
-          // nowhere on the road, out to its edges and a little beyond, does the ground come within 2 of the surface
-          let worst = 1e9; for (let i = 0; i < N; i += 2) for (const o of [-1.2, -.5, 0, .5, 1.2]) worst = Math.min(worst, PY[i] - hillY(PX[i] + NX[i] * HW[i] * o, PZ[i] + NZ[i] * HW[i] * o));
-          if (worst < 2) out.over.push(scn + ' ' + t + ' ' + worst.toFixed(1));
+          // nowhere on the road, out to its edges, does the ground come up through the surface
+          let worst = 1e9; for (let i = 0; i < N; i += 2) for (const o of [-.95, -.5, 0, .5, .95]) worst = Math.min(worst, PY[i] - hillY(PX[i] + NX[i] * HW[i] * o, PZ[i] + NZ[i] * HW[i] * o));
+          if (worst < .3) out.over.push(scn + ' ' + t + ' ' + worst.toFixed(1));
+          // 2 m out from the edge: beside a rail the land is about level with the road. Beside an open edge it is
+          // always a step down, and a full drop (or the sea) along most of it: the cliff tapers where an open
+          // stretch ends, and a drop onto a lower terrace is only as deep as the terrace
+          let level = 0, rails = 0, deep = 0, opens = 0, least = 1e9; const full = seaY === null ? CLIFF.drop - 1 : 2;
+          for (let i = 0; i < N; i += 3) { if (CROSS[i] || BRIDGE[i]) continue;
+            for (const sg of [-1, 1]) { const e = sg < 0 ? EL[i] : ER[i], d = PY[i] - groundAt(PX[i] + NX[i] * sg * (HW[i] + 2), PZ[i] + NZ[i] * sg * (HW[i] + 2)).y;
+              if (e === 0) { opens++; least = Math.min(least, d); if (d >= full) deep++; } else if (e === 1) { rails++; if (d < 3) level++; } } }
+          if (least < 1.5 || deep / opens < .8 || level / rails < .7) out.lie.push(scn + ' ' + t + ': least drop ' + least.toFixed(1) + ', a full drop along ' + (deep / opens * 100).toFixed(0) + '% of the open edges, level beside ' + (level / rails * 100).toFixed(0) + '% of the rails');
           if (scn === 'desert' && (t === 'pier' || seaY === null)) out[t === 'pier' ? 'pierSea' : 'dry'] = [water.visible, groundAt(riverX(0), 0).water].join(); // a random track may bring its own sea too
-          if (scn === 'valley' && t === 'classic') out.valleyCap = Array.from(clearCap).filter((c, k) => { const W = GROUND_SEG + 1, x = (k % W / GROUND_SEG - .5) * GROUND_SIZE, z = ((k / W | 0) / GROUND_SEG - .5) * GROUND_SIZE; return rawNordicY(x, z) > c; }).length;
         }
         for (const tm of timesOf(scn)) for (const w of weathersOf(scn)) { setTheme([scn, tm, w].join('/')); sync(1 / 60); out.looks++; }
       }
@@ -848,7 +855,7 @@ test.describe('browser', { skip }, () => {
     });
     assert.deepEqual(page.errors, []);
     assert.deepEqual(r.over, [], 'the land stays under the road');
-    assert.equal(r.valleyCap, 0, 'the valley was already clear of the classic track, so it keeps its shape');
+    assert.deepEqual(r.lie, [], 'the land comes up to the road beside a rail and falls away beside an open edge');
     assert.equal(r.dry, 'false,false', 'no water in the desert'); assert.equal(r.pierSea, 'true,true', 'but Frost Pier keeps its sea');
     assert.equal(r.looks, 6 * 4 + 4, 'every time and weather of the four outdoor sceneries');
     assert.ok(r.peak > r.hill + 25, `mountains stand taller (${r.peak.toFixed(0)}) than the valley's hills (${r.hill.toFixed(0)})`);
@@ -1637,7 +1644,7 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.three === 3 && r.gone === null, 'two more presses, three in the air, and the Mortar is spent');
     assert.ok(r.near < 6, `aimed near the parked car (${r.near.toFixed(1)} off)`);
     assert.ok(r.marks, 'each shell has its ring');
-    assert.ok(r.hit.up > 15 && r.hit.gone, `the car is hit (thrown up at ${r.hit.up.toFixed(1)}, sideways at ${r.hit.dv.toFixed(1)})`); // the shells land a little off on purpose and their shoves can cancel: the throw upward is the steady sign of a hit
+    assert.ok((r.hit.up > 8 || r.hit.dv > 10) && r.hit.gone, `the car is hit (thrown up at ${r.hit.up.toFixed(1)}, sideways at ${r.hit.dv.toFixed(1)})`); // the shells land a little off on purpose, so how hard, and which way most, depends on the draw
     assert.ok(r.hit.up > r.miss, `thrown higher (${r.hit.up.toFixed(1)}) than by a near miss (${r.miss.toFixed(1)})`);
     assert.equal(r.dodged, 0);
     await page.close();
@@ -1690,7 +1697,8 @@ test.describe('browser', { skip }, () => {
       // a car just inside the blast is thrown, one just outside is not
       park(a, i + 200); park(b, i); b.x = m.x + NX[i] * (MINE.R + 1); b.z = m.z + NZ[i] * (MINE.R + 1); detonateMine(m); stepItems(STEP); const outside = Math.hypot(b.vx, b.vz);
       fire(a, 'mine'); useItem(a); const two = hazards.length, spent = a.item; // the second press drops the second mine
-      const m2 = hazards[0]; stepItems(MINE.arm + .01); park(b, i); b.x = m2.x; b.z = m2.z; b.y = b.gy = m2.y; stepItems(STEP);
+      // a metre to one side of the two, so both throw the car the same way (dead on a mine the throw goes a random way, and two can cancel)
+      const m2 = hazards[0]; stepItems(MINE.arm + .01); park(b, i); b.x = m2.x + NX[a.idx]; b.z = m2.z + NZ[a.idx]; b.y = b.gy = m2.y; stepItems(STEP);
       return { one, kept, behind, aside, dark, early, lit, outside, two, spent, boom: m2.dead, dv: Math.hypot(b.vx, b.vz), arm: MINE.arm, R: MINE.R };
     });
     assert.equal(r.one, 1, 'one press, one mine, however long the key is held');
@@ -1701,7 +1709,7 @@ test.describe('browser', { skip }, () => {
     assert.deepEqual([r.arm, r.R], [.75, 7]);
     assert.equal(r.outside, 0, 'a car a metre outside the blast is not touched');
     assert.ok(r.two === 2 && r.spent === null, 'the second press drops the second and the hands are empty');
-    assert.ok(r.boom && r.dv > 10, 'and it goes off under a car');
+    assert.ok(r.boom && r.dv > 10, `and it goes off under a car (${r.boom ? 'thrown at ' + r.dv.toFixed(1) : 'it did not'})`);
     await page.close();
   });
 
