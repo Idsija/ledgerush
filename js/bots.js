@@ -155,12 +155,17 @@ function speedsFor(P,S,L){
 function botInput(c){return botBlind(c,botDrive(c))}
 function botDrive(c){
   const P=planNow(),L=BOTLEVEL[cpuLevel],S=c.spec,sp=Math.hypot(c.vx,c.vz),n=N,w=i=>(i%n+n)%n;
-  const ai=c.ai||(c.ai={bias:0,pers:(Math.random()-.5)*1.4,wob:0,wobT:0,ramT:0,ramCd:2+Math.random()*3,ram:null,cutLap:-99,cutGo:false,item:null,hb:false,driftCd:0,mood:Math.random()});
+  const ai=c.ai||(c.ai={bias:0,pers:(Math.random()-.5)*1.4,wob:0,wobT:0,ramT:0,ramCd:2+Math.random()*3,ram:null,cutLap:-99,cutGo:false,item:null,keyT:0,hb:false,driftCd:0,mood:Math.random()});
   const V=speedsFor(P,S,L);
   // a new power-up: think about it for a moment before using it
   if(c.item!==ai.item){ai.item=c.item;if(c.item)c.botItemT+=L.react*(.5+Math.random())}
+  // The item key: a tap for what goes one a press (the Mortar fires as the tap ends), a burst of the Rattler or the
+  // Flamethrower, a squirt of oil; then a pause before the next, so a CPU driver never empties its hands in one go
   let item=false;
-  if(c.item){c.botItemT-=STEP;if(c.botItemT<=0)item=botWantsItem(c,P,L,V)}
+  if(ai.keyT>0){ai.keyT-=STEP;item=ai.keyT>0&&!!c.item}
+  else if(c.item){c.botItemT-=STEP;
+    if(c.botItemT<=0&&botWantsItem(c,P,L,V)){const k=c.item,burst=k==='gun'||k==='flame';item=true;
+      ai.keyT=burst?.6:k==='oil'?.2:.1;c.botItemT=burst?.25+Math.random()*.4:.8+Math.random()*1.2}}
   // stuck against something: back out
   if(c.rev>0){c.rev-=STEP;return{thr:-1,steer:c.revSteer,hb:false,item}}
   if(sp<2.5&&state==='race'){c.stuck+=STEP;if(c.stuck>1.2){c.stuck=0;c.rev=.9;c.revSteer=Math.random()<.5?-1:1}}else c.stuck=0;
@@ -323,7 +328,8 @@ function botDrive(c){
 // ---------- power-ups ----------
 // a few seconds after picking one up, a CPU driver uses it anyway; until then it waits for a good moment
 function botWantsItem(c,P,L,V){
-  const fx=Math.sin(c.h),fz=Math.cos(c.h),sp=Math.hypot(c.vx,c.vz),held=-c.botItemT,n=N,w=i=>(i%n+n)%n;
+  // held: seconds this driver has been ready to use it; once it has started on an item, the rest follows sooner
+  const fx=Math.sin(c.h),fz=Math.cos(c.h),sp=Math.hypot(c.vx,c.vz),held=-c.botItemT+(c.used?6:0),n=N,w=i=>(i%n+n)%n;
   const rivals=cars.filter(o=>o!==c&&o.alive&&!o.falling);
   const rel=o=>{const dx=o.x-c.x,dz=o.z-c.z;return{d:Math.hypot(dx,dz),al:dx*fx+dz*fz,lt:-dx*fz+dz*fx}};
   const near=r=>rivals.some(o=>rel(o).d<r);
@@ -337,7 +343,7 @@ function botWantsItem(c,P,L,V){
   const blocked=hazards.some(h=>!h.dead&&inLane(h.x,h.z,h.r))||crates.some(b=>b.alive&&!b.falling&&inLane(b.x,b.z,1.2));
   // scattergun: a rival right beside you, best when it is near an open edge
   const beside=()=>rivals.some(o=>{const q=rel(o);return Math.abs(q.lt)>1.5&&q.d<SCAT.range*.9&&Math.abs(q.al)<Math.abs(q.lt)*1.6+1.5&&Math.abs(o.y-c.y)<3&&!(o.shieldT>0)&&(open(cars.indexOf(o))||battle||Math.abs(q.lt)<8)});
-  if(c.item==='scatter'&&c.scatN>0)return beside()||Math.abs(roundTime-c.scatAt)>6; // shells left: save them for a rival beside you
+  if(c.item==='scatter'&&c.ammo<SCAT.shells)return beside()||Math.abs(roundTime-c.scatAt)>6; // shells left: save them for a rival beside you
   if(Math.random()>L.smart)return held>2.5; // a less careful driver just uses it after a while
   switch(c.item){
     // grapple: someone a fair way ahead on the road and nothing to brake for, or far behind the leader in classic

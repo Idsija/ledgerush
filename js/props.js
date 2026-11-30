@@ -43,7 +43,7 @@ function missileMesh(){const root=new THREE.Group();
 const shotG=new THREE.BoxGeometry(.22,.22,1.7),shotM=new THREE.MeshBasicMaterial({color:srgb(0xffe27a)});
 function shotMesh(){const m=new THREE.Mesh(shotG,shotM);scene.add(m);return m}
 // mortar shell, and the ring on the road where it is going to land
-const MORTAR_R=6.5;
+const MORTAR_R=9;
 const shellG=new THREE.SphereGeometry(.62,10,8),shellBandG=new THREE.TorusGeometry(.6,.1,5,12),markG=new THREE.RingGeometry(.84,1,28),markFillG=new THREE.CircleGeometry(1,28);
 markG.rotateX(-Math.PI/2);markFillG.rotateX(-Math.PI/2);
 const markM=new THREE.MeshBasicMaterial({color:srgb(0xff3b2a),transparent:true,opacity:.75,side:THREE.DoubleSide,depthWrite:false}),

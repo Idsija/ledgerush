@@ -33,7 +33,7 @@ const TRACKS = arg('tracks', 'classic,ridge,corkscrew,pretzel,leap,switchback,pi
       startMatch();
       let t = 0, k = 0;
       while (t < SECS) {
-        if (state === 'race') for (const c of cars) if (c.alive && !c.item && !(c.morN > 0)) giveItem(c, 'mortar');
+        if (state === 'race') for (const c of cars) if (c.alive && !c.item) giveItem(c, 'mortar');
         update(STEP); if (k++ % 2) aimCamera(STEP * 2); t += STEP;
         if (state === 'matchover') { toLobby(); startMatch(); }
       }

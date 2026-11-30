@@ -72,6 +72,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1c2026;color:var(--pa
 .tag.pin{background:none;border:0;box-shadow:none;padding:0;backdrop-filter:none;-webkit-backdrop-filter:none;filter:drop-shadow(0 1px 0 rgba(255,255,255,.92)) drop-shadow(0 2px 3px rgba(0,0,0,.55))}
 .slot b svg.shape{vertical-align:-2px;margin-right:3px}
 .tag span{display:none}.tag.open{padding:4px 10px 4px 6px;z-index:2}.tag.open span{display:inline}
+.tag .n{font:700 11px var(--mono);font-style:normal;color:#fff;margin-left:3px}.tag .n:empty{display:none}
 .tag.open kbd{background:rgba(255,255,255,.16);color:#fff;padding:1px 5px}
 .tag.warn{background:rgba(22,26,32,.95);border-left:5px solid var(--red);color:#fff;font:700 12px var(--disp);letter-spacing:.08em;text-transform:uppercase;padding:3px 10px 3px 7px;animation:pulse .45s infinite alternate}
 .tag.swap{background:rgba(22,26,32,.95);border-left:5px solid #cc4ce0;color:#fff;font:700 12px var(--disp);letter-spacing:.08em;text-transform:uppercase;padding:3px 10px 3px 7px;animation:pulseSwap .35s infinite alternate}

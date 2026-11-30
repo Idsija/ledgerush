@@ -121,8 +121,10 @@ function update(dt){
     const inp=live?dazzle(c,readInput(c)):NOINPUT;
     drive(c,inp,dt);
     if(c.assist)assistKeep(c,dt);
-    if(state==='race'&&inp.item&&!c.itemPrev){if(trial)trialReset(c,'Lap restarted');else useItem(c)}
-    c.itemPrev=inp.item;
+    // the item key: a time trial restarts the lap with it; in a race it fires on a press, while held or on letting go (itemInput)
+    if(trial){if(state==='race'&&inp.item&&!c.itemPrev)trialReset(c,'Lap restarted');c.itemPrev=!!inp.item}
+    else if(state==='race')itemInput(c,inp);
+    else{c.trig=c.cock=false;c.itemPrev=!!inp.item;c.dropPrev=!!inp.drop}
   }
   for(const b of crates)if(b.alive&&!b.falling){b.vx*=1-2.5*dt;b.vz*=1-2.5*dt}
   const active=cars.filter(c=>c.alive).concat(crates.filter(b=>b.alive));
