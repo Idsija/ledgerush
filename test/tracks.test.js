@@ -64,7 +64,8 @@ for (const name of Object.keys(FEATURES)) {
     assert.equal(info.crossings.filter(c => c.bridge).length, F.bridges, 'bridges');
     assert.equal(info.crossings.filter(c => !c.bridge).length, F.flat, 'flat crossroads');
     assert.equal(CP.some(p => +p[5] > 0), F.hump, 'hump');
-    const open = info.ledges.filter(([u]) => !T.rail[u]);
+    // a ledge is open when the side that looks down on the lower road has no rail
+    const open = info.ledges.filter(([u, l]) => !((T.px[l] - T.px[u]) * T.nx[u] + (T.pz[l] - T.pz[u]) * T.nz[u] < 0 ? T.el[u] : T.er[u]));
     assert.equal(open.some(([u, l]) => skipOf(T, u, l) > 0), F.drops, 'open drops that are a short cut');
     assert.ok(T.len >= 840 && T.len <= 1500, `length ${T.len.toFixed(0)} is within 840..1500`);
     // the grid at sample 0 sits away from every crossing and on a gentle stretch
@@ -115,6 +116,42 @@ test('a random track rebuilt from its recipe matches (what a guest device does)'
   }
 });
 
+// The edges by rule (ruleEdges in js/track.js): what a side of the road is where no recipe letter says otherwise.
+// Checked well inside a bend and well inside a straight; the stretches in between may be either.
+function checkRule(T, name) {
+  const RULE = g('RULE'), edgesOf = g('edgesOf'), n = T.n, w = i => ((i % n) + n) % n, S = RULE.span, raw = new Float32Array(n), k = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const a = w(i - S), b = w(i + S); raw[i] = Math.atan2(T.tx[a] * T.tz[b] - T.tz[a] * T.tx[b], T.tx[a] * T.tx[b] + T.tz[a] * T.tz[b]) / (2 * S * SPACING); }
+  for (let i = 0; i < n; i++) { let m = 0; for (let d = -RULE.smooth; d <= RULE.smooth; d++) m += raw[w(i + d)]; k[i] = m / (2 * RULE.smooth + 1); }
+  const ledge = [new Uint8Array(n), new Uint8Array(n)];
+  for (const [u, l] of analyzeLoop(T).ledges) { const s = (T.px[l] - T.px[u]) * T.nx[u] + (T.pz[l] - T.pz[u]) * T.nz[u] < 0 ? 0 : 1; for (let d = -3; d <= 3; d++) ledge[s][w(u + d)] = 1; }
+  const far = Math.round((RULE.after + RULE.join) / SPACING) + RULE.smooth;
+  let bends = 0, straights = 0, one = 0, both = 0;
+  for (let i = 0; i < n; i++) {
+    const own = edgesOf(T.cp[T.seg[i]]), e = [T.el[i], T.er[i]];
+    if (!e[0] || !e[1]) one++; if (!e[0] && !e[1]) both++;
+    if (Math.abs(k[i]) > 1.5 / RULE.R) { // well inside a bend: above 0 it turns toward the right-hand edge, so the left is the outside
+      const out = k[i] > 0 ? 0 : 1; bends++;
+      if (own[out] < 0 && !ledge[out][i]) assert.equal(e[out], 0, `${name}: the outside of the bend at ${i} is open`);
+      if (own[1 - out] < 0) assert.notEqual(e[1 - out], 0, `${name}: the inside of the bend at ${i} has a rail`);
+    }
+    let calm = true; for (let d = -far; d <= far; d++) if (Math.abs(k[w(i + d)]) > .8 / RULE.R) { calm = false; break; }
+    if (calm) { straights++; for (const s of [0, 1]) if (own[s] < 0) assert.notEqual(e[s], 0, `${name}: the straight at ${i} has a rail on both sides`); }
+    for (const s of [0, 1]) if (own[s] < 0 && ledge[s][i]) assert.notEqual(e[s], 0, `${name}: the ridge at ${i} keeps its rail above the lower road`);
+  }
+  return { bends: bends / n, straights: straights / n, one: one / n, both: both / n };
+}
+
+test('edges follow the rule on every track: a rail along the straights and inside the bends, an open drop on the outside of a bend', () => {
+  for (const name of Object.keys(TRACKS)) {
+    const r = checkRule(sampleLoop(TRACKS[name]), name);
+    assert.ok(r.bends > .05, `${name} has bends`);
+    if (name === 'pier') continue; // Frost Pier's edges are all set by hand: its jetty and breakwater have no rails, as icy docks do
+    assert.ok(r.one > .2 && r.one < .92, `${name}: ${(r.one * 100).toFixed(0)}% of the lap has an open side`);
+    assert.ok(r.both < .08, `${name}: ${(r.both * 100).toFixed(0)}% of the lap is open on both sides`);
+  }
+  for (const seed of SEEDS) { const r = checkRule(randomTrack(seed), 'seed ' + seed); assert.ok(r.one > .1 && r.one < .8 && r.both < .08, `seed ${seed}: ${(r.one * 100).toFixed(0)}% open on a side, ${(r.both * 100).toFixed(0)}% on both`); }
+});
+
 test('the generator makes both kinds of track: high ones on trestles and low ones at sea level, with walls, land and open edges', () => {
   let low = 0, high = 0, land = 0, oneWall = 0, bothWalls = 0;
   for (const seed of SEEDS) {
@@ -123,8 +160,8 @@ test('the generator makes both kinds of track: high ones on trestles and low one
       low++;
       assert.equal(JSON.stringify(T.meta), '{"sea":-2.7,"solid":true}');
       assert.ok(Array.from(T.py).every(y => Math.abs(y) < 1e-6), `low track ${seed} is flat`);
-      assert.ok(Array.from(T.el).some((e, i) => !e && !T.er[i]), `low track ${seed} has open water on both sides somewhere`);
-      assert.ok(Array.from(T.el).some((e, i) => e || T.er[i]), `low track ${seed} has a wall or land somewhere`);
+      assert.ok(Array.from(T.el).some((e, i) => !e || !T.er[i]), `low track ${seed} has open water beside it somewhere`);
+      assert.ok(Array.from(T.el).some((e, i) => e && T.er[i]), `low track ${seed} has a stretch that is safe on both sides`);
     } else {
       high++;
       assert.ok(Math.max(...T.py) - Math.min(...T.py) > 1, `high track ${seed} has hills`);

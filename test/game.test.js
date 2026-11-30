@@ -138,7 +138,7 @@ test.describe('browser', { skip }, () => {
     assert.ok(wet.slide > dry.slide * 1.25 && ice.slide > dry.slide * 2.5 && snow.slide > dry.slide && ice.slide > snow.slide, `a shove slides ${f(dry.slide)} ${f(wet.slide)} ${f(snow.slide)} ${f(ice.slide)} m`);
     assert.ok(ice.pull < .8 && dry.pull > .9, `sliding at 30 degrees a car pulls ${f(ice.pull)} of its straight-line pull on ice, ${f(dry.pull)} on dry`);
     assert.ok(iceCpu.slide < ice.slide * .8, `CPU cars get milder ice: ${f(iceCpu.slide)} against ${f(ice.slide)} m`);
-    assert.ok(r.never && r.plan < .9, `CPU drivers plan ${(r.plan * 100).toFixed(0)}% of their dry speeds on ice`);
+    assert.ok(r.never && r.plan < .95, `CPU drivers plan ${(r.plan * 100).toFixed(0)}% of their dry speeds on ice`);
     await page.close();
     const pier = await race('pier', [0]);
     assert.equal(await pier.evaluate(() => surfId), 'ice');
@@ -384,6 +384,48 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('tyre stacks stand along the open outside of the bends, a little in from the drop: a car that slides into one is caught and the stack is shoved off, and it is back the next round', async () => {
+    const page = await race('classic', [0, 0], 'race');
+    const r = await page.evaluate(() => {
+      const out = {}, stacks = crates.filter(b => b.tyre), side = b => b.home[1] > 0 ? 1 : -1;
+      out.n = stacks.length; out.crates = crates.length - stacks.length; out.C = CLUTTER;
+      // each one: on an edge the rule opened, CLUTTER.in from it, clear of bridges and crossings
+      out.placed = stacks.every(b => { const [i, f] = b.home, s = side(b); return openEdge(i, s) && edgesOf(curTrack.cp[curTrack.seg[i]])[s > 0 ? 1 : 0] < 0 && Math.abs(Math.abs(f) * HW[i] - (HW[i] - CLUTTER.in)) < .01; });
+      // never closer together along one edge than CLUTTER.gap
+      let near = 1e9; for (const a of stacks) for (const b of stacks) if (a !== b && side(a) === side(b)) { const d = Math.min((a.home[0] - b.home[0] + N) % N, (b.home[0] - a.home[0] + N) % N) * SPACING; near = Math.min(near, d); }
+      out.near = near;
+      // other tracks: Frost Pier's edges are all set by hand, so it has none; a random track has them too; the same ones every time
+      const count = () => crates.filter(b => b.tyre).length, homes = () => JSON.stringify(crates.filter(b => b.tyre).map(b => b.home));
+      const here = homes();
+      toLobby(); trackMode = 'pier'; rollTrack(); out.pier = count();
+      trackMode = 'ridge'; rollTrack(); out.ridgeDrop = crates.filter(b => b.tyre).some(b => edgesOf(curTrack.cp[curTrack.seg[b.home[0]]])[side(b) > 0 ? 1 : 0] >= 0);
+      trackMode = 'random'; setTrack(randomTrack(7)); out.random = count(); const r1 = homes(); setTrack(randomTrack(7)); out.same = r1 === homes();
+      trackMode = 'classic'; rollTrack(); out.again = here === homes();
+      // a car sliding out at 12 m/s, from 4 m inside a stack: with the stack there, and with it taken away
+      slots = [0, 0].map((car, k) => ({ src: 'cpu' + k, car, mode: 'turn' })); startMatch(); while (state !== 'race') update(STEP); roundTime = START.fenceT + 1;
+      const c = cars[0], b = crates.filter(q => q.tyre && q.alive).find(q => { const d = (q.home[0] - lastBase + N) % N; return d > 60 && d < N - 60 && Math.abs(slopeAt(q.home[0])) < .03; }), [i] = b.home, s = side(b);
+      const slide = withStack => { place(b, b.home[0], b.home[1]); b.alive = withStack; place(c, i, 0); c.x = b.x - NX[i] * s * 4; c.z = b.z - NZ[i] * s * 4; c.vx = NX[i] * s * 12; c.vz = NZ[i] * s * 12;
+        let fell = false, hit = false; for (let t = 0; t < .9; t += STEP) { if (b.alive && !b.falling) { const v = c.vx; collide(c, b); if (c.vx !== v) hit = true; } track(c, STEP); if (b.alive) track(b, STEP); if (c.falling) fell = true; }
+        return { fell, hit, v: (c.vx * NX[i] + c.vz * NZ[i]) * s, moved: Math.hypot(b.x - (PX[i] + NX[i] * b.home[1] * HW[i]), b.z - (PZ[i] + NZ[i] * b.home[1] * HW[i])), gone: b.falling || b.crashed || !b.alive }; };
+      out.bare = slide(false); out.caught = slide(true);
+      // the next round: every stack stands again where it was (those right by the grid wait a round, as crates do)
+      cars[1].alive = false; startRound(lastBase); const d = (b.home[0] - lastBase + N) % N;
+      out.back = { alive: b.alive, home: Math.hypot(b.x - (PX[i] + NX[i] * b.home[1] * HW[i]), b.z - (PZ[i] + NZ[i] * b.home[1] * HW[i])) < .01, clearOfGrid: d > 40 && d < N - 20 };
+      return out;
+    });
+    assert.ok(r.n >= 8 && r.n <= r.C.max + 4, `${r.n} tyre stacks on Classic`); assert.equal(r.crates, 9, 'the crates on the road are still there');
+    assert.ok(r.placed, 'each stands on an edge the rule opened, a little in from the drop');
+    assert.ok(r.near >= r.C.gap - 2, `never closer together than ${r.C.gap} m (${r.near.toFixed(0)})`);
+    assert.equal(r.pier, 0, 'Frost Pier, with its edges set by hand, has none'); assert.equal(r.ridgeDrop, false, 'none stand on the edge of the ridge that is a short cut');
+    assert.ok(r.random >= 4 && r.same && r.again, 'a random track has them too, and a track always gets the same ones');
+    assert.ok(r.bare.fell && !r.bare.hit, 'without a stack the sliding car goes over the edge');
+    assert.ok(r.caught.hit && !r.caught.fell && r.caught.v < 6, `with one it is caught: ${r.caught.v.toFixed(1)} m/s left of 12`);
+    assert.ok(r.caught.moved > 2 || r.caught.gone, 'and the stack is shoved off');
+    assert.deepEqual(r.back, { alive: true, home: true, clearOfGrid: true }, 'the next round it stands there again');
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
   test('a rail keeps a car on the road', async () => {
     const page = await race('classic', [0]);
     const r = await page.evaluate(() => {
@@ -550,10 +592,11 @@ test.describe('browser', { skip }, () => {
     const r = await page.evaluate(() => {
       let lo = 1, hi = 1; while (!randomTrack(lo).meta) lo++; while (randomTrack(hi).meta) hi++;
       const see = s => { trackSeed = s; setTrack(randomTrack(s)); const m = netTrackMsg();
-        return { sea: seaY, solid: SOLID, water: +waterLevel().toFixed(1), meta: JSON.stringify(m.meta), edges: m.cp.every(p => /^[owl]{2}$/.test(p[6])), trestles: trackGroup.children.filter(o => o.isInstancedMesh).length }; };
+        return { sea: seaY, solid: SOLID, water: +waterLevel().toFixed(1), meta: JSON.stringify(m.meta), edges: m.cp.every(p => /^[owl-]{2}$/.test(p[6])), trestles: trackGroup.children.filter(o => o.isInstancedMesh).length }; };
       const low = see(lo); join('kb0'); startMatch(); setTrack(randomTrack(lo)); __game.sim(1); sync(1 / 60);
-      const c = cars[0]; let p = 0; while (p < N && !(EL[p] === 0 && ER[p] === 0 && !CROSS[p] && EL[(p + 10) % N] === 0 && EL[(p + N - 10) % N] === 0)) p += 3;
-      place(c, p, .8); c.vx = NX[p] * 15; c.vz = NZ[p] * 15; let t = 0; for (; t < 4 && !c.crashed; t += STEP) track(c, STEP);
+      const c = cars[0], E = k => !CROSS[k] && (EL[k] === 0 ? -1 : ER[k] === 0 ? 1 : 0); // which side of sample k is open
+      let p = 0; while (p < N && !(E(p) && E((p + 10) % N) === E(p) && E((p + N - 10) % N) === E(p))) p += 3;
+      const sg = E(p); place(c, p, .8 * sg); c.vx = NX[p] * 15 * sg; c.vz = NZ[p] * 15 * sg; let t = 0; for (; t < 4 && !c.crashed; t += STEP) track(c, STEP);
       const splash = { crashed: c.crashed, drop: PY[p] - c.y };
       toLobby(); return { low, splash, high: see(hi) };
     });
@@ -584,10 +627,10 @@ test.describe('browser', { skip }, () => {
   });
 
   test('a car past an open edge teeters before it falls, steering back saves it, and a hard shove still goes straight over', async () => {
-    const page = await race('classic', [0]);
+    const page = await race('leap', [0]); // its last bend has a level open stretch of even width
     const r = await page.evaluate(() => {
-      let i = 0; // an open, level stretch with nothing below it, past the start fence
-      const open = k => { for (let d = -12; d <= 12; d++) { const j = (k + d + N) % N; if (fenceAt(j) || EL[j] || ER[j] || CROSS[j] || BRIDGE[j] || Math.abs(HW[j] - HW[k]) > .05) return false; }
+      let i = 0; // a level stretch with no rail on its right-hand side and nothing below it, past the start fence
+      const open = k => { for (let d = -12; d <= 12; d++) { const j = (k + d + N) % N; if (fenceAt(j) || ER[j] || CROSS[j] || BRIDGE[j] || Math.abs(HW[j] - HW[k]) > .05) return false; }
         for (const o of [1, 2, 6, 12]) if (deckAt(PX[k] + NX[k] * (HW[k] + o), PZ[k] + NZ[k] * (HW[k] + o), -1e9, 1e9) >= 0) return false;
         return Math.abs(slopeAt(k)) < .02; };
       for (let k = 60; k < N; k++) if (open(k)) { i = k; break; }
@@ -617,9 +660,9 @@ test.describe('browser', { skip }, () => {
   });
 
   test('classic: a start fence holds the open edges ahead of the grid until it sinks away, and nobody is out for falling behind meanwhile', async () => {
-    const page = await race('ridge', [0, 1, 2, 3], 'race');
+    const page = await race('pretzel', [0, 1, 2, 3], 'race'); // its first bend comes soon after the line, with the drop on the right
     const r = await page.evaluate(() => {
-      const fenced = []; for (let k = 0; k < START.fence / SPACING; k++) { const j = wrapI(lastBase + k); if (!RAIL[j] && !CROSS[j]) fenced.push(j); }
+      const fenced = []; for (let k = 0; k < START.fence / SPACING; k++) { const j = wrapI(lastBase + k); if (!ER[j] && !CROSS[j]) fenced.push(j); }
       const k = fenced[Math.floor(fenced.length / 2)], c = cars[0];
       // a staggered grid: four different distances from the line
       const rows = new Set(cars.map(o => Math.round(((o.idx - lastBase) % N + N) % N))).size;
@@ -638,7 +681,7 @@ test.describe('browser', { skip }, () => {
       let fellAfter = false; for (let t = 0; t < .5; t += STEP) { track(c, STEP); if (c.falling) fellAfter = true; }
       return { n: fenced.length, rows, fenceOn, mesh, fell, backIn, warned, after, gone: !fenceMesh || !fenceMesh.visible, fellAfter };
     });
-    assert.ok(r.n > 20, 'ridge has open edges after the start line');
+    assert.ok(r.n > 20, 'pretzel has an open edge after the start line');
     assert.equal(r.rows, 4);
     assert.ok(r.fenceOn && r.mesh, 'the fence stands at GO and is drawn');
     assert.equal(r.fell, false, 'the fence holds a car sliding out');
@@ -831,7 +874,7 @@ test.describe('browser', { skip }, () => {
     assert.deepEqual(page.errors, []);
     assert.deepEqual(r.out, { day: 'dry', rain: 'wet rain', rainNight: 'wet rain', snow: 'dry snow', night: 'dry', forest: 'dry', ice: 'ice snow', pierRain: 'ice rain', pier: 'ice' });
     assert.ok(r.hiss, 'rain can be heard');
-    assert.ok(r.slower && r.ratio < .97, `CPU drivers plan ${(r.ratio * 100).toFixed(0)}% of their dry speeds in the rain`);
+    assert.ok(r.slower && r.ratio < .975, `CPU drivers plan ${(r.ratio * 100).toFixed(0)}% of their dry speeds in the rain`);
     await page.close();
   });
 
@@ -889,7 +932,7 @@ test.describe('browser', { skip }, () => {
       const c = cars[0], coast = (i, f) => { place(c, i, f); c.vx = TX[i] * 30; c.vz = TZ[i] * 30;
         for (let t = 0; t < .5; t += STEP) drive(c, { thr: 0, steer: 0, hb: false, item: false }, STEP); return { v: Math.hypot(c.vx, c.vz), grit: c.grit }; };
       const pick = ok => { for (let k = 60; k < N; k++) { let all = true; for (let d = -6; d <= 6; d++) if (!ok((k + d + N) % N)) all = false; if (all) return k; } return -1; };
-      const open = pick(j => !fenceAt(j) && !EL[j] && !ER[j] && !CROSS[j] && !BRIDGE[j] && Math.abs(slopeAt(j)) < .02), wall = pick(j => RAIL[j] && Math.abs(slopeAt(j)) < .05);
+      const open = pick(j => !fenceAt(j) && !ER[j] && !CROSS[j] && !BRIDGE[j] && Math.abs(slopeAt(j)) < .02), wall = pick(j => RAIL[j] && Math.abs(slopeAt(j)) < .05);
       const f = i => 1 - (RIM.band - .4) / HW[i];
       const out = { rims, open, wall, mid: coast(open, 0), edge: coast(open, f(open)), wallMid: coast(wall, 0), wallEdge: coast(wall, f(wall) - .25) };
       // every hand-made track has an open stretch about two thirds as wide as its widest

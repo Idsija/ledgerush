@@ -1,12 +1,12 @@
 // Ledge Rush · Track recipes (CLASSIC, RIDGE), turning a recipe into a sampled loop, the random track generator
 // and analyzeLoop. Pure maths on plain arrays, no meshes, so the tests can load it in Node.
 // ================= track =================
-// A track is a closed loop of control points [x, z, half-width, rail, height, hump, edges].
+// A track is a closed loop of control points [x, z, half-width, (unused), height, hump, edges].
 // edges (optional) says what is beside the stretch after the point, as two letters: the side to the left of the way
 // the lap runs, then the right. o: open, a drop into whatever is below (the hazard). w: a wall. l: land, a strip of
 // rough ground VERGE wide with a barrier at its far side: it slows a car down but does not end its round.
-// Without edges, rail decides: 1 is a wall on both sides, 0 is open on both.
-// rail=1 puts cardboard walls on both edges of the stretch after the point; everywhere else is an open taped drop-off.
+// -: by the rule, which is also what a point without edges gets on both sides (ruleEdges below): a rail, except on
+// the outside of a bend. The fourth number was a rail switch before the rule; nothing reads it any more.
 // height (optional, default 0) lifts the road: the road eases smoothly from one point's height to the next.
 // hump (optional) puts a short, steep crest of that height on the point; taken fast, it throws the car into the air.
 // surface (optional, eighth) names what the stretch after the point is made of (SURFACES in js/core.js), when it is not
@@ -14,22 +14,23 @@
 // Where the loop crosses itself the two arms either meet flat at a crossroads (heights within 2 of each other there),
 // or the higher arm becomes a railed bridge and the road is reshaped so the lower arm passes underneath (shapeHeights).
 // Where two stretches run close side by side, the higher one is a ridge: drop off its edge and you land on the lower one.
-// Pinch points: every track has at least one open stretch that narrows to about two thirds of its usual width
-// (Classic's far bend, Leap's canyon, and one each on Ridge, Corkscrew, Pretzel, Switchback and Frost Pier's jetty
-// and breakwater), so there is a place where the pack has to fight for the line.
+// Pinch points: every track has at least one stretch with an open side that narrows to about two thirds of its
+// usual width (Classic's far bend, Leap's canyon, and one each on Ridge, Corkscrew, Pretzel, Switchback and Frost
+// Pier's jetty and breakwater), so there is a place where the pack has to fight for the line. Where the pinch sits on
+// a straight (Ridge, Corkscrew, Switchback) the recipe opens one side of it, which the rule would have given a rail.
 const CLASSIC=[ // the figure-8: a climb onto a bridge over its own road, a dip through the far bend, a hump before passing under the bridge, a high sweep home
   [-68,-6,9,0,0],[-32,-2,8.5,0,3.5],[0,0,8.5,0,8],[44,0,8.5,0,7],[92,-16,8,1,3],[124,-56,8,1,-1],[104,-104,7,0,-3],[52,-114,6,0,-2],[10,-86,7,0,0],
   [0,-44,8.5,0,0,2.8],[0,0,8.5,0,0],[-4,46,8.5,0,1],[-22,92,8,1,4],[-70,112,7,0,7],[-118,90,6,0,6],[-136,42,7.5,0,3],[-116,-4,8.5,1,.5]];
 // Ridge: a long high ridge that sweeps into a descending curl, passes under its own bridge and runs back
 // right beside the ridge, low down. Drop off the ridge's open south edge to cut the curl short.
 const RIDGE=[
-  [20,150,8,0,2],[90,148,8,0,3,3],[140,135,7.5,1,6],[168,108,7.5,1,9],[170,80,7.5,1,11],[150,62,7.5,0,12],[100,60,7,0,12],[50,60,7,0,12],
-  [20,60,7,0,12],[1,52,7.5,1,11.5],[-6,34,7.5,1,10.5],[1,16,7.5,1,8],[20,8,7.5,0,6],[50,8,8,0,3.5],[78,8,7.5,1,2.5],[92,13,7,1,2.2],[97,25,7,1,2],[92,37,7,1,1.8],
-  [78,42,7.5,0,1.5],[50,42,7.5,0,1.5],[20,42,7.5,0,1.5],[-25,42,5.6,0,1.5],[-60,46,7.5,0,1],[-85,62,7.5,1,0],[-92,95,7.5,1,-2],[-78,128,7.5,0,0],[-40,146,8,0,1.5]];
+  [20,150,8,0,2],[90,148,8,0,3,3],[140,135,7.5,1,6],[168,108,7.5,1,9],[170,80,7.5,1,11],[150,62,7.5,0,12],[100,60,7,0,12,0,'-o'],[50,60,7,0,12,0,'-o'],
+  [20,60,7,0,12,0,'-o'],[1,52,7.5,1,11.5],[-6,34,7.5,1,10.5],[1,16,7.5,1,8],[20,8,7.5,0,6],[50,8,8,0,3.5],[78,8,7.5,1,2.5],[92,13,7,1,2.2],[97,25,7,1,2],[92,37,7,1,1.8],
+  [78,42,7.5,0,1.5],[50,42,7.5,0,1.5],[20,42,7.5,0,1.5,0,'-o'],[-25,42,5.6,0,1.5,0,'-o'],[-60,46,7.5,0,1],[-85,62,7.5,1,0],[-92,95,7.5,1,-2],[-78,128,7.5,0,0],[-40,146,8,0,1.5]];
 // Corkscrew: one endless left-hander. A long climbing sweep round the outside leads over a bridge into a tight,
 // railed curl that spirals down underneath it, then a low run home. No straights: hold the line or drift.
 const CORKSCREW=[
-  [-35,-117,8.5,0,0],[23,-120,8.5,0,1.3],[80,-97,8.5,0,2.6],[119,-50,8.5,0,3.8],[130,9,8.5,0,5.1],[110,66,8.5,0,6.4],[64,106,8,0,7.7],[6,122,5.6,0,9],
+  [-35,-117,8.5,0,0],[23,-120,8.5,0,1.3],[80,-97,8.5,0,2.6],[119,-50,8.5,0,3.8],[130,9,8.5,0,5.1],[110,66,8.5,0,6.4],[64,106,8,0,7.7,0,'-o'],[6,122,5.6,0,9,0,'-o'],
   [-51,111,7,0,10.2],[-91,79,7.5,0,11.5],[-107.5,37,7.5,1,12.8],[-99,-2,7.5,1,13.9],[-73,-27,7.5,1,12.2],[-41,-32,7.5,1,10.6],[-17,-19,7.5,1,8.9],
   [-10,3.5,7.5,1,7.3],[-23,24,7.5,1,5.6],[-50,32,7.5,1,3.9],[-82,21,7.5,1,2.3],[-104,-8,7.5,1,.9],[-105,-49,8.5,0,.6],[-82,-90,8.5,0,.3]];
 // Pretzel: three lobes in a row and two bridges. Up over the right-hand bridge, down round the right lobe and under it,
@@ -50,9 +51,9 @@ const LEAP=[
 // terrace runs right below the open edge: drop onto it to skip the hairpin, or miss it and fall to the valley.
 const SWITCHBACK=[
   [-40,98,8.5,0,0],[30,100,8.5,0,0],[92,86,8,0,1.5],[128,45,8,1,4],[138,-15,8,1,8],[128,-78,8,1,12],[100,-120,8,0,14.5],[45,-130,8,1,15.5],
-  [-18,-108.5,7,0,15.3],[-40,-108.5,7,0,15],[-66,-114,6.5,1,14.6],[-75.9,-109.9,6.5,1,13.6],[-80,-100,6.5,1,12.5],[-75.9,-90.1,6.5,1,11.5],
-  [-66,-86,7,0,10.4],[-40,-91.5,7,0,9.8],[-18,-91.5,7,1,9.4],[28,-58.5,7,0,8.6],[50,-58.5,7,0,8.2],[76,-64,6.5,1,7.8],
-  [85.9,-59.9,6.5,1,6.8],[90,-50,6.5,1,5.8],[85.9,-40.1,6.5,1,4.8],[76,-36,7,1,3.8],[50,-41.5,7,0,3.2],[28,-41.5,7,0,2.8],[-25,-20,5.8,0,2.4],
+  [-18,-108.5,7,0,15.3,0,'o-'],[-40,-108.5,7,0,15,0,'o-'],[-66,-114,6.5,1,14.6],[-75.9,-109.9,6.5,1,13.6],[-80,-100,6.5,1,12.5],[-75.9,-90.1,6.5,1,11.5],
+  [-66,-86,7,0,10.4],[-40,-91.5,7,0,9.8],[-18,-91.5,7,1,9.4],[28,-58.5,7,0,8.6,0,'-o'],[50,-58.5,7,0,8.2,0,'-o'],[76,-64,6.5,1,7.8],
+  [85.9,-59.9,6.5,1,6.8],[90,-50,6.5,1,5.8],[85.9,-40.1,6.5,1,4.8],[76,-36,7,1,3.8],[50,-41.5,7,0,3.2],[28,-41.5,7,0,2.8,0,'o-'],[-25,-20,5.8,0,2.4,0,'o-'],
   [-80,5,8,0,1.6],[-108,40,8,0,.8],[-100,72,8,0,.3],[-78,94,8.5,0,0]];
 // Frost Pier: a harbour lap on ice, laid out after what makes the Mashed games' icy dock tracks race the way they do
 // (fast open straights where a shove is a swim, one wide bend where everyone slides, a tight walled section), with its
@@ -75,7 +76,34 @@ const META={pier:{sea:-2.7,solid:true,surface:'ice'}};
 const VERGE=12; // metres of rough ground between a land edge and its barrier
 // a control point's own surface: 0 when it names none, else 1 + its place in SURFKEYS
 const surfOfPoint=p=>p[7]&&SURFACES[p[7]]?SURFKEYS.indexOf(p[7])+1:0;
-const EDGE={o:0,w:1,l:2},edgesOf=p=>typeof p[6]==='string'&&/^[owl]{2}$/.test(p[6])?[EDGE[p[6][0]],EDGE[p[6][1]]]:[p[3]?1:0,p[3]?1:0];
+const EDGE={o:0,w:1,l:2,'-':-1},edgesOf=p=>typeof p[6]==='string'&&/^[owl-]{2}$/.test(p[6])?[EDGE[p[6][0]],EDGE[p[6][1]]]:[-1,-1];
+// The edges by rule, as the tracks of the Mashed games have them: a rail along the road wherever falling is not the
+// game, and an open drop where it is. That is the outside of every bend tighter than `R` metres (the side a sliding
+// car goes to), from `before` metres ahead of the bend to `after` metres past it, where cars still run wide. Open
+// stretches closer together than `join` run on as one, and one shorter than `min` is not worth having. The curvature
+// is read over `span` samples either way and evened out over `smooth`. The side of a ridge that looks down on a lower
+// stretch of road keeps its rail: a drop there is a short cut, which a track has by design or not at all.
+// A recipe's own letters win over the rule (- leaves a side to it): that is how Ridge and Switchback open their drops.
+const RULE={R:80,span:4,smooth:6,before:8,after:25,join:25,min:30};
+function ruleEdges(T){
+  const n=T.n,w=i=>((i%n)+n)%n,raw=new Float32Array(n),k=new Float32Array(n),S=RULE.span;
+  for(let i=0;i<n;i++){const a=w(i-S),b=w(i+S);raw[i]=Math.atan2(T.tx[a]*T.tz[b]-T.tz[a]*T.tx[b],T.tx[a]*T.tx[b]+T.tz[a]*T.tz[b])/(2*S*SPACING)}
+  for(let i=0;i<n;i++){let m=0;for(let d=-RULE.smooth;d<=RULE.smooth;d++)m+=raw[w(i+d)];k[i]=m/(2*RULE.smooth+1)}
+  const m=v=>Math.round(v/SPACING),open=[new Uint8Array(n),new Uint8Array(n)];
+  // above 0 the road turns toward its right-hand edge, so the left edge is the outside
+  for(let i=0;i<n;i++){const s=k[i]>1/RULE.R?0:k[i]<-1/RULE.R?1:-1;if(s>=0)for(let d=-m(RULE.before);d<=m(RULE.after);d++)open[s][w(i+d)]=1}
+  for(const o of open){
+    const runs=v=>{const r=[];let i0=0;while(i0<n&&o[i0]===o[w(i0-1)])i0++;if(i0===n)return r; // all one kind: nothing to tidy
+      for(let c=0,i=i0;c<n;){let len=0;while(c+len<n&&o[w(i+len)]===o[i])len++;if(o[i]===v)r.push([i,len]);i=w(i+len);c+=len}return r};
+    for(const[i,len]of runs(0))if(len<m(RULE.join))for(let d=0;d<len;d++)o[w(i+d)]=1;
+    for(const[i,len]of runs(1))if(len<m(RULE.min))for(let d=0;d<len;d++)o[w(i+d)]=0;
+  }
+  const info=analyzeLoop(T,true);
+  for(const[u,l]of info.ledges){const s=(T.px[l]-T.px[u])*T.nx[u]+(T.pz[l]-T.pz[u])*T.nz[u]<0?0:1;for(let d=-3;d<=3;d++)open[s][w(u+d)]=0}
+  for(let i=0;i<n;i++){const e=edgesOf(T.cp[T.seg[i]]);
+    T.el[i]=e[0]>=0?e[0]:open[0][i]?0:1;T.er[i]=e[1]>=0?e[1]:open[1][i]?0:1;T.rail[i]=T.el[i]===1&&T.er[i]===1?1:0}
+  return T;
+}
 // the Track button in the lobby steps through these in order, then Random
 // WIDE: every recipe above was drawn for a road about seven cars wide. The game now plays on roads about nine cars wide,
 // so each layout and its road widths are scaled up together (heights stay, which also makes the slopes a little gentler).
@@ -94,7 +122,7 @@ function sampleLoop(CP){
     const t=curve.getUtoTmapping(i/n),p=curve.getPoint(t),g=curve.getTangent(t),l=Math.hypot(g.x,g.z)||1;
     T.px[i]=p.x;T.pz[i]=p.z;T.tx[i]=g.x/l;T.tz[i]=g.z/l;T.nx[i]=-T.tz[i];T.nz[i]=T.tx[i];
     const s=t*M,a=Math.floor(s)%M,b=(a+1)%M,f=s-Math.floor(s),e=f*f*(3-2*f);
-    T.hw[i]=CP[a][2]*(1-e)+CP[b][2]*e;T.rail[i]=CP[a][3];T.seg[i]=a;[T.el[i],T.er[i]]=edgesOf(CP[a]);T.sf[i]=surfOfPoint(CP[a]);
+    T.hw[i]=CP[a][2]*(1-e)+CP[b][2]*e;T.seg[i]=a;T.sf[i]=surfOfPoint(CP[a]);
     const y0=cy(a-1),y1=cy(a),y2=cy(b),y3=cy(a+2); // Catmull-Rom through the point heights
     T.py[i]=.5*(2*y1+(y2-y0)*f+(2*y0-5*y1+4*y2-y3)*f*f+(3*y1-y0-3*y2+y3)*f*f*f);
     if(+CP[a][5]&&(i===0||T.seg[i-1]!==a))hump.push([i,+CP[a][5]]);
@@ -102,7 +130,7 @@ function sampleLoop(CP){
   for(const[c,H]of hump)for(let k=-HUMP;k<=HUMP;k++){const i=((c+k)%n+n)%n;T.py[i]+=H*.5*(1+Math.cos(Math.PI*k/HUMP))}
   T.cp=CP;T.shift=0;T.seed=0; // the recipe: enough for another device to rebuild the same loop
   shapeHeights(T);
-  return T;
+  return ruleEdges(T);
 }
 const HUMP=14; // half-length of a hump crest, in samples
 // Where the loop crosses itself: arms that meet nearly level are evened out into a flat crossroads; otherwise the
@@ -178,8 +206,7 @@ const trackMeta=T=>T&&T.meta||(typeof trackId!=='undefined'&&trackId!=='random'&
 // usually a bridge where it crosses itself (sometimes a flat crossroads), often a hump to jump,
 // and picks a straight starting stretch well clear of the crossing.
 // About LOW_SHARE of the seeds give a low track instead: flat, at sea level on a solid quay (T.meta), with a level
-// crossroads, open water beside its straights, and land or walls round its bends. High tracks keep their walls on
-// tight bends, and some of those bends are walled on the outside only.
+// crossroads and land beside some of its bends and straights. The edges of both kinds follow the rule (ruleEdges).
 const LOW_SHARE=.3;
 function randomTrack(seed){
   for(let att=0;att<450;att++){
@@ -215,7 +242,6 @@ function randomTrack(seed){
     if(low)cp.forEach(p=>{p[4]=0;p[5]=0});
     T=sampleLoop(cp);
     const info=analyzeLoop(T,true);if(!info.ok||!info.crossings.length)continue;
-    const railSeg=Array.from(bend,b=>b>.95&&r()<.75?1:0);
     // which way each stretch bends: above 0 it turns toward its right-hand edge (er), so the left (el) is the outside
     const turn=new Float32Array(K);
     for(let i=0;i<T.n;i++){const j=(i+1)%T.n;turn[T.seg[i]]+=T.tx[i]*T.tz[j]-T.tz[i]*T.tx[j]}
@@ -223,17 +249,15 @@ function randomTrack(seed){
     const roomy=(k,s)=>{for(let i=0;i<T.n;i+=3){if(T.seg[i]!==k)continue;
       for(const o of[.5,1]){const x=T.px[i]+T.nx[i]*s*(T.hw[i]+VERGE*o),z=T.pz[i]+T.nz[i]*s*(T.hw[i]+VERGE*o);
         for(let j=0;j<T.n;j+=3)if(circDist(T.n,i,j)>30&&(x-T.px[j])**2+(z-T.pz[j])**2<(T.hw[j]+4)**2)return false}}return true};
+    // The rule (ruleEdges) gives every track a rail everywhere but on the outside of its bends. A low track has land
+    // in place of the drop on about half of its tight bends, and along a straight now and then, where there is room
     const edge=cp.map((p,k)=>{
-      const u=er(),v=er(),out=turn[k]>0?0:1,e=[0,0]; // out: 0 when the left edge is the outside of the bend
-      if(low){
-        if(bend[k]>.95){if(u<.5)e[out]=2;else if(u<.85)e[0]=e[1]=1;else e[0]=e[1]=2}
-        else if(bend[k]<.3&&u<.3)e[v<.5?0:1]=2;
-        else if(bend[k]>=.3&&u<.5)e[out]=1;
-      }else if(railSeg[k]){e[0]=e[1]=1;if(u<.3)e[1-out]=0}
-      for(const s of[0,1])if(e[s]===2&&!roomy(k,s?1:-1))e[s]=1;
+      const u=er(),v=er(),out=turn[k]>0?0:1,e=[-1,-1]; // out: 0 when the left edge is the outside of the bend. -1: by the rule
+      if(low){if(bend[k]>.95&&u<.5)e[out]=2;else if(bend[k]<.3&&u<.3)e[v<.5?0:1]=2}
+      for(const s of[0,1])if(e[s]===2&&!roomy(k,s?1:-1))e[s]=-1;
       return e});
-    for(let i=0;i<T.n;i++){const e=edge[T.seg[i]];T.el[i]=e[0];T.er[i]=e[1];T.rail[i]=e[0]===1&&e[1]===1?1:0}
-    cp.forEach((p,k)=>{const e=edge[k];p[3]=e[0]===1&&e[1]===1?1:0;p[5]=p[5]||0;p[6]='owl'[e[0]]+'owl'[e[1]]});
+    cp.forEach((p,k)=>{const e=edge[k];p[3]=0;p[5]=p[5]||0;p[6]='-owl'[e[0]+1]+'-owl'[e[1]+1]});
+    ruleEdges(T);
     if(low)T.meta={sea:-2.7,solid:true};
     let best=0,bv=1e9;const w=i=>((i%T.n)+T.n)%T.n; // start on a level straight stretch clear of the crossings
     for(let i=0;i<T.n;i+=5){
