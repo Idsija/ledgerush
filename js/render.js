@@ -26,7 +26,7 @@ function aimCamera(dt,v){
     // shake: hits, a light tremble near top speed, stronger while boosting
     const sp=c?Math.hypot(c.vx,c.vz):0,amp=(v?(c&&c.knockT>0?.6:0):shake*1.6)+clamp((sp-36)/12,0,1)*.16+(c&&c.boostT>0?.22:0);
     const sx=calmView?0:(Math.random()-.5)*amp,sz=calmView?0:(Math.random()-.5)*amp,tall=camera.aspect<1?1.25/camera.aspect*.8+.2:1;
-    let T=v?v.t:camT,D=(v?v.D:camD)*tall,th=v&&chaseView(v)?CAM.chase.tilt*DEG:tiltFor(v?v.D:camD),yaw=v?v.yaw:camYaw;
+    let T=v?v.t:camT,D=(v?v.D:camD)*tall,th=v&&v.car?CAM.chase.tilt*DEG:tiltFor(v?v.D:camD),yaw=v?v.yaw:camYaw;
     if(!v&&camWin>.002&&winCar){ // round over: swoop down behind the winner
       const e=camWin*camWin*(3-2*camWin),w=winCar;
       camAim.set(w.x+Math.sin(winYaw)*4,w.gy,w.z+Math.cos(winYaw)*4).sub(T).multiplyScalar(e).add(T);T=camAim;

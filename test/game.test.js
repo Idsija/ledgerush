@@ -1830,6 +1830,8 @@ test.describe('browser', { skip }, () => {
             const want = battle ? me.h : Math.atan2(TX[me.idx], TZ[me.idx]);
             const off = Math.abs(wrapA(Math.atan2(look.x, look.z) - want)) * 180 / Math.PI;
             if (off > 30) out.push(`${gameMode}/${tr}/${steer} at ${t}s: ${off.toFixed(0)} degrees off`);
+            // a battle view sits close and low behind its car, whichever way the player steers
+            if (battle) { const v = views.find(v => v.car === me); if (v.D !== CAM.chase.dist) out.push(`${gameMode}/${tr}/${steer}: view ${v.D} away, not ${CAM.chase.dist}`); }
             // and "up the screen" for point-the-way steering and the airstrike crosshair is where the camera looks
             if (Math.abs(wrapA(strikeYaw(me) - Math.atan2(look.x, look.z))) > .35) out.push(`${gameMode}/${tr}/${steer}: stick is not lined up with the screen`);
           }
