@@ -265,9 +265,13 @@ const GLOW={bloom:.5,thresh:.95,knee:.7,mist:.045,tilt:.8,vig:.16,warm:.035,sat:
   grain:.03,   // film grain, strongest in the mid tones and none in black or white; it also hides banding
   speedVig:.12,// the vignette tightens by this much at top speed
   haze:.07,    // the far part of the picture (its top) is lifted toward the colour of the horizon
-  drops:.9};   // rain on the lens when it rains: how much each drop bends the picture (0: none)
+  drops:.9,    // rain on the lens when it rains: how much each drop bends the picture (0: none)
+  ao:2.4,      // shade where things meet: under and beside the cars, along rails and barriers, at the foot of cliffs, rocks and
+  aoR:3};      // tufts. It is worked out from how far every pixel is from the eye, within aoR metres (not in split screen)
 const glowOK=renderer.capabilities.isWebGL2&&renderer.extensions.has('EXT_color_buffer_float');
 const glowRT=glowOK?Object.assign(new THREE.WebGLMultisampleRenderTarget(4,4,{type:THREE.HalfFloatType,stencilBuffer:true}),{samples:4}):null;
+// the picture also keeps how far each pixel is from the eye (the shade above reads it)
+if(glowOK){glowRT.depthTexture=new THREE.DepthTexture(4,4);glowRT.depthTexture.format=THREE.DepthStencilFormat;glowRT.depthTexture.type=THREE.UnsignedInt248Type}
 const glowBuf=()=>new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false});
 const gQ=glowOK?[glowBuf(),glowBuf()]:null,gE=glowOK?[glowBuf(),glowBuf()]:null; // a quarter and an eighth of the picture, two each for the blur
 const FSV='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
@@ -282,8 +286,21 @@ const blurMat=fsMat({t:{value:null},d:{value:new THREE.Vector2()}},
 const copyMat=fsMat({t:{value:null}},'uniform sampler2D t;varying vec2 v;void main(){gl_FragColor=vec4(texture2D(t,v).rgb,1.);}');
 const glowMat=fsMat({t:{value:null},b1:{value:null},b2:{value:null},px:{value:new THREE.Vector2()},ex:{value:1},bloom:{value:GLOW.bloom},tilt:{value:GLOW.tilt},
     vig:{value:GLOW.vig},warm:{value:GLOW.warm},sat:{value:GLOW.sat},curve:{value:GLOW.curve},
-    time:{value:0},grain:{value:GLOW.grain},haze:{value:0},hazeC:{value:new THREE.Color()},drops:{value:0}},
-  `uniform sampler2D t,b1,b2;uniform vec2 px;uniform float ex,bloom,tilt,vig,warm,sat,curve,time,grain,haze,drops;uniform vec3 hazeC;varying vec2 v;
+    time:{value:0},grain:{value:GLOW.grain},haze:{value:0},hazeC:{value:new THREE.Color()},drops:{value:0},
+    dep:{value:null},ao:{value:0},cam:{value:new THREE.Vector4()},aoR:{value:GLOW.aoR}},
+  `uniform sampler2D t,b1,b2;uniform vec2 px;uniform float ex,bloom,tilt,vig,warm,sat,curve,time,grain,haze,drops,ao,aoR;uniform vec3 hazeC;uniform sampler2D dep;uniform vec4 cam;varying vec2 v;
+   // where a pixel is, seen from the eye (cam: near, far, and the tangent of half the lens across and up)
+   vec3 eyeAt(vec2 uv){float z=texture2D(dep,uv).x*2.-1.,d=2.*cam.x*cam.y/(cam.y+cam.x-z*(cam.y-cam.x));return vec3((uv*2.-1.)*cam.zw*d,-d);}
+   float shade(vec2 uv){
+     float z0=texture2D(dep,uv).x;if(z0>.99999)return 1.;
+     vec3 P=eyeAt(uv),r=eyeAt(uv+vec2(px.x,0.)),l=eyeAt(uv-vec2(px.x,0.)),u=eyeAt(uv+vec2(0.,px.y)),d=eyeAt(uv-vec2(0.,px.y));
+     vec3 dx=abs(r.z-P.z)<abs(P.z-l.z)?r-P:P-l,dy=abs(u.z-P.z)<abs(P.z-d.z)?u-P:P-d,N=normalize(cross(dx,dy));
+     float occ=0.,a0=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2831853;
+     vec2 rad=aoR/(2.*-P.z*cam.zw);
+     for(int i=0;i<10;i++){float fi=(float(i)+.5)/10.,a=a0+float(i)*2.39996;
+       vec3 V=eyeAt(uv+vec2(cos(a),sin(a))*rad*sqrt(fi))-P;float vv=dot(V,V);
+       occ+=max(0.,dot(V,N)-.06*sqrt(vv)-.03)/(vv+.12)*step(vv,aoR*aoR);}
+     return clamp(1.-occ*ao*.22,.25,1.);}
    float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
    // rain on the lens: a few drops in a loose grid, each born, running down a little and drying; inside one the picture is bent
    vec2 lens(vec2 uv){vec2 o=vec2(0.);for(int k=0;k<2;k++){float sc=k==0?7.:11.;vec2 g=uv*vec2(sc*1.78,sc),id=floor(g);float r=hash(id+float(k)*7.),ph=fract(time*(.12+.1*r)+r);
@@ -302,6 +319,7 @@ const glowMat=fsMat({t:{value:null},b1:{value:null},b2:{value:null},px:{value:ne
      if(f>.01){vec2 r=px*f*3.2;
        c=(c*2.+texture2D(t,v+r*vec2(1.,0.)).rgb+texture2D(t,v+r*vec2(-1.,0.)).rgb+texture2D(t,v+r*vec2(.5,.866)).rgb+texture2D(t,v+r*vec2(-.5,.866)).rgb
          +texture2D(t,v+r*vec2(.5,-.866)).rgb+texture2D(t,v+r*vec2(-.5,-.866)).rgb)/8.;}
+     if(ao>0.)c*=shade(w);
      c+=(texture2D(b1,v).rgb+texture2D(b2,v).rgb)*bloom;
      c=aces(c);c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));
      float l=dot(c,vec3(.299,.587,.114));
@@ -325,7 +343,8 @@ function glowDraw(multi){
   // shared view, the far haze in the colour of the horizon, and drops on the lens when it rains
   {const racing=state==='race'&&!multi&&typeof leader!=='undefined'&&leader&&!calmView,sp=racing?clamp(Math.hypot(leader.vx,leader.vz)/46-.55,0,.45)/.45:0;
     u.time.value=calmView?0:performance.now()*.001%1000;u.vig.value=GLOW.vig+GLOW.speedVig*sp;u.haze.value=multi?0:GLOW.haze;u.hazeC.value.copy(scene.fog.color);
-    u.drops.value=TH.rain&&!calmView&&state!=='lobby'?GLOW.drops:0}
+    u.drops.value=TH.rain&&!calmView&&state!=='lobby'?GLOW.drops:0;
+    u.dep.value=glowRT.depthTexture;u.ao.value=multi?0:GLOW.ao;u.cam.value.set(camera.near,camera.far,Math.tan(HALF_FOV)*camera.aspect,Math.tan(HALF_FOV))}
   renderer.setScissorTest(false);glowPass(glowMat,null);
 }
 const LOOKS=glowOK?['clean','glow','ps1']:['clean','ps1'],LOOKNAME={ps1:'Look: PS1',clean:'Look: Clean',glow:'Look: Glow'};

@@ -328,6 +328,10 @@ With the system's *reduce motion* setting on, the camera does not shake, boostin
 
 Smoke, dust and debris are small balls drawn as one batch (`puff` in `js/props.js`, 320 at the most), lit by the sun and the sky like everything else and, at night, by the headlights they drift through. Smoke and dust fade toward the colour of the haze as they age; debris keeps its colour.
 
+The road, the land and the rock have a surface you can see close up: stones, pits and the odd crack in the asphalt, grass as thousands of short blades over fresher and drier patches, wind ripples in the desert sand, soft drifts in the snow, and layered, fractured rock on cliffs, terrace steps and boulders. All of it is worked out in code when the game starts (`js/detail.js`), five small pictures and no image files, and laid on by where a point is in the world, so it tints each look's own colours. Each picture also says which way the surface slopes at every spot, so stones, blades, ripples and layers catch the sun, and how much a spot shines; a wet or an icy road shines more. Painted lines, curbs and wooden trim keep their flat colour. It needs WebGL 2 and is left out without it. The numbers are in `DETAIL`.
+
+Tufts of grass and loose stones lie on the land beside the road, thickest close to it (`LITTER` in `js/scene.js`): few tufts in the desert and none in the snow. The Glow look also shades where things meet: under and beside the cars, along rails and barriers, at the foot of cliffs, rocks and tufts. It works that out from how far each pixel is from the eye (`ao` and `aoR` in `GLOW`), and leaves it out in split screen.
+
 ## Looks: scenery, time and weather
 
 Any track, hand-made or random, can be played in any look. A look is three choices, each on its own button in the lobby:
