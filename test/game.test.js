@@ -1078,32 +1078,45 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('classic points are a tug of war: everyone starts on 4, the first out loses one, the last car takes one, and the end game stops the losses', async () => {
+  test('classic points are a tug of war as Mashed scores it: four cars start on 6 of 12 and a round pays -2, -1, +1 and +2; only the round winner can take the winning point, and the end game stops the losses', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'race', 'lr2-track': 'classic' } });
     const r = await page.evaluate(() => {
       for (let k = 0; k < 4; k++) join('cpu' + k);
+      const note = $('lobbyNote').textContent;
       quickStart(); __game.sim(4);
-      const start = cars.map(k => k.points);
+      const start = cars.map(k => k.points), pips = document.querySelectorAll('#chips .chip')[0].querySelectorAll('.pip').length;
       const [a, b, c] = cars;
       const outs = () => { __game.drop(a); __game.drop(b); __game.drop(c); };
-      outs(); // first out loses one, the middle two keep theirs, the last car takes one
+      outs(); // first out loses two, the second one, the third takes one and the last car left two
       const one = cars.map(k => k.points), line = $('small').textContent;
       endRound(); __game.sim(4);
+      __game.drop(a); __game.drop(b, c); const draw = cars.map(k => k.points); // the next two go out together: both get the points of the first of them
+      for (const k of cars) k.points = 6; endRound(); __game.sim(4);
       matchT = TUG.end + 1;                 // the end game: nobody loses points any more
       outs();
       const two = cars.map(k => k.points);
-      for (const k of cars) k.points = 7; endRound(); __game.sim(4); // 7 each: whoever takes the next round wins the match
+      for (const k of cars) k.points = 11; endRound(); __game.sim(4); // 11 each: only whoever takes the next round wins the match
       outs(); endRound();
-      return { start, one, two, line, state, win: cars.map(k => k.points) };
+      return { note, start, pips, one, line, draw, two, state, win: cars.map(k => k.points) };
     });
-    assert.deepEqual(r.start, [4, 4, 4, 4]);
-    assert.deepEqual(r.one, [3, 4, 4, 5]);
-    assert.match(r.line, /Red −1 \(3\).*Green \+1 \(5\)/);
-    assert.deepEqual(r.two, [3, 4, 4, 6]);
+    assert.match(r.note, /First to 12 wins/);
+    assert.deepEqual(r.start, [6, 6, 6, 6]); assert.equal(r.pips, 12);
+    assert.deepEqual(r.one, [4, 5, 7, 8]);
+    assert.match(r.line, /Red −2 \(4\).*Blue −1 \(5\).*Yellow \+1 \(7\).*Green \+2 \(8\).*first to 12/);
+    assert.deepEqual(r.draw, [2, 4, 6, 10], 'two cars out in the same moment both get the points of the first of them');
+    assert.deepEqual(r.two, [6, 6, 7, 8], 'in the end game nobody loses points');
     assert.equal(r.state, 'matchover');
-    assert.deepEqual(r.win, [7, 7, 7, 8]);
+    assert.deepEqual(r.win, [11, 11, 11, 12], 'third place cannot take the winning point, the round winner does');
     assert.deepEqual(page.errors, []);
     await page.close();
+    // two and three cars: a bar of 8 from 4, plus one and minus one
+    for (const n of [2, 3]) {
+      const few = await race('classic', [0, 1, 2].slice(0, n), 'race');
+      const f = await few.evaluate(() => { __game.sim(4); const start = cars.map(k => k.points); for (const k of cars.slice(0, -1)) __game.drop(k); return { start, end: cars.map(k => k.points), pips: document.querySelectorAll('#chips .chip')[0].querySelectorAll('.pip').length, line: $('small').textContent }; });
+      assert.deepEqual(f.start, Array(n).fill(4)); assert.equal(f.pips, 8);
+      assert.deepEqual(f.end, n === 2 ? [3, 5] : [3, 4, 5]); assert.match(f.line, /first to 8/);
+      await few.close();
+    }
   });
 
   test('grand prix: three tracks of three rounds, a table between tracks, a podium and the cup achievements at the end', async () => {

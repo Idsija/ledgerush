@@ -25,7 +25,7 @@ const ACHS=[
   {id:'lap100',   name:'Grand tourer',      does:'Finish 100 laps.',                       goal:100, of:d=>d.tot.laps},
   {id:'sunday',   name:'Sunday driver',      does:'Take more than 90 seconds over one lap.'},
   {id:'win',      name:'Winner\'s tape',     does:'Win a classic match.'},
-  {id:'sweep',    name:'Clean sweep',        does:'Win a classic match '+WIN+' to 0.'},
+  {id:'sweep',    name:'Clean sweep',        does:'Win a classic match with every rival on 0.'},
   {id:'bwin',     name:'Last car rolling',   does:'Win a battle.'},
   {id:'untouch',  name:'Untouchable',        does:'Win a '+LIVES+'-crash battle without crashing once.'},
   {id:'garage',   name:'Whole garage',       does:'Win a match with every car.',           goal:SPECS.length, of:d=>SPECS.filter(s=>d.carWins[s.id]).length},
@@ -150,7 +150,7 @@ function applyEv(c,type,v){
         if(place&&place<=3&&Math.floor(v/10)%10>=4)unlock(c,'podium');
       }else if(won){unlock(c,battle?'bwin':'win');if(v===2)unlock(c,'sweep');if(v===3)unlock(c,'untouch')}
       record(c,'mDeaths',m.deaths);record(c,'mKos',m.kos);
-      SD.log.push({at:Date.now(),mode:gameMode,win:battle?battleWin:gameMode==='cup'?cupId:WIN,track:bookKey(),seed:trackSeed,net:net.role||'',who:whoOf(c),car:c.spec.id,
+      SD.log.push({at:Date.now(),mode:gameMode,win:battle?battleWin:gameMode==='cup'?cupId:tugWin(),track:bookKey(),seed:trackSeed,net:net.role||'',who:whoOf(c),car:c.spec.id,
         result:won?'won':gp?'place '+place:'lost',deaths:m.deaths,kos:m.kos,laps:m.laps,bestLap:m.best});
       if(SD.log.length>50)SD.log.splice(0,SD.log.length-50);
       c.sm=freshMatch();break}

@@ -577,7 +577,7 @@ function netSnap(m){
     if((wreck&&!c.crashed)||(fell&&!c.falling))resetLook(c); // back on the road
     if(Math.hypot(c.x-ox,c.z-oz)>8)c.skL=c.skR=null; // moved to a new spot: no tyre mark across the map
     if(item!==c.item){c.item=item;if(item)showItem(c,item);dirty=true}
-    if(alive!==c.alive||a[16]!==c.points||a[19]!==c.crashes||a[20]!==c.score){c.alive=alive;c.points=clamp(a[16]|0,0,WIN);c.crashes=a[19]|0;c.score=a[20]|0;dirty=true}
+    if(alive!==c.alive||a[16]!==c.points||a[19]!==c.crashes||a[20]!==c.score){c.alive=alive;c.points=clamp(a[16]|0,0,tugWin());c.crashes=a[19]|0;c.score=a[20]|0;dirty=true}
     c.mesh.root.visible=!!(a[7]&16);
     if(c.mine)netRebase(c,a.length>=28?a[27]:-1,shown[i])});
   leader=cars[clamp(m.ld|0,0,cars.length-1)];
