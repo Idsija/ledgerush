@@ -26,7 +26,13 @@ function rivalAhead(c,lo,hi){
 const KO={window:2.5};
 // Weapon punch: pow scales every blast, round and Scattergun shot; a car hit within edge.zone metres of an open drop
 // (no wall, no road below) is also pushed out toward it by edge.push times the hit, so a hit near the edge ends a round
-const WPN={pow:1.3,edge:{zone:4.5,push:.5}}; // tuned with tools/kocheck.js: most knock-outs come from a weapon
+// up: how much of a blast's sideways push, times the weapon's own share (LIFT), kicks a car up; spread: each push and kick
+// lands this much either side of its number, so no two hits are quite alike
+const WPN={pow:1.3,edge:{zone:4.5,push:.5},up:.535,spread:.2}; // tuned with tools/kocheck.js
+// How a blast splits between throwing a car sideways and kicking it up, as in the Mashed games: a mine lifts most, then
+// the barrel bomb, the Seeker and the Mortar; the Airstrike mostly shoves. With WPN.up a Seeker dead on throws a car
+// about a car length and a half into the air.
+const LIFT={mine:1.5,drum:1.33,missile:1.25,mortar:1,strike:.75};
 function edgeShove(b,k){
   if(!WPN.edge.push||b.crate)return;const i=b.idx,lat=(b.x-PX[i])*NX[i]+(b.z-PZ[i])*NZ[i];
   if(CROSS[i]||barrierAt(i,lat)||HW[i]-Math.abs(lat)>WPN.edge.zone)return;
@@ -45,9 +51,9 @@ function blast(x,y,z,R,pow,owner,kind){
   shake=Math.min(1,shake+.55*pow);
   for(const b of cars.concat(crates))if(b.alive&&!b.falling&&!(b.shieldT>0)&&Math.abs(b.y-y)<4){
     const dx=b.x-x,dz=b.z-z,d=Math.hypot(dx,dz);if(d>=R)continue;
-    const a=Math.random()*6.283,ux=d>.05?dx/d:Math.cos(a),uz=d>.05?dz/d:Math.sin(a),f=1-d/R,p=(9+14*f)*pow*WPN.pow/Math.sqrt(b.m);
-    b.vx+=ux*p;b.vz+=uz*p;edgeShove(b,(9+14*f)*pow*WPN.pow);
-    if(b.y-b.gy<2){b.vy=Math.max(b.vy,(10+4*f)*Math.min(1,pow));b.y=Math.max(b.y,b.gy+.2)}
+    const a=Math.random()*6.283,ux=d>.05?dx/d:Math.cos(a),uz=d>.05?dz/d:Math.sin(a),f=1-d/R,q=(9+14*f)*pow*WPN.pow,jit=()=>1+(Math.random()*2-1)*WPN.spread,p=q*jit()/Math.sqrt(b.m);
+    b.vx+=ux*p;b.vz+=uz*p;edgeShove(b,q);
+    if(b.y-b.gy<2){b.vy=Math.max(b.vy,q*(LIFT[kind]||1)*WPN.up*jit());b.y=Math.max(b.y,b.gy+.2)}
     b.w+=(Math.random()<.5?-1:1)*(4+Math.random()*3);b.knockT=Math.max(b.knockT,.55);
     bodyHit(b,x,z,12+14*f);wpnHit(b,kind||'mine',owner);
     if(owner&&b!==owner){b.hitBy=owner;b.hitAt=roundTime}
@@ -59,14 +65,13 @@ function detonateMine(h){
   if(h.dead)return;
   h.dead=true;scene.remove(h.mesh);emit('mine',h.x,h.z,MINE.R);blast(h.x,h.y,h.z,MINE.R,1,h.owner,'mine');
 }
-// the chances of each power-up from a pickup. race: classic and grand prix. battle and solo (a car alone) are their own
-// tables; lead and chase are what helps a leader or a chaser most (rollItem), and race is those two together.
+// The chances of each power-up from a pickup. race (classic and grand prix): the nine weapons of the Mashed games, each
+// as likely as the next, and Ledge Rush's own Shield and Grapple, which rollPickup only lets through with Extras on.
+// battle, and solo for a car alone, have their own tables.
 const ROLL={
+  race:  {gun:1,missile:1,mortar:1,scatter:1,flame:1,mine:1,oil:1,drum:1,flash:1,shield:1,hook:1},
   solo:  {hook:2,gun:3,mortar:2,shield:1,scatter:2}, // nothing that is left lying on the road: alone, it only catches the car that laid it
-  battle:{gun:3,mine:2,scatter:3,mortar:2,missile:2,oil:2,hook:1,shield:2,flame:2,drum:2,flash:1},
-  lead:  {oil:3,mine:3,drum:3,flame:2,shield:2,gun:1,scatter:2,flash:2},
-  chase: {hook:2,missile:3,gun:3,mortar:3,scatter:2,shield:1,flash:2,flame:1,mine:1,oil:1}};
-ROLL.race={};for(const t of[ROLL.lead,ROLL.chase])for(const k in t)ROLL.race[k]=(ROLL.race[k]||0)+t[k];
+  battle:{gun:3,mine:2,scatter:3,mortar:2,missile:2,oil:2,hook:1,shield:2,flame:2,drum:2,flash:1}};
 // What a pickup holds is settled when it appears, so you can see it and choose. The four of a row always differ.
 // No Oil while a slick still lies on the road. The Shield and the Grapple are Ledge Rush's own: in classic and grand
 // prix they only turn up with the Extras house rule on.
@@ -81,12 +86,6 @@ function rollPickup(p){
 function setPickup(p,k){
   if(p.mesh&&p.k===k)return;const v=p.mesh?p.mesh.visible:true;p.k=k;
   if(p.mesh)scene.remove(p.mesh);p.mesh=pickupMesh(k);p.mesh.visible=v;p.mesh.position.set(p.x,p.y+1.6,p.z);
-}
-function rollItem(c){
-  const live=cars.filter(k=>k.alive&&!k.falling);
-  const w=ROLL[live.length<2?'solo':battle?'battle':leader===c?'lead':'chase'];
-  let tot=0;for(const k in w)tot+=w[k];let r=Math.random()*tot;
-  for(const k in w){r-=w[k];if(r<=0)return k}return'gun';
 }
 // Rattler: rounds in a pickup and seconds between two of them while the key is held; aim: how far (radians) a lock bends
 // the stream toward its target; range: laser sight and lock

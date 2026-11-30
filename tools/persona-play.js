@@ -125,7 +125,7 @@ async function run(browser, url, P) {
       const out = { thr: inp.thr * (m.gas || 1), steer: clamp(m.st + m.wn, -1, 1), hb: m.drift === false ? false : inp.hb, item: inp.item };
       if (m.item === 'never') out.item = false;
       else if (m.item === 'instant') { m.t = (m.t || 0) + STEP; out.item = !!c.item && m.t % .6 < .1; }
-      else if (m.item === 'slow') { if (c.item) { m.held = (m.held || 0) + STEP; out.item = m.held > 4; } else m.held = 0; }
+      else if (m.item === 'slow') { if (c.item) { m.held = (m.held || 0) + STEP; out.item = m.held > 4 && m.held % 1.2 < .6; } else m.held = 0; } // after a while: the key down for .6 s, up for .6 s, until the item is used up
       return out;
     };
     for (const c of cars) if (window.__pm[c.src]) c.pmName = window.__pm[c.src].name;

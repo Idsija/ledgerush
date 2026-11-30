@@ -1557,8 +1557,8 @@ test.describe('browser', { skip }, () => {
       on(a, q); stepItems(STEP); out.full = { item: a.item === want, there: q.t <= 0 }; // hands full: the second one stays
       place(a, p.i + 150, .3); place(b, p.i + 150, -.3); stepItems(GEM.call); updateFx(GEM.call * .8); const fading = calls.some(c => c.t > 0 && c.m.material.opacity < 1); updateFx(GEM.call * .3); out.callGone = fading && calls.every(c => c.t <= 0 && !c.m.visible);
       stepItems(19.5 - GEM.call); out.notYet = p.t > 0; stepItems(.5); out.back = p.t <= 0 && p.mesh.visible && row.filter(o => o !== p && o.t <= 0).every(o => o.k !== p.k);
-      const roll = () => { const seen = new Set(); for (let n = 0; n < 500; n++) seen.add(rollPickup(null)); return [...seen].sort().join(); };
-      out.plain = roll(); hazards.push({ k: 0, dead: false, life: 9, hits: 0, arm: 0, x: 1e4, z: 1e4, y: 0, r: 1, mesh: oilMesh() }); out.slick = roll(); clearItems();
+      const count = {}, roll = tally => { const seen = new Set(); for (let n = 0; n < 900; n++) { const k = rollPickup(null); seen.add(k); if (tally) count[k] = (count[k] || 0) + 1; } return [...seen].sort().join(); };
+      out.plain = roll(true); out.even = [Math.min(...Object.values(count)), Math.max(...Object.values(count))]; hazards.push({ k: 0, dead: false, life: 9, hits: 0, arm: 0, x: 1e4, z: 1e4, y: 0, r: 1, mesh: oilMesh() }); out.slick = roll(); clearItems();
       EXTRA = EXTRASETS.on; out.extras = roll(); EXTRA = EXTRASETS.off; battle = true; out.battle = roll(); battle = false;
       return out;
     });
@@ -1570,9 +1570,33 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.callGone, 'the name is gone after a second');
     assert.ok(r.notYet && r.back, 'back after 20 seconds, with an item none of its row has');
     assert.equal(r.plain, 'drum,flame,flash,gun,mine,missile,mortar,oil,scatter', 'classic offers the nine Mashed weapons');
+    assert.ok(r.even[0] > 65 && r.even[1] < 140, `each about as often as the next: between ${r.even[0]} and ${r.even[1]} times in 900`);
     assert.equal(r.slick, 'drum,flame,flash,gun,mine,missile,mortar,scatter', 'no Oil while a slick lies on the road');
     assert.equal(r.extras, 'drum,flame,flash,gun,hook,mine,missile,mortar,oil,scatter,shield', 'the Shield and the Grapple come with Extras');
     assert.equal(r.battle, 'drum,flame,flash,gun,hook,mine,missile,mortar,oil,scatter,shield', 'and battle keeps them');
+    await page.close();
+  });
+
+  test('a blast throws a car sideways and up, and each weapon has its own balance of the two: a mine lifts most, the Airstrike least', async () => {
+    const page = await armory();
+    const r = await page.evaluate(() => {
+      const [a, b] = cars, i = straight(), out = { up: WPN.up, spread: WPN.spread };
+      for (const kind of ['mine', 'drum', 'missile', 'mortar', 'strike']) {
+        let side = 0, up = 0, lo = 1e9, hi = 0; const n = 60;
+        for (let k = 0; k < n; k++) { park(a, i + 200); park(b, i); blast(b.x + NX[i] * 2, b.gy, b.z + NZ[i] * 2, 10, 1, a, kind); const h = Math.hypot(b.vx, b.vz); side += h / n; up += b.vy / n; lo = Math.min(lo, h); hi = Math.max(hi, h); }
+        out[kind] = { ratio: up / side, want: LIFT[kind] * WPN.up, side, up, range: hi / lo };
+      }
+      park(a, i + 200); park(b, i); blast(b.x + NX[i] * .3, b.gy, b.z + NZ[i] * .3, MIS.R, MIS.pow, a, 'missile'); out.seeker = b.vy * b.vy / (2 * G) / CAM.len; // how high a Seeker dead on throws a car, in car lengths
+      return out;
+    });
+    for (const kind of ['mine', 'drum', 'missile', 'mortar', 'strike']) {
+      const v = r[kind];
+      assert.ok(Math.abs(v.ratio / v.want - 1) < .1, `${kind}: up ${v.up.toFixed(1)} for ${v.side.toFixed(1)} sideways, ${v.ratio.toFixed(2)} against ${v.want.toFixed(2)}`);
+      assert.ok(v.range > 1.2 && v.range <= (1 + r.spread) / (1 - r.spread) + .01, `${kind}: no two hits alike, within a fifth either side (${v.range.toFixed(2)})`);
+    }
+    assert.ok(r.mine.ratio > r.drum.ratio && r.drum.ratio > r.missile.ratio && r.missile.ratio > r.mortar.ratio && r.mortar.ratio > r.strike.ratio, 'a mine lifts most, then the barrel bomb, the Seeker, the Mortar and the Airstrike');
+    assert.ok(r.seeker > 1 && r.seeker < 2.2, `a Seeker dead on throws a car ${r.seeker.toFixed(1)} car lengths up`);
+    assert.deepEqual(page.errors, []);
     await page.close();
   });
 
