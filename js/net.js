@@ -58,6 +58,7 @@ const FX={
   out:slot=>{if(NAMES[slot])toast(NAMES[slot]+' is out!',CSS[slot])},
   ko:(a,b)=>{if(NAMES[a]&&NAMES[b])toast(NAMES[a]+' knocked '+NAMES[b]+' off!',CSS[a])},
   fell:slot=>{if(NAMES[slot])toast(NAMES[slot]+' fell off',CSS[slot])},
+  saved:slot=>{if(NAMES[slot])toast(NAMES[slot]+' saved it!',CSS[slot])},
   rumble:(slot,s,ms)=>rumble(cars[slot],s,ms),
   st:(slot,type,v)=>{const c=cars[slot];if(c&&c.mine&&EV[type])applyEv(c,EV[type],Math.round(v))}}; // a stat event for a player on this device
 function emit(name,...a){
@@ -315,7 +316,7 @@ function netSnapshot(){
     ui:[$('big').textContent,$('small').textContent,$('big').style.color],
     c:cars.map(c=>[r2(c.x),r2(c.y),r2(c.z),r3(c.h),r1(c.vx),r1(c.vz),r2(c.w),(c.alive?1:0)|(c.falling?2:0)|(c.off?4:0)|(c.crashed?8:0)|(c.mesh.root.visible?16:0)|(c.overRoad?32:0),r2(c.steer||0),r1(c.vr||0),r1(c.vf||0),
       r2(c.charge||0),r2(c.boostT||0),r2(c.shieldT||0),r2(c.slickT||0),c.item?ITEMKEYS.indexOf(c.item)+1:0,c.points,r2(c.offT||0),c.idx,c.crashes,c.score,c.gunN|0,r2(c.springT||0),r1(c.vy||0),r2(c.hitA||0),r2(c.hitK||0),c.hits|0,
-      c.netIn&&c.netIn.q>=0?c.netIn.q+c.netIn.used-1:-1,r3(c.knockT||0),r2(c.flameT||0),r2(c.blindT||0)]),
+      c.netIn&&c.netIn.q>=0?c.netIn.q+c.netIn.used-1:-1,r3(c.knockT||0),r2(c.flameT||0),r2(c.blindT||0),r2(c.leanR||0),r2(c.leanF||0)]),
     b:crates.map(b=>[r2(b.x),r2(b.y),r2(b.z),r2(b.h),(b.alive?1:0)|(b.falling?2:0)|(b.crashed?8:0)|(b.mesh.root.visible?16:0)]),
     p:pickups.map(p=>p.t>0?0:(ITEMKEYS.indexOf(p.k)+1).toString(36)).join(''), // 0: taken, else which power-up it holds
     hz:hazards.map(h=>[h.id,h.k,r1(h.x),r1(h.z),r2(h.rot),h.arm<=0?1:0,r2(h.y),r2(h.sc||1)]),
@@ -567,6 +568,7 @@ function netSnap(m){
     c.gunN=a[21];c.springT=a[22];c.vy=a[23];if(a.length>=27){c.hitA=a[24];c.hitK=a[25];c.hits=a[26]}
     if(a.length>=29)c.knockT=a[28];
     if(a.length>=31){c.flameT=a[29];c.blindT=a[30]}
+    if(a.length>=33){c.leanR=a[31];c.leanF=a[32]}
     if(c.falling&&!fell){c.spin=spinOf();if(c.mesh.contact)c.mesh.contact.visible=false}
     if(c.crashed&&!wreck){c.crashT=0;wreckLook(c)}
     if((wreck&&!c.crashed)||(fell&&!c.falling))resetLook(c); // back on the road

@@ -48,6 +48,12 @@ const FEEL={
   loadTurn:.08,      // extra turn-in with the weight on the nose (braking); half of it is lost under throttle
   loadGrip:.1,       // grip lost at the tail with the weight on the nose, so a braking car can be flicked into a slide
   tyreMu:2};         // the most sideways grip a tyre has, in g: slides bigger than that scrub off at a steady rate
+// The edge of the road, where there is no fence. A car does not drop the moment it crosses: with its middle past the
+// edge it hangs there and tips, faster the further out it is, and falls once it has tipped right over (tip 1) or its
+// middle is `out` past the edge. Steering back onto the road in time rights it ("Saved it!" once it tipped past `saved`).
+// tip speeds up by base + over * (distance past the edge) + self * tip, per second squared. drag: speed lost per second
+// with wheels in the air. assist: how much slower a car with Assist tips. back: how fast a car back on the road rights itself.
+const TEETER={out:.9,base:2.5,over:10,self:4,drag:1.4,assist:.5,saved:.3,back:4,shove:3};
 
 // What the road is made of. Every number is a share of the car's own value on a dry road: grip (how fast a sideways
 // slide dies, which is also how far a shove carries), drive (pull under throttle), brake, and top speed.
