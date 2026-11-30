@@ -134,17 +134,19 @@ function makePlan(){
 // braking early enough for the next one (a backward pass at the braking it plans with, helped or hurt by the hill)
 const BOT_SLIP=.45;
 function speedsFor(P,S,L){
-  const key=S.id+'/'+cpuLevel+'/'+surfId+'/'+SURF.grip;if(P.speed[key])return P.speed[key];
-  const n=P.n,v=new Float32Array(n),top=S.maxV*L.top*SURF.top;
+  const key=S.id+'/'+cpuLevel+'/'+surfSig;if(P.speed[key])return P.speed[key];
+  const n=P.n,v=new Float32Array(n);
   for(let i=0;i<n;i++){
-    const turn=S.turn*1.02; // yaw rate it can hold, less a little at speed (FEEL.speedSteer)
+    const U=botSurfAt(i),turn=S.turn*1.02; // yaw rate it can hold, less a little at speed (FEEL.speedSteer)
     let vc=turn/(P.kap[i]+turn*FEEL.speedSteer/S.maxV+1e-6);
-    // on a slick road the tyres give out before the steering does: hold the slide to about BOT_SLIP of the speed
-    if(SURF.grip<1)vc=Math.min(vc,BOT_SLIP*S.grip*FEEL.cornerGrip*SURF.grip/(P.kap[i]+1e-6));
-    v[i]=Math.min(top,Math.max(13,vc*L.corner),P.lift[i]);
+    // on a slick road the tyres give out before the steering does: hold the slide to about BOT_SLIP of the speed.
+    // On snow and ice the grip also gives way as that slide grows with speed (U.fall), so look again at the speed found.
+    if(U.grip<1)for(let k=0,g=U.grip;k<(U.fall?3:1);k++){vc=Math.min(vc,BOT_SLIP*S.grip*FEEL.cornerGrip*g/(P.kap[i]+1e-6));
+      if(U.fall)g=U.grip*Math.max(U.floor,1-U.fall*vc*vc*vc*P.kap[i]/(S.grip*FEEL.cornerGrip*U.grip))}
+    v[i]=Math.min(S.maxV*L.top*U.top,Math.max(13,vc*L.corner),P.lift[i]);
   }
   for(let pass=0;pass<2;pass++)for(let i=n-1;i>=0;i--){
-    const j=(i+1)%n,a=Math.max(20*SURF.brake,S.brake*L.brake*SURF.brake+slopeAt(i)*FEEL.hill*G);
+    const U=botSurfAt(i),j=(i+1)%n,a=Math.max(20*U.brake,S.brake*L.brake*U.brake+slopeAt(i)*FEEL.hill*G);
     v[i]=Math.min(v[i],Math.sqrt(v[j]*v[j]+2*a*P.ds[i]));
   }
   return P.speed[key]=v;
@@ -348,7 +350,7 @@ function botWantsItem(c,P,L,V){
   // nothing to brake for over the next stretch: a boost is not wasted
   let clear=true;for(let k=0;k<45;k+=3)if(V[w(c.idx+k)]<c.spec.maxV*.9){clear=false;break}
   // a bend is coming, or the car is in one: where what is dropped behind does most harm
-  let corner=false;for(let k=0;k<14;k+=2)if(V[w(c.idx+k)]<c.spec.maxV*SURF.top*.92){corner=true;break}
+  let corner=false;for(let k=0;k<14;k+=2)if(V[w(c.idx+k)]<c.spec.maxV*botSurfAt(w(c.idx+k)).top*.92){corner=true;break}
   const inLane=(x,z,r)=>{const dx=x-c.x,dz=z-c.z,al=dx*fx+dz*fz,lt=Math.abs(-dx*fz+dz*fx);return al>2&&al<12&&lt<r+1.5};
   const blocked=hazards.some(h=>!h.dead&&inLane(h.x,h.z,h.r))||crates.some(b=>b.alive&&!b.falling&&inLane(b.x,b.z,1.2));
   // scattergun: a rival right beside you, best when it is near an open edge

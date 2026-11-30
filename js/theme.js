@@ -1,7 +1,7 @@
 // Ledge Rush · Looks: the same track in a different scenery, time of day and weather. A look sets the sky, fog,
 // lights, ground and scenery colours, and adds its own touches: stars, street lamps and working car lights at night,
-// snowfall, snow banks and ice floes in snow, falling rain and a wet road in rain. Scenery, time and snow only change
-// how things look; rain also makes the road wet (SURFACES in js/core.js). The host's look goes to guests with the
+// snowfall, snow banks and ice floes in snow and ice, falling rain and a wet road in rain. Scenery, time and snow only
+// change how things look; rain also makes the road wet, and ice freezes it (SURFACES in js/core.js). The host's look goes to guests with the
 // lobby message (js/net.js). THEMES holds the hand-made rows; SCENERY below says how they combine.
 const THEMES={
   day:{name:'Day',
@@ -40,14 +40,15 @@ const THEMES={
     pine:[0x4f8a4a,0x5c9652,0x437c44,0x3a6e3c],trunk:0xb08a5a,rock:0xc07a4a,roof:0x8a5a3a,window:0xf7ecd4}};
 // ---------- a look is three choices: scenery, time of day and weather ----------
 const TIMES={day:{name:'Day'},night:{name:'Night'}};
-const WEATHERS={clear:{name:'Clear'},rain:{name:'Rain',surface:'wet'},snow:{name:'Snow'}};
+// Ice is the snow look on a frozen road: every stretch is ice, played as in the Mashed games (SURFACES in js/core.js).
+const WEATHERS={clear:{name:'Clear'},rain:{name:'Rain',surface:'wet'},snow:{name:'Snow'},ice:{name:'Ice',surface:'ice'}};
 // Each scenery names its hand-made rows in THEMES. A night, rain or snow row it does not have is worked out from its
 // day row (nightLook, rainLook, snowLook). weather: the kinds that happen there, all of them when not given.
 const SCENERY={
   valley:{name:'Valley',day:'day',night:'night',snow:'winter'},
   forest:{name:'Forest',day:'forest'},
   mountain:{name:'Mountain',day:'mountain'},
-  desert:{name:'Desert',day:'desert',weather:['clear','rain']}}; // it never snows in the desert
+  desert:{name:'Desert',day:'desert',weather:['clear','rain']}}; // it never snows or freezes in the desert
 const SCENERYORDER=Object.keys(SCENERY);
 const timesOf=s=>Object.keys(TIMES);
 const weathersOf=s=>SCENERY[s].weather||Object.keys(WEATHERS);
@@ -90,16 +91,19 @@ function lookTheme(s,t,w){
   const S=SCENERY[s],k=s+'/'+t+'/'+w;
   if(lookCache[k])return lookCache[k];
   let p=THEMES[S.day];
-  if(w==='snow')p=S.snow?THEMES[S.snow]:snowLook(p);else if(w==='rain')p=S.rain?THEMES[S.rain]:rainLook(p);
+  if(w==='snow'||w==='ice')p=S.snow?THEMES[S.snow]:snowLook(p);else if(w==='rain')p=S.rain?THEMES[S.rain]:rainLook(p);
   if(t==='night')p=w==='clear'&&S.night?THEMES[S.night]:nightLook(p);
   return lookCache[k]=p;
 }
 let[sceneryId,timeId,weatherId]=parseLook(store.get('lr2-theme','day'));
 let themeId=lookId(sceneryId,timeId,weatherId),TH=lookTheme(sceneryId,timeId,weatherId);
-// the road surface: the track's own (META in js/track.js) or the weather's, whichever is slicker. True when it changed.
+// the road surface: the track's own (META in js/track.js, or a stretch's own in its recipe) or the weather's, whichever
+// is slicker, stretch by stretch. True when it changed.
 function refreshSurface(){
-  const order=Object.keys(SURFACES),a=trackMeta(typeof curTrack!=='undefined'?curTrack:null).surface||'dry',b=WEATHERS[weatherId].surface||'dry',was=surfId;
-  setSurface(order.indexOf(a)>=order.indexOf(b)?a:b);return was!==surfId;
+  const T=typeof curTrack!=='undefined'?curTrack:null,a=SURFKEYS.indexOf(trackMeta(T).surface||'dry'),b=SURFKEYS.indexOf(WEATHERS[weatherId].surface||'dry'),was=surfSig;
+  let at=null;
+  if(T&&T.sf&&T.sf.some(k=>k)){at=new Uint8Array(T.n);for(let i=0;i<T.n;i++)at[i]=Math.max(T.sf[i]?T.sf[i]-1:a,b)}
+  setSurface(SURFKEYS[Math.max(a,b)],at);return was!==surfSig;
 }
 
 // ---------- once-built extras, shown or hidden by the theme ----------
@@ -207,7 +211,7 @@ function applyTheme(id){
   // tail lights glow a little even off the brakes at night, so you can see who is ahead of you
   tailGlow.copy(srgb(TH.lights?0x6a120c:0x000000));tailIdleM.emissive.copy(tailGlow);
   if(typeof curTrack!=='undefined'&&curTrack){ // curTrack is declared later, in js/game.js
-    if(resurfaced)buildTrack(curTrack); // the road is drawn wet or dry
+    if(resurfaced)buildTrack(curTrack); // the road is drawn wet, icy or dry
     else buildScenery(curTrack)}
 }
 // one of the three choices changed: keep the other two where the new scenery allows them
