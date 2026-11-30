@@ -191,9 +191,10 @@ function sync(dt){
       if(c.skL){skidQuad(c.skL[0],c.skL[1],lx,lz,c.gy+.06);skidQuad(c.skR[0],c.skR[1],qx,qz,c.gy+.06)}
       c.skL=[lx,lz];c.skR=[qx,qz];
     }else c.skL=c.skR=null;
-    // dust off loose ground: the grit strip along an open edge and the rough land beside the road, more the faster the car goes
-    if((c.grit||c.rough)&&Math.abs(c.vf)>8&&surfAt(c.idx).id!=='ice'&&Math.random()<dt*Math.min(60,Math.abs(c.vf)*1.4)){
-      const s=Math.random()<.5?-1:1;puff(c.x-fx*bk+rx*s*sd,c.gy+.3,c.z-fz*bk+rz*s*sd,dustHex(),c.vx*.25+(Math.random()-.5)*3,1.2+Math.random()*1.6,c.vz*.25+(Math.random()-.5)*3,.8+Math.random()*.5,.6+Math.random()*.4,0)}
+    // dust off loose ground: the grit strip along an open edge and the rough land beside the road, more the faster the car
+    // goes. Dry ground and snow give it off; a wet road throws spray instead (below) and ice gives off nothing
+    if((c.grit||c.rough)&&Math.abs(c.vf)>8&&!/wet|ice/.test(surfAt(c.idx).id)&&Math.random()<dt*Math.min(60,Math.abs(c.vf)*1.4)){
+      const s=Math.random()<.5?-1:1;puff(c.x-fx*bk+rx*s*sd,c.gy+.3,c.z-fz*bk+rz*s*sd,dustHex(surfAt(c.idx).id),c.vx*.25+(Math.random()-.5)*3,1.2+Math.random()*1.6,c.vz*.25+(Math.random()-.5)*3,.8+Math.random()*.5,.4+Math.random()*.25,0)}
     if(sliding&&Math.random()<dt*40){ // warm sunlit drift puffs; turning yellow, then orange, as the drift boost charges
       const s=Math.random()<.5?-1:1,col=c.slickT>0?0x1b1830:c.charge>=1.1?0xff8a1f:c.charge>=FEEL.driftMin?0xf7d21c:0xf6ead4;
       puff(c.x-fx*bk+rx*s*sd,c.gy+.4,c.z-fz*bk+rz*s*sd,col,(Math.random()-.5)*2,1.5,(Math.random()-.5)*2,.7,.7,0);

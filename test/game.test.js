@@ -346,7 +346,7 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('wheels kick dust off the grit along an open edge, in the colour of the land and white in the snow; none on the road, none at a crawl and none on ice', async () => {
+  test('wheels kick dust off the grit along an open edge, in the colour of the land and white in the snow; none on the road, at a crawl, in the wet or on ice', async () => {
     const page = await race('classic', [0]);
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
@@ -357,7 +357,8 @@ test.describe('browser', { skip }, () => {
       const dust = (lat, v) => { place(c, i, lat); c.vx = TX[i] * v; c.vz = TZ[i] * v; drive(c, { thr: 0, steer: 0, hb: false, item: false }, STEP);
         let n = 0; const was = puff, hex = dustHex(); puff = (...a) => { if (a[3] === hex) n++; return was(...a); }; for (let k = 0; k < 8; k++) sync(.25); puff = was; return { n, grit: c.grit, hex }; };
       const out = { i, land: TH.ground[0], edge: dust(edge, 30), road: dust(0, 30), crawl: dust(edge, 4) };
-      setLook(2, 'snow'); out.snow = dust(edge, 30); setLook(2, 'ice'); out.ice = dust(edge, 30); out.iceIs = surfAt(c.idx).id;
+      setLook(2, 'snow'); out.snow = dust(edge, 30); setLook(2, 'rain'); out.wet = dust(edge, 30); out.wetIs = surfAt(c.idx).id;
+      setLook(2, 'ice'); out.ice = dust(edge, 30); out.iceIs = surfAt(c.idx).id; out.packed = dustHex('snow');
       return out;
     });
     assert.deepEqual(page.errors, []);
@@ -367,7 +368,9 @@ test.describe('browser', { skip }, () => {
     assert.ok(d.every((v, k) => Math.abs(v - l[k]) < 40) && r.edge.hex !== 0xffffff, `the dust has the colour of the land (${r.edge.hex.toString(16)} on ${r.land.toString(16)})`);
     assert.equal(r.road.n, 0, 'none in the middle of the road'); assert.equal(r.crawl.n, 0, 'none at a crawl');
     assert.ok(r.snow.n >= 6 && rgb(r.snow.hex).every(v => v > 235), `in the snow it is white (${r.snow.hex.toString(16)})`);
+    assert.equal(r.wetIs, 'wet'); assert.equal(r.wet.n, 0, 'a wet road throws spray, not dust');
     assert.equal(r.iceIs, 'ice'); assert.equal(r.ice.n, 0, 'ice gives off none');
+    assert.equal(r.packed, r.snow.hex, 'a stretch of packed snow gives white dust in any look');
     await page.close();
   });
 
@@ -2275,9 +2278,11 @@ test.describe('browser', { skip }, () => {
     assert.equal(before.ctx, false, 'no AudioContext before a user gesture');
     await page.keyboard.press('Shift');
     const r = await page.evaluate(() => {
-      let t = 0, kick = 0; while (t < 900 && __game.state !== 'matchover') { __game.sim(1 / 30); __audio.tick(1 / 30); t += 1 / 30; if (!kick && __game.state === 'race') { const c = __game.cars.find(c => c.alive && !c.falling); if (c) { c.boostT = 1; kick = 1; } } } // a drift boost, which CPUs rarely build up
+      let t = 0, kick = 0, rounds = 0, was = __game.state;
+      while (t < 900 && __game.state !== 'matchover') { __game.sim(1 / 30); __audio.tick(1 / 30); t += 1 / 30; if (__game.state === 'roundover' && was === 'race') rounds++; was = __game.state;
+        if (!kick && __game.state === 'race') { const c = __game.cars.find(c => c.alive && !c.falling); if (c) { c.boostT = 1; kick = 1; } } } // a drift boost, which CPUs rarely build up
       __audio.tick(1 / 30);
-      return { state: __game.state, ctx: __audio.ctx.state, voices: __audio.voices, counts: __audio.counts };
+      return { state: __game.state, ctx: __audio.ctx.state, voices: __audio.voices, counts: __audio.counts, rounds };
     });
     assert.deepEqual(page.errors, []);
     assert.equal(r.state, 'matchover');
@@ -2285,7 +2290,8 @@ test.describe('browser', { skip }, () => {
     assert.equal(r.voices, 4, 'one engine voice per car');
     const c = r.counts, uses = Object.keys(c).filter(k => k.startsWith('use:'));
     assert.ok(c.count >= 4, 'countdown beeps and GO');
-    assert.ok((c.win || 0) + (c.nobody || 0) >= 5, 'a sting for every round');
+    // a four-car match takes three rounds at the least (6 points to 12, two at a time) and about eight on average
+    assert.ok(r.rounds >= 3 && (c.win || 0) + (c.nobody || 0) === r.rounds, `a sting for every round (${(c.win || 0) + (c.nobody || 0)} in ${r.rounds} rounds)`);
     assert.equal(c.match, 1, 'one fanfare for the match');
     for (const k of ['pickup', 'hit', 'boost', 'out']) assert.ok(c[k] > 0, `${k} played (${JSON.stringify(c)})`);
     assert.ok(uses.length >= 3, 'item sounds: ' + uses.join(', '));

@@ -103,8 +103,9 @@ function puff(x,y,z,color,vx,vy,vz,life,size,grav){
   p.col.setHex(color).convertSRGBToLinear();
   Object.assign(p,{x,y,z,vx,vy,vz,life,max:life,size,grav});
 }
-// what the wheels kick up off loose ground: the colour of the land of the look, white on snow
-const dustHex=()=>TH.snow?0xf4f7fa:TH.dust||hexMix(TH.ground[2],0xd9c7a3,.55);
+// what the wheels kick up off loose ground: the colour of the bare earth of the look (the first of its ground colours),
+// white in a snowy look and on a stretch of packed snow (su: the surface the car is on)
+const dustHex=su=>TH.snow||su==='snow'?0xf4f7fa:TH.dust||hexMix(TH.ground[0],0xd9c7a3,.35);
 // speed lines: thin white streaks that whip past a boosting car
 const lineG=new THREE.BoxGeometry(.07,.07,1),lineM=new THREE.MeshBasicMaterial({color:srgb(0xffffff),transparent:true,opacity:.75,depthWrite:false}),lines=[];
 for(let k=0;k<70;k++){const m=new THREE.Mesh(lineG,lineM);m.visible=false;m.renderOrder=2;scene.add(m);lines.push({m,life:0})}
