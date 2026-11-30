@@ -15,8 +15,8 @@
 // or the higher arm becomes a railed bridge and the road is reshaped so the lower arm passes underneath (shapeHeights).
 // Where two stretches run close side by side, the higher one is a ridge: drop off its edge and you land on the lower one.
 // Pinch points: every track has at least one open stretch that narrows to about two thirds of its usual width
-// (Classic's far bend, Leap's canyon, and one each on Ridge, Corkscrew, Pretzel, Switchback and both piers
-// of Frost Pier), so there is a place where the pack has to fight for the line.
+// (Classic's far bend, Leap's canyon, and one each on Ridge, Corkscrew, Pretzel, Switchback and Frost Pier's jetty
+// and breakwater), so there is a place where the pack has to fight for the line.
 const CLASSIC=[ // the figure-8: a climb onto a bridge over its own road, a dip through the far bend, a hump before passing under the bridge, a high sweep home
   [-68,-6,9,0,0],[-32,-2,8.5,0,3.5],[0,0,8.5,0,8],[44,0,8.5,0,7],[92,-16,8,1,3],[124,-56,8,1,-1],[104,-104,7,0,-3],[52,-114,6,0,-2],[10,-86,7,0,0],
   [0,-44,8.5,0,0,2.8],[0,0,8.5,0,0],[-4,46,8.5,0,1],[-22,92,8,1,4],[-70,112,7,0,7],[-118,90,6,0,6],[-136,42,7.5,0,3],[-116,-4,8.5,1,.5]];
@@ -54,17 +54,22 @@ const SWITCHBACK=[
   [-66,-86,7,0,10.4],[-40,-91.5,7,0,9.8],[-18,-91.5,7,1,9.4],[28,-58.5,7,0,8.6],[50,-58.5,7,0,8.2],[76,-64,6.5,1,7.8],
   [85.9,-59.9,6.5,1,6.8],[90,-50,6.5,1,5.8],[85.9,-40.1,6.5,1,4.8],[76,-36,7,1,3.8],[50,-41.5,7,0,3.2],[28,-41.5,7,0,2.8],[-25,-20,5.8,0,2.4],
   [-80,5,8,0,1.6],[-108,40,8,0,.8],[-100,72,8,0,.3],[-78,94,8.5,0,0]];
-// Frost Pier: two long, straight, narrow piers side by side, joined by a hairpin at each end. The piers have no
-// fences: open water on the outside and a narrow channel between them, so a shove on a pier is a swim. The hairpins
-// are on solid ground: the far one swings round a snowy bank with a tyre wall, the near one is walled on both sides.
-// Flat, no bridges, and it sits just above the water (META below).
+// Frost Pier: a harbour lap on ice, laid out after what makes the Mashed games' icy dock tracks race the way they do
+// (fast open straights where a shove is a swim, one wide bend where everyone slides, a tight walled section), with its
+// own layout. North jetty: the grid, a long straight with no fences, open water both sides and a net shed that narrows
+// it halfway. Snow fan: a short kink onto a wide sweep to the right, ice going in and packed snow after, sea on the
+// outside and rough ground inside. Timber yard: a walled S between log stacks, then an icy ramp up to a timber bridge over
+// the north jetty. Breakwater: down onto a narrower open road back south, ice. Boathouse hairpin: walled, packed snow, back
+// onto the jetty. The road is ice where a point names no surface (META below).
 const PIER=[
-  [20,120,7.5,0,0,0,'oo'],[20,40,7.5,0,0,0,'oo'],[20,-40,6,0,0,0,'oo'],[20,-120,7.5,0,0,0,'oo'],[20,-150,8,0,0,0,'ol'],[20,-165,8.2,0,0,0,'ol'],
-  [15,-181,8.2,0,0,0,'ol'],[0,-187,8.2,0,0,0,'ol'],[-15,-181,8.2,0,0,0,'ol'],[-20,-165,8.2,0,0,0,'ol'],[-20,-150,8,0,0,0,'oo'],
-  [-20,-120,7.5,0,0,0,'oo'],[-20,-40,7.5,0,0,0,'oo'],[-20,40,6,0,0,0,'oo'],[-20,120,7.5,0,0,0,'oo'],[-20,150,8,1,0,0,'ww'],[-20,165,8.2,1,0,0,'ww'],
-  [-15,181,8.2,1,0,0,'ww'],[0,187,8.2,1,0,0,'ww'],[15,181,8.2,1,0,0,'ww'],[20,165,8.2,1,0,0,'ww'],[20,150,8,0,0,0,'oo']];
+  [0,-150,7.5,0,1,0,'oo'],[0,-110,7.5,0,1,0,'oo'],[0,-70,7.5,0,1,0,'oo'],[0,-40,7.5,0,1,0,'oo'],[0,-20,5.6,0,1,0,'ow'],[0,0,7.5,0,1,0,'oo'],[0,30,7.5,0,1,0,'oo'],[0,62,7.5,0,1,0,'oo'],
+  [-5,98,8.5,0,1,0,'ol'],[6,130,11,0,.9,0,'ol','snow'],[34,148,12,0,.7,0,'ol','snow'],[70,146,12,0,.5,0,'ol','snow'],[98,124,10,0,.4,0,'ol','snow'],
+  [110,94,6.5,1,.5,0,'ww','snow'],[104,70,6,1,.8,0,'ww','snow'],[114,48,6,1,1.2,0,'ww','snow'],[102,24,6.5,1,2.5,0,'ww'],
+  [62,18,6.5,1,7,0,'ww'],[0,20,6.5,1,10,0,'ww'],[-36,14,7,1,8,0,'ww'],[-56,-10,7.5,0,4.5,0,'oo'],
+  [-58,-60,7,0,1.6,0,'oo'],[-56,-110,5.2,0,1.2,0,'oo'],[-54,-142,7.5,1,1,0,'ww','snow'],[-42,-168,7.5,1,1,0,'ww','snow'],[-20,-180,7.5,1,1,0,'ww','snow'],[-3,-172,7.5,0,1,0,'wo']];
 // what a hand-made track needs beyond its recipe. sea: it sits just above the sea, at that height, instead of high over
-// the valley. solid: the road is the top of a quay or bank that goes down to the ground, not a deck on stilts.
+// the valley. solid: the road is the top of a quay or bank that goes down to the ground, not a deck on stilts (a
+// bridge still stands on legs, so the road under it stays open).
 // surface: what the road is made of (SURFACES in js/core.js); dry when not given.
 const META={pier:{sea:-2.7,solid:true,surface:'ice'}};
 const VERGE=12; // metres of rough ground between a land edge and its barrier
