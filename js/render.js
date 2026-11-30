@@ -232,7 +232,7 @@ function sync(dt){
   if(clock){const left=Math.max(0,Math.ceil(battleWin-roundTime)),s=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
     if(clock.textContent!==s){clock.textContent=s;clock.parentElement.classList.toggle('low',left<=10)}}
 }
-const origin=new THREE.Vector3(),shTarget=new THREE.Vector3(),SUN_AT=[52,98,-32];
+const origin=new THREE.Vector3(),shTarget=new THREE.Vector3(),SUN_AT=[66,84,-41];
 // PS1 pass: draw the scene small, then blow it up with hard pixels, ordered dithering and 15-bit-style colour
 const rt=new THREE.WebGLRenderTarget(320,180,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
 // depth and stencil: the stencil keeps see-through car silhouettes off the cars' own visible pixels
@@ -261,7 +261,7 @@ const postQuad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMat);postScene.ad
 //   vig     darker corners; lift: a touch more exposure, to make up for the contrast curve
 // Tone mapping is the same ACES curve the Clean look uses. It needs WebGL 2 with float render targets; where a
 // device has none the look is not offered. Numbers in GLOW.
-const GLOW={bloom:.5,thresh:.95,knee:.7,mist:.045,tilt:.8,vig:.16,warm:.035,sat:1.08,curve:.1,lift:1.05,
+const GLOW={bloom:.5,thresh:.95,knee:.7,mist:.045,tilt:.8,vig:.19,warm:.06,sat:1.08,curve:.1,lift:1.05,
   grain:.03,   // film grain, strongest in the mid tones and none in black or white; it also hides banding
   speedVig:.12,// the vignette tightens by this much at top speed
   haze:.07,    // the far part of the picture (its top) is lifted toward the colour of the horizon

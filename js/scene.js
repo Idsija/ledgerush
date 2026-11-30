@@ -227,6 +227,36 @@ const turnedPineG=(()=>{
 })();
 const trunkG=new THREE.CylinderGeometry(.48,.7,2.8,7);
 const rockG=new THREE.DodecahedronGeometry(1.75,0);
+// Rock that stands up out of the land (buildScenery). A crag is a rough boulder about a metre across before it is
+// scaled, flat on its foot, darker low down and lighter on top; three shapes are made once. CRAGS says how they are
+// set out: clusters beside the road (one big crag with smaller ones round its foot), no nearer the road than `clear`
+// (the verge is driven on) and out to `reach`; `size` is how big the big one is, in metres. A peak is a small
+// mountain: `far` metres or more from the road and no taller than `slope` times what it stands beyond `back`, so
+// it never stands between the view and the cars. The skyline is a ring of far mountains seen through the haze.
+const CRAGS={clear:15,reach:78,size:[2.2,5.6],far:58,back:22,slope:.62,ring:[700,860]};
+const cragGs=[11,23,37].map(seed=>{
+  const g=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position,rt=mulberry(seed),ph=[rt()*6,rt()*6,rt()*6,rt()*6],col=new Float32Array(p.count*3);
+  const bump=(x,y,z)=>Math.sin(x*2.3+ph[0])*Math.sin(y*2.9+ph[1])*Math.sin(z*2.5+ph[2])*.34+Math.sin((x+y*.7-z)*4.3+ph[3])*.13;
+  for(let i=0;i<p.count;i++){let x=p.getX(i),y=p.getY(i),z=p.getZ(i);const d=1+bump(x,y,z);x*=d*1.08;y=Math.max(-.32,y*d*.92);z*=d;p.setXYZ(i,x,y+.32,z)}
+  for(let f=0;f<p.count;f+=3){const y=(p.getY(f)+p.getY(f+1)+p.getY(f+2))/3,k=.66+.42*clamp(y/1.1,0,1)+(rt()-.5)*.12;for(let v=0;v<3;v++)col.fill(k,(f+v)*3,(f+v)*3+3)}
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();return g});
+// rock with its shade painted in: white, so the colour comes from each crag (instances) or each corner (peaks)
+let cragM=null;const cragMat=()=>cragM||(cragM=detailCoat(new THREE.MeshPhongMaterial({vertexColors:true,specular:srgb(0xffffff),shininess:14}),rockU,'rock'));
+const skylineMat=new THREE.MeshBasicMaterial({vertexColors:true,fog:false});
+// one mountain as loose triangles: a cone of `rings` by `seg` with ridges and gullies running down it. flat: how much
+// of the way out from the middle the top is level (a mesa). paint(h01,x,y,z) gives the colour at a corner.
+function peakTris(pos,col,cx,cy,cz,R,H,seed,flat,paint,rings=6,seg=13){
+  const rt=mulberry(seed),a0=rt()*6,ph=[rt()*6,rt()*6,rt()*6],lobes=3+Math.floor(rt()*3),P=[],c=new THREE.Color();
+  for(let j=0;j<=rings;j++)for(let s=0;s<seg;s++){
+    const t=j/rings,a=a0+(s+(j%2)*.5)/seg*Math.PI*2,ridge=Math.sin(a*lobes+ph[0])*.5+Math.sin(a*(lobes*2+1)+ph[1])*.25;
+    const rr=R*t*(1+ridge*.22*t+(rt()-.5)*.12),h=flat?Math.min(1,(1-t)/(1-flat)*(1+ridge*.2))*(t<flat?1+(rt()-.5)*.06:1):Math.pow(1-t,1.5)*(1+ridge*.35*t*(1-t)*4)+(j&&j<rings?(rt()-.5)*.07:0);
+    P.push([cx+Math.cos(a)*rr,cy+Math.max(0,h)*H,cz+Math.sin(a)*rr,clamp(h,0,1)])}
+  const tri=(A,B,C)=>{for(const v of[A,B,C]){pos.push(v[0],v[1],v[2]);paint(c,v[3],v[0],v[1],v[2]);col.push(c.r,c.g,c.b)}};
+  for(let j=0;j<rings;j++)for(let s=0;s<seg;s++){
+    const a=P[j*seg+s],b=P[j*seg+(s+1)%seg],o=j%2?1:0,d=P[(j+1)*seg+(s+o)%seg],e=P[(j+1)*seg+(s+o+seg-1)%seg];
+    if(j)tri(a,b,d);tri(a,d,e)}
+}
+function trisMesh(pos,col,mat){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();return new THREE.Mesh(g,mat)}
 // tufts of grass and loose stones beside the road (buildScenery): how many, how many spots are tried, how close to the
 // road they start and how far out they thin away (metres), and how big a stone is (a share of a boulder)
 const LITTER={tufts:2600,stones:520,tries:16000,near:1.4,reach:34,stone:[.1,.42]};
@@ -251,7 +281,7 @@ const cactusG=(()=>{
     g.setAttribute(a,new THREE.BufferAttribute(arr,n))}
   for(const p of parts)p.dispose();
   return g})();
-const SHARED_ARENA_GEOS=new Set([turnedPineG,trunkG,rockG,roundTreeG,cactusG]);
+const SHARED_ARENA_GEOS=new Set([turnedPineG,trunkG,rockG,roundTreeG,cactusG,...cragGs]);
 function disposeGroup(grp){
   for(const o of[...grp.children]){
     grp.remove(o);
@@ -272,7 +302,7 @@ function buildScenery(T){
     [124,86,0xd6963a,TH.roof,-.48,1.12],
     [-148,118,0x42677e,TH.roof,-.45,1.12],
     [168,-112,0xb8382c,TH.roof,.55,1.10]];
-  const cabins=[],dress=Object.assign({cabins:true,groves:16,trees:64,per:3,rocks:20,rockSize:1},TH.dress);
+  const cabins=[],dress=Object.assign({cabins:true,groves:16,trees:64,per:3,rocks:20,rockSize:1,crags:9,peaks:6,peakH:34,skyline:16,skyH:120},TH.dress);
   // Tall things keep SIGHT metres clear of the road: the land is level with it now, and the low view rides a little
   // way behind the cars, so a tree or a cabin right by the road would stand between the view and the pack.
   const SIGHT=30,nearCabin=(x,z,pad=24)=>cabins.some(([cx,cz])=>Math.hypot(x-cx,z-cz)<pad);
@@ -337,6 +367,38 @@ function buildScenery(T){
     mx.compose(new THREE.Vector3(x,gy+.3*sy,z),q,sv);rockIM.setMatrixAt(k,mx);
   });
   sceneryGroup.add(rockIM);
+  // 3b. Rock standing out of the land (CRAGS): clusters of crags beside the road, small mountains further back
+  // and a skyline of far ones. Snow lies on top of all of it in the snow and high on the mountains.
+  {const rc=mulberry(417+(T.seed||0)*17),wy=waterLevel(),crags=[],peaks=[],cRock=srgb(TH.rock),cTop=srgb(hexMix(TH.rock,TH.snow?0xf2f5f8:TH.ground[3],TH.snow?.9:.35)),cSnow=srgb(TH.lights?hexMix(0xf2f5f8,0x1c3350,.55):0xf4f7fa),
+      cStr=(TH.strata||[TH.rock,TH.rock]).map(c=>srgb(hexMix(c,TH.rock,dress.cactus?.25:.6))),snowLine=TH.snow?.3:dress.snowcap?.62:2;
+    const distTo=(x,z)=>{let m=1e9;for(let i=0;i<T.n;i+=3){const d=Math.hypot(x-T.px[i],z-T.pz[i])-T.hw[i];if(d<m)m=d}return m};
+    for(let k=0;k<dress.crags*12&&crags.length<dress.crags*5;k++){
+      const i=Math.floor(rc()*T.n),side=rc()<.5?-1:1,off=T.hw[i]+CRAGS.clear+rc()*rc()*CRAGS.reach,x=T.px[i]+T.nx[i]*side*off,z=T.pz[i]+T.nz[i]*side*off,S=CRAGS.size[0]+rc()*rc()*(CRAGS.size[1]-CRAGS.size[0]);
+      if(nearTrack(x,z,CRAGS.clear+S)||nearCabin(x,z,14+S)||hillY(x,z)<wy+.3)continue;
+      if(crags.some(c=>c[4]&&Math.hypot(x-c[0],z-c[2])<28))continue;
+      crags.push([x,hillY(x,z),z,S*(dress.tall&&rc()<.45?1.5+rc():1),1,S]);
+      for(let n=2+Math.floor(rc()*5),a=rc()*6;n>0;n--){a+=1+rc()*1.6;const s2=S*(.22+rc()*.4),d=S*(.75+rc()*.9)+s2*.6,x2=x+Math.cos(a)*d,z2=z+Math.sin(a)*d,y2=hillY(x2,z2);
+        if(y2<wy+.2||nearTrack(x2,z2,CRAGS.clear-1))continue;crags.push([x2,y2,z2,s2*(.7+rc()*.5),0,s2])}}
+    if(crags.length){const ims=cragGs.map((g,v)=>new THREE.InstancedMesh(g,cragMat(),crags.filter((_,k)=>k%3===v).length)),at=[0,0,0],col=new THREE.Color();
+      crags.forEach(([x,y,z,sy,big,S],k)=>{const v=k%3;q.setFromEuler(eu.set((rc()-.5)*.35,rc()*Math.PI*2,(rc()-.5)*.35));sv.set(S*(.85+rc()*.4),sy,S*(.85+rc()*.4));
+        mx.compose(new THREE.Vector3(x,y-S*.12,z),q,sv);ims[v].setMatrixAt(at[v],mx);ims[v].setColorAt(at[v]++,col.copy(cRock).lerp(cStr[k%2],rc()*.5).multiplyScalar(.86+rc()*.3))});
+      for(const im of ims){im.castShadow=true;im.receiveShadow=true;im.userData.crags=true;sceneryGroup.add(im)}}
+    // small mountains: rock low down, the colour of the high land (or snow) on top
+    const paint=(c,h,x,y,z)=>{const band=Math.floor(y*.22+Math.sin(x*.05+z*.07))%2?0:1;c.copy(cStr[band]).lerp(cRock,dress.cactus?.15:.5).lerp(cTop,dress.cactus?0:clamp((h-.35)*1.4,0,.6));
+      if(h>snowLine+Math.sin(x*.21+z*.17)*.06)c.copy(cSnow);c.multiplyScalar(.82+.3*h)};
+    for(let k=0;k<dress.peaks*14&&peaks.length<dress.peaks;k++){
+      const x=(rc()-.5)*720,z=(rc()-.5)*660,d=distTo(x,z);if(d<CRAGS.far)continue;
+      const H=Math.min(dress.peakH,(d-CRAGS.back)*CRAGS.slope)*(.6+rc()*.4),R=H*(dress.cactus?.75+rc()*.4:1+rc()*.5),y=hillY(x,z);
+      if(H<12||y<wy+.5||nearCabin(x,z,R+12)||peaks.some(p=>Math.hypot(x-p[0],z-p[1])<(R+p[2])*.7))continue;
+      peaks.push([x,z,R,H,y])}
+    if(peaks.length){const pos=[],col=[];peaks.forEach(([x,z,R,H,y],k)=>peakTris(pos,col,x,y-3,z,R,H+3,900+k*7+(T.seed||0),dress.cactus?.42+rc()*.2:0,paint));
+      const m=trisMesh(pos,col,cragMat());m.receiveShadow=true;m.castShadow=true;m.userData.peaks=peaks.length;sceneryGroup.add(m)}
+    // the skyline: far mountains past the edge of the land, in the colour of the haze, paler the further they are
+    {const pos=[],col=[],haze=srgb(TH.fog),far=srgb(hexMix(TH.fog,hexMix(TH.rock,TH.sky[2],.5),.42)),cap=srgb(hexMix(TH.fog,0xffffff,.5));
+      for(let k=0,n=dress.skyline;k<n;k++){const a=(k+rc()*.7)/n*Math.PI*2,rad=CRAGS.ring[0]+rc()*(CRAGS.ring[1]-CRAGS.ring[0]),H=dress.skyH*(.45+rc()*.75),near=1-(rad-CRAGS.ring[0])/(CRAGS.ring[1]-CRAGS.ring[0]);
+        peakTris(pos,col,Math.cos(a)*rad,FLOOR-8,Math.sin(a)*rad,H*(1.5+rc()),H,300+k*5,dress.cactus?.35:0,(c,h)=>{c.copy(haze).lerp(far,.45+.55*near);if(!dress.cactus&&h>.6)c.lerp(cap,.7);c.lerp(haze,(1-h)*.55)},4,9)}
+      const m=trisMesh(pos,col,skylineMat);m.userData.skyline=true;sceneryGroup.add(m)}
+    sceneryGroup.userData.rock={crags,peaks}}
   // 4. Tiny wooden toy sailboat resting on the glossy blue river
   for(const bz of[-62,92]){
     const bx0=riverX(bz);

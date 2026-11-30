@@ -1143,6 +1143,31 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('rock stands out of the land: clusters of crags clear of the verge, small mountains that stay back from the road, and a skyline of far ones', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const T = curTrack, gap = (x, z) => { let m = 1e9; for (let i = 0; i < T.n; i++)m = Math.min(m, Math.hypot(x - T.px[i], z - T.pz[i]) - T.hw[i]); return m }, out = {};
+      for (const look of ['valley/day/clear', 'forest/day/clear', 'mountain/day/clear', 'desert/day/clear', 'valley/day/snow']) {
+        setTheme(look); const R = sceneryGroup.userData.rock, kids = sceneryGroup.children;
+        out[look] = { crags: R.crags.length, drawn: kids.filter(o => o.userData.crags).reduce((n, o) => n + o.count, 0), near: Math.min(...R.crags.map(c => gap(c[0], c[2]))),
+          peaks: R.peaks.length, tall: Math.max(0, ...R.peaks.map(p => p[3])), steep: Math.max(0, ...R.peaks.map(p => p[3] / (gap(p[0], p[1]) - CRAGS.back))),
+          mesh: kids.filter(o => o.userData.peaks).length, skyline: kids.filter(o => o.userData.skyline && !o.material.fog).length };
+      }
+      return { out, C: CRAGS };
+    });
+    assert.deepEqual(page.errors, []);
+    for (const [look, o] of Object.entries(r.out)) {
+      assert.ok(o.crags >= 12 && o.drawn === o.crags, `${look}: crags stand beside the road (${o.crags}, ${o.drawn} drawn)`);
+      assert.ok(o.near >= r.C.clear - 1.5, `${look}: none on the verge (${o.near.toFixed(1)} m from the road)`);
+      assert.ok(o.peaks >= 1 && o.mesh === 1 && o.tall >= 12, `${look}: small mountains (${o.peaks}, the tallest ${o.tall.toFixed(0)} m)`);
+      assert.ok(o.steep <= r.C.slope + .01, `${look}: no mountain stands over the road (${o.steep.toFixed(2)})`);
+      assert.equal(o.skyline, 1, `${look}: a skyline that the fog does not hide`);
+    }
+    assert.ok(r.out['mountain/day/clear'].tall > r.out['valley/day/clear'].tall, 'the mountain scenery has the tall ones');
+    await page.close();
+  });
+
   test('the road, the land and the rock carry a surface made in code, tufts and stones lie beside the road, and the Glow look shades where things meet', async () => {
     const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'glow' });
     const r = await page.evaluate(() => {
