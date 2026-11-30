@@ -193,7 +193,7 @@ function sync(dt){
       const s=Math.random()<.5?-1:1,col=c.slickT>0?0x1b1830:c.charge>=1.1?0xff8a1f:c.charge>=FEEL.driftMin?0xf7d21c:0xf6ead4;
       puff(c.x-fx*bk+rx*s*sd,c.gy+.4,c.z-fz*bk+rz*s*sd,col,(Math.random()-.5)*2,1.5,(Math.random()-.5)*2,.7,.7,0);
     }
-    if(surfId==='wet'&&Math.abs(c.vf)>14&&Math.random()<dt*Math.abs(c.vf)*.9){ // spray off the rear wheels on a wet road
+    if(surfAt(c.idx).id==='wet'&&Math.abs(c.vf)>14&&Math.random()<dt*Math.abs(c.vf)*.9){ // spray off the rear wheels on a wet road
       const s=Math.random()<.5?-1:1;puff(c.x-fx*bk+rx*s*sd,c.gy+.35,c.z-fz*bk+rz*s*sd,0xd6e3ea,-fx*3+(Math.random()-.5)*2,2+Math.random()*1.5,-fz*3+(Math.random()-.5)*2,.4,.5,0)}
     {const tow=c.alive&&!c.falling&&state==='race'&&dragOf(c)<.8; // a boost or a turbo start, and fewer of them in a slipstream or when catching up from far behind
       if((boosted(c)||tow)&&state!=='lobby'&&!calmView)for(let n=dt*(boosted(c)?55:18);n>=1||Math.random()<n;n--)speedLine(c)}

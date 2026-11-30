@@ -24,8 +24,8 @@ function drive(c,inp,dt){
     return;
   }
   let vf=c.vx*fx+c.vz*fz,vr=c.vx*rx+c.vz*rz;
-  const boosting=c.boostT>0,slick=c.slickT>0;
-  const fire=c.flameT>0&&(battle||c!==leader),rough=!!c.rough,maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1)*(fire?FLAME.boost:1)*(rough?FEEL.rough:1)*SURF.top; // a flamethrower pushes you along a little
+  const boosting=c.boostT>0,slick=c.slickT>0,SU=c.bot?botSurfAt(c.idx):surfAt(c.idx); // what the road under the car is made of
+  const fire=c.flameT>0&&(battle||c!==leader),rough=!!c.rough,maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1)*(fire?FLAME.boost:1)*(rough?FEEL.rough:1)*SU.top; // a flamethrower pushes you along a little
   const top=maxV/Math.sqrt(dragOf(c)); // in a tow, or left behind: the same pull runs out later
   let thr=boosting&&inp.thr>=0?Math.max(inp.thr,.7):inp.thr;
   // the start (TURBO in js/core.js): kickT counts a turbo start down from above zero, a bogged engine up from below
@@ -33,9 +33,11 @@ function drive(c,inp,dt){
   else if(c.kickT<0){c.kickT=Math.min(0,c.kickT+dt);thr=Math.min(thr,0)}
   // weight transfer: braking loads the nose (sharper turn-in, a lighter tail that steps out), throttle loads the tail
   const loadT=thr<0&&vf>1?1:thr>0?-.5:0;c.load=(c.load||0)+(loadT-(c.load||0))*Math.min(1,dt*FEEL.loadRate);
-  if(thr>0){const k=Math.max(0,vf)/top;vf+=S.accel*SURF.drive*(boosting?FEEL.boostAccel:fire?FLAME.accel:1)*thr*dt*Math.max(0,1-k*k)} // strong pull that tapers late
-  else if(thr<0){if(vf>1)vf+=thr*S.brake*SURF.brake*dt;else vf=Math.max(-15,vf+thr*30*dt)}
-  else vf-=vf*1.1*SURF.brake*dt; // coasting: the road slows a car less the slicker it is
+  // on ice the pull falls away as the car slides: cos^8 of the angle between its nose and its travel, down to SU.point
+  const point=SU.point&&vf>1?Math.max(SU.point,(vf*vf/(vf*vf+vr*vr))**4):1;
+  if(thr>0){const k=Math.max(0,vf)/top;vf+=S.accel*SU.drive*point*(boosting?FEEL.boostAccel:fire?FLAME.accel:1)*thr*dt*Math.max(0,1-k*k)} // strong pull that tapers late
+  else if(thr<0){if(vf>1)vf+=thr*S.brake*SU.brake*dt;else vf=Math.max(-15,vf+thr*30*dt)}
+  else vf-=vf*1.1*(SU.roll??SU.brake)*dt; // coasting: the road slows a car less the slicker it is (ice hardly at all)
   vf-=vf*.12*dt;
   {const i=c.idx,lat=(c.x-PX[i])*NX[i]+(c.z-PZ[i])*NZ[i]; // the loose strip along an open edge drags (RIM in js/core.js)
     c.grit=HW[i]-Math.abs(lat)<RIM.band&&!CROSS[i]&&!barrierAt(i,lat);if(c.grit)vf-=vf*RIM.drag*dt}
@@ -43,13 +45,14 @@ function drive(c,inp,dt){
   const drift=inp.hb&&Math.abs(vf)>6,auth=Math.max(.35,Math.min(1,Math.abs(vf)/6))*(vf<-.5?-1:1);
   c.yr=-c.steer*(drift?S.driftTurn:S.turn)*auth*(1-Math.abs(vf)/maxV*FEEL.speedSteer)*(slick?.3:1)*(1+FEEL.loadTurn*c.load);
   c.h+=c.yr*dt;c.h+=c.w*dt;c.w*=Math.exp(-(slick?1.2:FEEL.spinDamp)*dt);
-  let grip=drift?S.driftGrip:(Math.abs(c.steer)>.7&&vf>S.maxV*SURF.top*.7?S.grip*FEEL.cornerGrip:S.grip);
+  let grip=drift?S.driftGrip:(Math.abs(c.steer)>.7&&vf>S.maxV*SU.top*.7?S.grip*FEEL.cornerGrip:S.grip);
   if(c.knockT>0)grip*=FEEL.knockGrip;
-  grip*=SURF.grip*(1-FEEL.loadGrip*Math.max(0,c.load));
+  grip*=SU.grip*(1-FEEL.loadGrip*Math.max(0,c.load));
+  if(SU.fall)grip*=Math.max(SU.floor,1-SU.fall*Math.abs(vr)*Math.abs(vf)); // snow and ice: a slide at speed runs away
   if(HAND.help&&!drift){const ang=Math.atan2(Math.abs(vr),Math.abs(vf)+1)*57.2958;grip*=1+HAND.help*clamp((HAND.to-ang)/(HAND.to-HAND.from),0,1)} // Loose handling: a car going nearly straight still grips
   if(slick)grip=Math.min(grip,.5);
   // the tyres can only pull so hard: a big sideways slide (a shove, a landing, a flick) scrubs off at a steady rate
-  vr-=Math.sign(vr)*Math.min(Math.abs(vr)*Math.min(1,grip*dt),FEEL.tyreMu*G*SURF.grip*dt);
+  vr-=Math.sign(vr)*Math.min(Math.abs(vr)*Math.min(1,grip*dt),FEEL.tyreMu*G*(SU.mu??SU.grip)*dt);
   if(drift)vf-=vf*.3*dt;
   // drift boost: slide for a while, straighten up, get a kick
   if(!ownCars())c.charge=0; // the Mashed rules have no drift boost

@@ -16,7 +16,7 @@ const NETCFG={
   lost:5000,                                     // a guest that hears nothing from the host this long (ms) starts getting back in
   drop:10000,                                    // the host hands the cars of a device it has not heard from this long to CPU drivers
   retry:30000};                                  // how long a guest keeps trying to get back into the game
-const NETV=13,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
+const NETV=14,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
 const LOBBYKINDS=['open','password','local'];
 const net={role:null,kind:'',sig:null,pending:null,pick:null,form:false,code:'',name:'',lk:'open',pw:'',status:'',warn:false,busy:false,peers:new Map(),host:null,
   me:0,mid:0,seq:0,lastSeq:0,sendT:0,snapT:0,fxq:[],fresh:false,lobbyOk:false,joinT:0,ui:['','',''],
@@ -512,9 +512,9 @@ function netMsg(p,m){
   }else{
     switch(m.t){
       case'track':{const cp=m.cp;
-        if(!Array.isArray(cp)||cp.length<4||cp.length>40||!cp.every(q=>Array.isArray(q)&&q.length>=4&&q.length<=7&&q.slice(0,6).every(Number.isFinite)&&(q[6]===undefined||/^[owl]{2}$/.test(q[6]))&&Math.abs(q[0])<1000&&Math.abs(q[1])<1000))return;
+        if(!Array.isArray(cp)||cp.length<4||cp.length>40||!cp.every(q=>Array.isArray(q)&&q.length>=4&&q.length<=8&&q.slice(0,6).every(Number.isFinite)&&(q[6]===undefined||q[6]===0||/^[owl]{2}$/.test(q[6]))&&(q[7]===undefined||SURFKEYS.includes(q[7]))&&Math.abs(q[0])<1000&&Math.abs(q[1])<1000))return;
         const key=JSON.stringify([cp,m.shift|0,m.seed|0,m.id,m.meta||null]);if(key===net.trackKey&&curTrack)return; // same track as before (after getting back in)
-        const T=sampleLoop(cp.map(q=>[q[0],q[1],clamp(q[2],3,14),q[3]?1:0,clamp(q[4]||0,-12,30),clamp(q[5]||0,0,6),...(q[6]?[q[6]]:[])]));
+        const T=sampleLoop(cp.map(q=>[q[0],q[1],clamp(q[2],3,14),q[3]?1:0,clamp(q[4]||0,-12,30),clamp(q[5]||0,0,6),...(q[7]?[q[6]||0,q[7]]:q[6]?[q[6]]:[])]));
         if(T.n<50||T.n>4000)return;
         if(m.meta&&typeof m.meta==='object')T.meta={solid:!!m.meta.solid,...(Number.isFinite(m.meta.sea)?{sea:clamp(m.meta.sea,-30,10)}:{})}; // a low random track: its sea level and quay
         shiftLoop(T,((m.shift|0)%T.n+T.n)%T.n);T.seed=trackSeed=m.seed|0;trackId=TRACKMODES.includes(m.id)?m.id:trackMode;setTrack(T);net.trackKey=key;break}
