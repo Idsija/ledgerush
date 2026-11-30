@@ -299,7 +299,7 @@ test.describe('browser', { skip }, () => {
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
       const c = cars[0], m = c.mesh, out = { D: DMG }, hit = (dir, hard) => { bodyHit(c, c.x + Math.sin(c.h) * 2.4 * dir, c.z + Math.cos(c.h) * 2.4 * dir, hard); sync(1 / 60); };
-      const smoke = () => { let n = 0; const was = puff; puff = (...a) => { n++; return was(...a); }; for (let k = 0; k < 24; k++) sync(1 / 60); puff = was; return n; }; // puffs made in 0.4 s (a few come from tyres and the other car)
+      const smoke = () => { let n = 0; const was = puff; puff = (...a) => { n++; return was(...a); }; for (let k = 0; k < 24; k++) sync(.1); puff = was; return n; }; // puffs made in 24 frames of a tenth of a second: a frame makes one at the most, and frames this long leave little to chance
       const gone = () => m.loose.filter(p => !p.visible).map(p => p.userData.loose).sort().join();
       c.vx = c.vz = 0; m.pipes = null; cars[1].mesh.pipes = null; // no exhaust puffs
       out.fresh = { loose: m.loose.map(p => p.userData.loose).sort().join(), gone: gone(), smoke: smoke() };
@@ -313,8 +313,8 @@ test.describe('browser', { skip }, () => {
     assert.equal(r.fresh.loose, 'front,rear'); assert.equal(r.fresh.gone, '', 'a whole car has all its parts');
     assert.ok(r.tap.crumple < r.D.smoke && r.tap.gone === '' && r.tap.smoke <= r.fresh.smoke + 1, `a light knock dents and nothing more (${r.fresh.smoke} puffs before, ${r.tap.smoke} after)`);
     assert.ok(r.rear.rear >= r.D.off && r.rear.front === 0 && r.rear.gone === 'rear' && r.rear.flying >= 1, 'a hard hit on the tail knocks the rear part off, and only that');
-    assert.ok(r.rear.crumple >= r.D.smoke && r.rear.smoke > r.fresh.smoke + 3, `and the engine smokes (${r.rear.smoke} puffs)`);
-    assert.ok(r.front.gone === 'front,rear' && r.front.flying >= 2, 'a hard hit on the nose takes the front part too');
+    assert.ok(r.rear.crumple >= r.D.smoke && r.rear.smoke > r.fresh.smoke + 12, `and the engine smokes (${r.rear.smoke} puffs in 24 frames, ${r.fresh.smoke} from a whole car)`);
+    assert.ok(r.front.gone === 'front,rear' && r.front.flying >= 1, 'a hard hit on the nose takes the front part too'); // the rear part has landed by now
     assert.equal(r.landed, 0, 'the parts that flew off are gone after a moment');
     assert.deepEqual(r.reset, { crumple: 0, gone: '', dmg: 0 }, 'a fresh car is whole again');
     assert.deepEqual(page.errors, []);
@@ -1042,6 +1042,78 @@ test.describe('browser', { skip }, () => {
     assert.equal(r.slider, false); assert.equal(r.px, false);
     assert.ok(r.glow > .05 && Math.abs(r.glow - r.clean) < .12, `the picture is about as bright as the Clean one (${r.glow} against ${r.clean})`);
     assert.ok(r.night && r.forest && r.mountain && r.desert);
+    await page.close();
+  });
+
+  test('the page is set in one typeface with figures of one width, and so is the text drawn on the cars and over them', async () => {
+    const page = await race('classic', [0, 1, 2, 3], 'race');
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      say('Red wins!', 'Red +2 (8)'); toast('Blue knocked Green off!', CSS[1]); koCall(0, 1, 1);
+      const fam = e => getComputedStyle(e).fontFamily.split(',')[0].trim().replace(/["']/g, ''), els = [...document.querySelectorAll('h1, .tagline, #lobbyNote, button, kbd, .chip b, .chip .num, #big, #small, #toast, #ko b, #ko small, .rc-lbl, h2, th, td, .note')];
+      const links = [...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.href).filter(h => /fonts\.googleapis/.test(h));
+      return { n: els.length, faces: [...new Set(els.map(fam))], face: FACE.split(',')[0], links, families: links.map(h => (h.match(/family=/g) || []).length),
+        figures: [...new Set(els.map(e => getComputedStyle(e).fontVariantNumeric))], css: getComputedStyle(document.documentElement).getPropertyValue('--face').trim() };
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.n > 20); assert.deepEqual(r.faces, [r.face], 'every kind of text on the page is set in the one face');
+    assert.ok(r.css.startsWith(r.face), 'and it is the face the canvas text is drawn in');
+    assert.deepEqual(r.families, [1], `one family is asked for (${r.links})`); assert.ok(r.links[0].includes(r.face));
+    assert.deepEqual(r.figures, ['tabular-nums'], 'figures have one width everywhere, so clocks and scores stand still');
+    await page.close();
+  });
+
+  test('a knockout throws a three-line call-out: who did it, the car in its colour and how it went; a second takes its place and it clears by itself', async () => {
+    const page = await race('classic', [0, 1, 2, 3], 'race');
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const ko = $('ko'), now = () => ({ lines: [...ko.children].map(e => e.textContent), on: ko.classList.contains('on'), c: ko.style.getPropertyValue('--c'), by: ko.style.getPropertyValue('--by'), shown: getComputedStyle(ko).display !== 'none' });
+      const out = { css: CSS, before: now(), sent: [] }, oe = FX.out; FX.out = (...a) => { out.sent.push(a); oe(...a); };
+      eliminate(cars[2], false, false); out.behind = now();                                             // dropped off the back of the view
+      cars[0].falling = true; cars[0].fellBy = cars[1]; eliminate(cars[0], false, true); out.knocked = now(); // shoved over the edge by Blue
+      cars[3].falling = true; cars[3].fellBy = null; eliminate(cars[3], false, true); out.fell = now();   // went over by itself
+      FX.out = oe; FX.out(1, 2, -1); out.lives = now();                                                   // what a guest is told in a battle
+      for (let k = 0; k < Math.ceil(KOCALL.t / .25) + 1; k++) sync(.25); out.after = now();
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.equal(r.before.shown, false, 'nothing on the screen before a knockout');
+    assert.deepEqual(r.sent, [[2, 0, -1], [0, 1, 1], [3, 1, -1]], 'the seat, how it went and who did it go to every device');
+    assert.deepEqual(r.behind.lines, ['Out!', 'Yellow', 'Left behind']); assert.ok(r.behind.on && r.behind.shown); assert.equal(r.behind.c, r.css[2]);
+    assert.deepEqual(r.knocked.lines, ['Blue takes out', 'Red', 'Off the edge']); assert.equal(r.knocked.c, r.css[0]); assert.equal(r.knocked.by, r.css[1], 'the top line carries the colour of the car that did it');
+    assert.deepEqual(r.fell.lines, ['Out!', 'Green', 'Off the edge']);
+    assert.deepEqual(r.lives.lines, ['Out!', 'Blue', 'Out of lives']);
+    assert.equal(r.after.on, false, 'it is gone again after a moment');
+    await page.close();
+  });
+
+  test('the world moves: tree crowns sway and cloud shade drifts over the land by day, not at night or in the rain, and reduced motion keeps both still', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const lit = () => { sync(1 / 60); const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4 * 16); let sum = 0;
+        for (const [x, y] of [[.5, .5], [.45, .55], [.55, .45]]) { gl.readPixels(w * x | 0, h * y | 0, 4, 4, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let k = 0; k < 64; k += 4) sum += px[k] + px[k + 1] + px[k + 2]; }
+        return sum / (3 * 16 * 3 * 255); };
+      const crowns = () => { const o = []; scene.traverse(n => { if (n.isInstancedMesh && n.material.customProgramCacheKey && n.material.customProgramCacheKey() === 'sway') o.push(n.count); }); return o.length; };
+      const P = shadeGroup.children, out = { n: P.length, S: SHADE, day: { on: shadeGroup.visible, crowns: crowns(), amp: swayU.value.y } };
+      const t0 = swayU.value.x, x0 = P[0].position.x, z0 = P[0].position.z; worldTick(2);
+      out.moved = { t: swayU.value.x - t0, x: P[0].position.x - x0, z: P[0].position.z - z0 };
+      P[1].position.x = SHADE.box - 1; worldTick(1); out.wrapped = P[1].position.x;
+      calmView = true; const t1 = swayU.value.x, x1 = P[0].position.x; worldTick(2); out.calm = [swayU.value.x - t1, P[0].position.x - x1]; calmView = false;
+      for (const m of P) m.position.set(4000, SHADE.y, 4000); out.clear = lit(); P[0].position.set(camT.x, SHADE.y, camT.z); out.shaded = lit(); // a patch over the cars
+      setLook(2, 'rain'); out.rain = { on: shadeGroup.visible, amp: swayU.value.y }; setLook(2, 'clear'); setLook(1, 'night'); out.night = shadeGroup.visible;
+      setLook(1, 'day'); setLook(0, 'desert'); out.desert = { on: shadeGroup.visible, crowns: crowns() };
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.n >= 4 && r.day.on, 'patches of cloud shade by day'); assert.ok(r.day.crowns >= 2, 'the crowns of the trees are drawn with the wind in them');
+    assert.ok(r.moved.t > 1.5 && Math.abs(r.moved.x - 2 * r.S.wind[0]) < 1e-6 && Math.abs(r.moved.z - 2 * r.S.wind[1]) < 1e-6, 'the wind blows and the shade drifts with it');
+    assert.ok(r.wrapped < 0 && r.wrapped > -r.S.box, 'a patch that leaves on one side comes back on the other');
+    assert.deepEqual(r.calm, [0, 0], 'with reduced motion nothing moves');
+    assert.ok(r.shaded < r.clear * .95 && r.shaded > r.clear * .6, `under a patch the picture is dimmer, not dark (${r.clear} to ${r.shaded})`);
+    assert.equal(r.rain.on, false, 'no cloud shade under rain clouds'); assert.ok(r.rain.amp > r.day.amp, 'and more wind in the trees');
+    assert.equal(r.night, false, 'none at night');
+    assert.deepEqual(r.desert, { on: true, crowns: 0 }, 'a cactus stands stiff');
     await page.close();
   });
 
@@ -2307,6 +2379,30 @@ test.describe('browser', { skip }, () => {
     await page.reload(); await page.waitForFunction(() => window.__audio);
     assert.equal(await label(), 'Sound: off');
     assert.equal(await page.evaluate(() => __audio.mode), 'off');
+    await page.close();
+  });
+
+  test('every engine has a beat of its own, pops when its driver lifts off at high revs, and the sounds have a little room around them', async () => {
+    const page = await race('classic', [0, 1, 2, 3], 'race');
+    await page.keyboard.press('Shift'); // sound on
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      __audio.tick(1 / 60); const E = AU.eng, c = cars[0], C = ENGINE.crackle, out = { C, rev: !!AU.rev && AU.rev.gain.value };
+      out.voices = E.map(e => ({ id: e.c.spec.id, detune: e.b.detune.value, beat: !!e.lfo2 }));
+      // the car pulls for `pull` seconds and then slows at `dec` m/s2 for half a second, starting at v m/s
+      const run = (v, dec, pull = .4) => { const n0 = __audio.counts.crackle || 0, go = (acc, sec) => { for (let t = 0; t < sec; t += 1 / 60) { v += acc / 60; c.vf = v; c.vx = TX[c.idx] * v; c.vz = TZ[c.idx] * v; __audio.tick(1 / 60); } };
+        go(12, pull); go(dec, .5); return (__audio.counts.crackle || 0) - n0; };
+      const wait = sec => { for (let t = 0; t < sec; t += 1 / 60) __audio.tick(1 / 60); };
+      out.lift = run(36, -14); out.again = run(36, -14); wait(C.every); out.later = run(36, -14);
+      wait(C.every); out.coast = run(36, -2); wait(C.every); out.slow = run(8, -14);
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.rev > 0 && r.rev < .4, 'a little of every sound goes through the room');
+    assert.equal(r.voices.length, 4); assert.ok(r.voices.every(v => v.beat), 'a second, slower beat in every engine');
+    assert.equal(new Set(r.voices.map(v => v.detune)).size, 4, 'no two seats are tuned alike');
+    assert.equal(r.lift, 1, 'lifting off at speed pops once'); assert.equal(r.again, 0, `and not again within ${r.C.every} s`); assert.equal(r.later, 1);
+    assert.equal(r.coast, 0, 'easing off gently does not'); assert.equal(r.slow, 0, 'nor does lifting off at low revs');
     await page.close();
   });
 

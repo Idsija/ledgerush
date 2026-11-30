@@ -124,7 +124,7 @@ const callTex={},calls=[],CALLS={turbo:{name:'Turbo start',col:'#ffb020'},bog:{n
 function callName(k){
   if(callTex[k])return callTex[k];
   const it=ITEMS[k]||CALLS[k],W=512,H=128,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
-  g.font='900 76px Rubik, "Chakra Petch", Arial, sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
+  g.font='italic 800 76px '+FACE;g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
   const t=it.name.toUpperCase(),w=Math.min(W-28,g.measureText(t).width);
   g.lineWidth=16;g.strokeStyle='#1c1d20';g.strokeText(t,W/2,H/2+4,w);g.lineWidth=7;g.strokeStyle='#fffaf0';g.strokeText(t,W/2,H/2+4,w); // a cream edge on a dark one: the Oil slick's own colour is near black
   g.fillStyle=it.col;g.fillText(t,W/2,H/2+4,w);

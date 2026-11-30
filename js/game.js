@@ -365,4 +365,15 @@ function say(big,small){const b=$('big');
     b.classList.remove('bump','land');if(big){void b.offsetWidth;b.classList.add(cd?'bump':'land')}}
   $('small').textContent=small}
 let toastT=0;function toast(t,css){const e=$('toast');e.textContent=t;e.style.color=css;e.style.opacity=1;toastT=1.6}
+// The knockout call-out: three big lines across the screen when a car is out of the round (in battle: out of the match).
+// Who sent it off, the name of the car in its own colour, and how it went. why: 0 left behind, 1 off the edge,
+// 2 out of lives. by: the seat of the car that knocked it off the road, or -1. A second knockout takes the place of the first.
+const KOCALL={t:1.7,why:['Left behind','Off the edge','Out of lives']};
+let koT=0;
+function koCall(slot,why=0,by=-1){
+  if(!NAMES[slot])return;const e=$('ko'),[top,name,how]=e.children,did=NAMES[by]&&by!==slot;
+  top.textContent=did?NAMES[by]+' takes out':'Out!';name.textContent=NAMES[slot];how.textContent=KOCALL.why[why]||KOCALL.why[0];
+  e.style.setProperty('--c',CSS[slot]);e.style.setProperty('--by',did?CSS[by]:CSS[slot]);
+  e.classList.remove('on');void e.offsetWidth;e.classList.add('on');koT=KOCALL.t; // off and on again restarts the throw
+}
 

@@ -25,7 +25,12 @@ function audioUnlock(){
       AU.mus=ctx.createGain();AU.mus.connect(AU.out);
       const len=ctx.sampleRate*2,buf=ctx.createBuffer(1,len,ctx.sampleRate),d=buf.getChannelData(0);
       for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
-      AU.noise=buf;soundMode(AU.mode);
+      AU.noise=buf;
+      // a little room on everything but the music: a short tail made from the same noise, fading out, a touch different left and right
+      {const n=ctx.sampleRate*REVERB.len|0,ir=ctx.createBuffer(2,n,ctx.sampleRate),cv=ctx.createConvolver(),send=ctx.createGain();
+        for(let ch=0;ch<2;ch++){const o=ir.getChannelData(ch),off=ch*7919;for(let i=0;i<n;i++)o[i]=d[(i+off)%len]*Math.pow(1-i/n,REVERB.decay)}
+        cv.buffer=ir;send.gain.value=REVERB.send;AU.sfx.connect(send);send.connect(cv);cv.connect(AU.out);AU.rev=send}
+      soundMode(AU.mode);
     }
     if(AU.ctx.state==='suspended'&&!document.hidden)AU.ctx.resume();
   }catch(e){}
@@ -155,37 +160,63 @@ for(const[name,snd]of[['sparks','hit'],['tink','tink'],['mine','mine'],['splat',
 
 // ---------- engines and tyres: one running voice per car ----------
 const ENG_PITCH={rally:1,dart:1.2,hauler:.75,slider:.92};
+// What gives an engine a character of its own (ENGINE), and the room around every sound but the music (REVERB).
+//   lump     how uneven each car's engine runs: a second, slower beat on top of the first, deeper for the big engines
+//   detune   cents between the two tones of an engine, a little different for every seat, so two cars of a kind do not sound as one
+//   crackle  lifting off at high revs pops in the exhaust: `pops` bangs (at the least and at the most) over `over` seconds, when a
+//            car that was pulling within the last `after` seconds slows by more than `lift` m/s2 above `revs` of its top speed,
+//            and not again within `every` seconds. `level` against the engine's own loudness.
+const ENGINE={lump:{rally:.16,dart:.08,hauler:.3,slider:.22},detune:7,
+  crackle:{pops:[3,6],over:.42,after:.5,lift:-6,revs:.55,every:1.6,level:1.5}};
+const REVERB={send:.16,len:1.1,decay:2.6};
+const audRnd=mulberry(4177); // chances that only shape a sound come from a stream of their own, so sound never changes a seeded round
 function engineFor(c){
   const x=AU.ctx,t=x.currentTime,f=55*(ENG_PITCH[c.spec.id]||1);
-  const a=x.createOscillator(),b=x.createOscillator(),lfo=x.createOscillator(),lg=x.createGain(),am=x.createGain(),lp=x.createBiquadFilter(),g=x.createGain();
-  a.type='sawtooth';b.type='square';lfo.type='sine';
-  a.frequency.value=f;b.frequency.value=f/2;lfo.frequency.value=f/3;
+  const a=x.createOscillator(),b=x.createOscillator(),lfo=x.createOscillator(),lfo2=x.createOscillator(),lg=x.createGain(),lg2=x.createGain(),am=x.createGain(),lp=x.createBiquadFilter(),g=x.createGain();
+  a.type='sawtooth';b.type='square';lfo.type='sine';lfo2.type='sine';
+  a.frequency.value=f;b.frequency.value=f/2;lfo.frequency.value=f/3;lfo2.frequency.value=f/4;
+  b.detune.value=(c.slot-1.5)*ENGINE.detune;
   lp.type='lowpass';lp.frequency.value=500;lp.Q.value=2;
-  lg.gain.value=.35;am.gain.value=.65;g.gain.value=0;
-  lfo.connect(lg);lg.connect(am.gain);a.connect(lp);b.connect(lp);lp.connect(am);am.connect(g);
+  lg.gain.value=.35;lg2.gain.value=ENGINE.lump[c.spec.id]||.15;am.gain.value=.65;g.gain.value=0;
+  lfo.connect(lg);lg.connect(am.gain);lfo2.connect(lg2);lg2.connect(am.gain);a.connect(lp);b.connect(lp);lp.connect(am);am.connect(g);
   // tyre squeal: looped noise through a narrow band
   const n=x.createBufferSource(),bp=x.createBiquadFilter(),ng=x.createGain();
   n.buffer=AU.noise;n.loop=true;bp.type='bandpass';bp.frequency.value=1500+c.slot*120;bp.Q.value=9;ng.gain.value=0;
   n.connect(bp);bp.connect(ng);
   const p=x.createStereoPanner?x.createStereoPanner():null,dest=p||AU.sfx;
   g.connect(dest);ng.connect(dest);if(p)p.connect(AU.sfx);
-  for(const o of[a,b,lfo,n])o.start(t);
-  return{c,f,a,b,lfo,lp,g,ng,p,stop(){try{for(const o of[a,b,lfo,n])o.stop();g.disconnect();ng.disconnect();if(p)p.disconnect()}catch(e){}}};
+  for(const o of[a,b,lfo,lfo2,n])o.start(t);
+  return{c,f,a,b,lfo,lfo2,lp,g,ng,p,dest,vf:c.vf||0,acc:0,hot:-9,pop:-9,stop(){try{for(const o of[a,b,lfo,lfo2,n])o.stop();g.disconnect();ng.disconnect();if(p)p.disconnect()}catch(e){}}};
 }
-function engines(){
+// the pops of an engine on the overrun: a few short bangs of noise from that car's place in the picture
+function crackle(e,lvl){
+  sndCount('crackle');
+  const x=AU.ctx,t=x.currentTime,C=ENGINE.crackle,n=C.pops[0]+Math.floor(audRnd()*(C.pops[1]-C.pops[0]+1));
+  for(let k=0;k<n;k++){
+    const at=t+.02+audRnd()*C.over,src=x.createBufferSource(),bp=x.createBiquadFilter(),g=x.createGain(),v=lvl*(.5+audRnd()*.5);
+    src.buffer=AU.noise;bp.type='bandpass';bp.frequency.value=(500+audRnd()*900)*(e.f/55);bp.Q.value=1.4;
+    g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(v,at+.003);g.gain.exponentialRampToValueAtTime(.0001,at+.05+audRnd()*.05);
+    src.connect(bp);bp.connect(g);g.connect(e.dest);src.start(at,audRnd()*1.8,.14);
+  }
+}
+function engines(dt=0){
   if(AU.engCars!==cars){for(const e of AU.eng)e.stop();AU.eng=[];AU.engCars=cars;
     if(AU.ctx)AU.eng=cars.map(engineFor)}
   const x=AU.ctx,t=x.currentTime,run=state!=='lobby'&&state!=='cuptable'&&!(state==='matchover'&&!winnerShot());
-  const mineN=cars.filter(c=>c.mine).length;
+  const mineN=cars.filter(c=>c.mine).length,C=ENGINE.crackle;
   for(const e of AU.eng){const c=e.c;
     const on=run&&c.alive&&!c.crashed&&c.mesh.root.visible,h=on?hear(c.x,c.z,c.y):H1;
     const sp=Math.hypot(c.vx,c.vz)/c.spec.maxV+(c.wind||0)*.5,air=c.y-c.gy>.3||c.falling,boost=boosted(c); // wind: revving on the grid
     const r=clamp(sp,0,1.4),fr=e.f*(1+r*2.1+(air?.35:0)+(boost?.25:0));
-    e.a.frequency.setTargetAtTime(fr,t,.06);e.b.frequency.setTargetAtTime(fr/2,t,.06);e.lfo.frequency.setTargetAtTime(fr/3,t,.06);
+    e.a.frequency.setTargetAtTime(fr,t,.06);e.b.frequency.setTargetAtTime(fr/2,t,.06);e.lfo.frequency.setTargetAtTime(fr/3,t,.06);e.lfo2.frequency.setTargetAtTime(fr/4,t,.06);
     e.lp.frequency.setTargetAtTime(350+r*1500+(boost?900:0),t,.08);
     // this device's players are the ones you listen to; others sit lower in the mix
-    const lvl=on?(c.mine?.085/Math.sqrt(Math.max(1,mineN)):.03)*(.55+.45*Math.min(1,r*1.5))*(c.falling?.5:1)*h.g:0;
+    const loud=on?(c.mine?.085/Math.sqrt(Math.max(1,mineN)):.03)*(c.falling?.5:1)*h.g:0,lvl=loud*(.55+.45*Math.min(1,r*1.5));
     e.g.gain.setTargetAtTime(lvl,t,.05);
+    // lifting off: the car was pulling a moment ago and now slows, high in its revs
+    if(dt>0){e.acc+=(clamp(((c.vf||0)-e.vf)/dt,-90,90)-e.acc)*Math.min(1,dt*10);e.vf=c.vf||0;e.clock=(e.clock||0)+dt;
+      if(e.acc>5)e.hot=e.clock;
+      if(on&&state==='race'&&!air&&e.acc<C.lift&&e.clock-e.hot<C.after&&r>C.revs&&e.clock-e.pop>C.every){e.pop=e.clock;crackle(e,loud*C.level)}}
     const slide=on&&!air&&c.overRoad!==false?clamp(((c.slip||0)-5)/12,0,1)+(c.slickT>0?.4:0):0;
     e.ng.gain.setTargetAtTime(Math.min(1,slide)*(c.mine?.07:.035)*h.g,t,.04);
     if(e.p)e.p.pan.setTargetAtTime(clamp(h.p,-1,1),t,.05);
@@ -204,7 +235,7 @@ function rainSound(){
 }
 function audioTick(dt){
   if(ready())rainSound();else if(AU.rain&&AU.mode==='off'){try{AU.rain.n.stop()}catch(e){}AU.rain=null}
-  if(ready())engines();else if(AU.eng.length&&AU.mode==='off'){for(const e of AU.eng)e.stop();AU.eng=[];AU.engCars=null}
+  if(ready())engines(dt);else if(AU.eng.length&&AU.mode==='off'){for(const e of AU.eng)e.stop();AU.eng=[];AU.engCars=null}
   // the countdown, GO, and the end of a round or match
   const st=state;
   if(st==='countdown'){const n=Math.ceil(timer);if(AU.st!=='countdown'||n!==AU.cd){if(n>0&&n<=3)sfx('count',H1,0);AU.cd=n}}

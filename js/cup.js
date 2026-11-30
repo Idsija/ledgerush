@@ -60,7 +60,7 @@ function cupPodium(order){
   });
   podiumMesh();
 }
-const podTex=n=>canvasTex(64,(g,S)=>{g.fillStyle='#e3c592';g.fillRect(0,0,S,S);g.fillStyle='#2b2622';g.font='bold 44px Bungee,Impact,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(String(n),S/2,S/2+3)});
+const podTex=n=>canvasTex(64,(g,S)=>{g.fillStyle='#e3c592';g.fillRect(0,0,S,S);g.fillStyle='#2b2622';g.font='800 44px '+FACE;g.textAlign='center';g.textBaseline='middle';g.fillText(String(n),S/2,S/2+3)});
 let podMats=null;
 function podiumMesh(){
   if(podMesh){scene.remove(podMesh);podMesh=null}
