@@ -1844,6 +1844,31 @@ test.describe('browser', { skip }, () => {
     assert.deepEqual(bad, []);
   });
 
+  test('in battle a point-the-way view turns with the road, so it stays behind a car going round the track', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'battle', 'lr2-battle': 120 } });
+    const r = await page.evaluate(() => {
+      const out = {};
+      for (const tr of Object.keys(TRACKS)) {
+        if (state !== 'lobby') toLobby();
+        trackMode = tr; rollTrack();
+        slots = [{ src: 'cpu0', car: 0, mode: 'point' }, { src: 'cpu1', car: 1, mode: 'turn' }]; startMatch();
+        cars[0].mine = true; setViews(); for (const w of views) if (w.car) w.yaw = w.car.h; // a CPU driver stands in for the player
+        const v = views.find(w => w.car === cars[0]); __game.sim(3.3); let ok = 0, n = 0;
+        for (let k = 0; k < 120; k++) {
+          __game.sim(.25); const c = v.car;
+          if (!c.alive || c.falling || c.crashed || Math.hypot(c.vx, c.vz) < 8) continue;
+          n++; if (Math.abs(wrapA(Math.atan2(c.vx, c.vz) - v.yaw)) < Math.PI / 3) ok++;
+        }
+        out[tr] = ok / n;
+      }
+      return out;
+    });
+    // a view that held one heading for the whole match managed 18 to 61% here
+    for (const [tr, share] of Object.entries(r)) assert.ok(share > .85, `${tr}: the view faces within 60 degrees of the car ${(share * 100).toFixed(0)}% of the time`);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
   // ---------- touch ----------
   test('a touch seat joins with point-the-way steering, and the stick and buttons drive it', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'practice' } });
