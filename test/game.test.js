@@ -1143,6 +1143,33 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('the road, the land and the rock carry a surface made in code, tufts and stones lie beside the road, and the Glow look shades where things meet', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'glow' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      sync(1 / 60);
+      const out = { ok: detailOK(), names: Object.keys(detailTex).sort(), px: detailTex.grass.image.width, phong: [roadMat, edgeMat, ground.material].every(m => m.isMeshPhongMaterial) };
+      const d = detailTex.asphalt.image.data; let lo = 255, hi = 0; for (let i = 3; i < d.length; i += 4) { lo = Math.min(lo, d[i]); hi = Math.max(hi, d[i]); } out.relief = hi - lo;
+      const top = () => Object.keys(detailTex).find(k => detailTex[k] === landU.uDetTop.value), litter = () => sceneryGroup.children.filter(o => o.isInstancedMesh && o.geometry === tuftG).reduce((n, o) => n + o.count, 0);
+      out.day = [top(), litter()]; out.shineDry = roadU.uDetS.value.y;
+      setTheme('desert/day/clear'); out.desert = [top(), litter()];
+      setTheme('valley/day/snow'); out.snow = [top(), litter()];
+      setTheme('valley/day/rain'); out.shineWet = roadU.uDetS.value.y;
+      const u = glowMat.uniforms; sync(1 / 60);
+      out.ao = [u.ao.value, GLOW.ao, u.dep.value === glowRT.depthTexture];
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.equal(r.ok, true); assert.deepEqual(r.names, ['asphalt', 'grass', 'rock', 'sand', 'snow']); assert.equal(r.px, 256);
+    assert.ok(r.phong, 'lit per pixel, so the relief shows');
+    assert.ok(r.relief > 120, `the asphalt has real relief (${r.relief})`);
+    assert.equal(r.day[0], 'grass'); assert.equal(r.desert[0], 'sand'); assert.equal(r.snow[0], 'snow');
+    assert.ok(r.day[1] > 500, `tufts beside the road (${r.day[1]})`); assert.ok(r.desert[1] > 0 && r.desert[1] < r.day[1], 'fewer in the desert'); assert.equal(r.snow[1], 0, 'none in the snow');
+    assert.ok(r.shineWet > r.shineDry * 2, 'a wet road shines more');
+    assert.ok(r.ao[0] === r.ao[1] && r.ao[1] > 0 && r.ao[2], 'the Glow look shades from the depth of the picture');
+    await page.close();
+  });
+
   test('an open edge has a glowing rim and a strip of grit that slows a car; walls, land edges and crossroads have neither', async () => {
     const page = await race('classic', [0]);
     const r = await page.evaluate(() => {
