@@ -33,7 +33,7 @@ const ACHS=[
   {id:'ko50',     name:'Demolition crew',    does:'Knock rivals off 50 times.',             goal:50, of:d=>d.tot.kos},
   {id:'pancake',  name:'Pancake',            does:'Crash onto the cardboard terrace.'},
   {id:'splash',   name:'Splashdown',         does:'Land in the river.'},
-  {id:'offscreen',name:'Out of the picture', does:'Get left behind off screen.'},
+  {id:'offscreen',name:'Out of the picture', does:'Fall too far behind the leader.'},
   {id:'quick',    name:'That was quick',     does:'Fall off within 3 seconds of the start.'},
   {id:'dummy',    name:'Crash test dummy',   does:'Crash 100 times.',                       goal:100, of:d=>d.tot.deaths},
   {id:'survive',  name:'Survivor',           does:'Stay on the road for 60 seconds in one go (classic or battle).'},
@@ -182,7 +182,7 @@ function runStats(c,dt){
   if(c.slip>5&&c.vf>12&&c.slickT<=0&&c.y-c.gy<=.15){c.drT+=dt;c.drGap=.2}
   else if(c.drT>0&&(c.drGap-=dt)<=0){if(c.drT>.5)sev(c,'drift',c.drT*1000);c.drT=0}
 }
-// a car's run ended (it fell, or was left off screen): one crash, plus a knock-off for whoever pushed it
+// a car's run ended (it fell, or was left behind): one crash, plus a knock-off for whoever pushed it
 function statsDeath(c,kind){
   if(c.crate||c.dead||state!=='race')return;
   c.dead=true;
@@ -234,7 +234,7 @@ function renderRecs(){
   }else{
     const hm=ms=>{const m=Math.round(ms/60000);return Math.floor(m/60)+' h '+(m%60)+' min'};
     const rows=[['Matches played',T.matches],['Matches won',T.wins],['Rounds won (classic)',T.roundWins],['Laps finished',T.laps],
-      ['Crashes',`${T.deaths} <span class="dim">(${T.pancake} on the terrace, ${T.splash} in the river, ${T.offscreen} off screen)</span>`],
+      ['Crashes',`${T.deaths} <span class="dim">(${T.pancake} on the terrace, ${T.splash} in the river, ${T.offscreen} left behind)</span>`],
       ['Knock-offs',T.kos],['Power-ups used',T.items],['Gems picked up',T.gems],['Assist saves',T.saves],
       ['Distance driven',(T.dist/1000).toFixed(1)+' km'],['Time driving',hm(T.time)],['Random tracks raced',SD.seeds.length],['Network games',T.net],
       ['Wins by car',SPECS.map(s=>s.name+' '+(SD.carWins[s.id]||0)).join(' · ')]];

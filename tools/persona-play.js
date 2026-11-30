@@ -145,7 +145,7 @@ async function run(browser, url, P) {
   while (t < total) {
     await sim(.25); t += .25;
     const s = await page.evaluate(h => ({ state, rt: roundTime, mesg: $('big').textContent + ' | ' + $('small').textContent,
-      cars: cars.map(c => ({ src: c.src, name: NAMES[c.slot], spec: c.spec.name, alive: c.alive, falling: c.falling, crashed: c.crashed, off: c.off, offT: c.offT, item: c.item, lap: c.lap, prog: c.prog, sp: Math.hypot(c.vx, c.vz), points: c.points, score: c.score, crashes: c.crashes, kos: c.kos, water: !!c.inWater, hitBy: c.hitBy ? NAMES[c.hitBy.slot] : null, hitAt: c.hitAt, idx: c.idx, safe: c.safe, y: +c.y.toFixed(1), gy: +c.gy.toFixed(1) })),
+      cars: cars.map(c => ({ src: c.src, name: NAMES[c.slot], spec: c.spec.name, alive: c.alive, falling: c.falling, crashed: c.crashed, off: c.off, left: c.left, item: c.item, lap: c.lap, prog: c.prog, sp: Math.hypot(c.vx, c.vz), points: c.points, score: c.score, crashes: c.crashes, kos: c.kos, water: !!c.inWater, hitBy: c.hitBy ? NAMES[c.hitBy.slot] : null, hitAt: c.hitAt, idx: c.idx, safe: c.safe, y: +c.y.toFixed(1), gy: +c.gy.toFixed(1) })),
       hunted: missiles.filter(p => !p.missed).map(p => NAMES[p.t.slot]), rings: mortars.length, tag: [...document.querySelectorAll('#tags .tag.open')].map(e => e.innerText).join(' / ') }), human);
     for (const c of s.cars) {
       const p = prev[c.src] || {}; const me = human.includes(c.src);

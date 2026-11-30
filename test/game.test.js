@@ -233,7 +233,7 @@ test.describe('browser', { skip }, () => {
     }
   });
 
-  test('a round restarts on a straight stretch with the view straight behind the grid, and lifts gently after GO', async () => {
+  test('a round restarts on a straight stretch with the view straight behind the grid, low and close with every car in it', async () => {
     for (const track of ['classic', 'leap', 'pier']) {
       const page = await race(track, [0, 1, 2, 3], 'race', { 'lr2-theme': 'day' });
       const r = await page.evaluate(() => {
@@ -245,16 +245,108 @@ test.describe('browser', { skip }, () => {
         }
         startRound(0); const at0 = lastBase;
         while (state === 'countdown') { update(STEP); frameCamera(STEP); }
+        // at GO the view sits where the gap between the front and the back of the grid puts it, and shows all four cars
+        const gap = Math.max(...cars.map(a => Math.max(...cars.map(b => Math.hypot(a.x - b.x, a.z - b.z))))) / CAM.len;
+        const go = camD, want = zoomDist(CAM.gap * gap), tilt = tiltFor(camD) / DEG; aimCamera(STEP);
+        const seen = cars.every(c => { const v = new THREE.Vector3(c.x, c.y + .6, c.z).project(camera); return Math.abs(v.x) < 1 && Math.abs(v.y) < 1; });
         const D = []; for (let k = 0; k < 3; k++) { for (let t = 0; t < 1; t += STEP) { update(STEP); frameCamera(STEP); } D.push(camD); }
-        return { worst: worst * 180 / Math.PI, far, fwd, at0, D, grid: CAM.grid, base: CAM.base, search: START.search };
+        return { worst: worst * 180 / Math.PI, far, fwd, at0, go, want, tilt, seen, D, lo: zoomDist(CAM.floor), hi: zoomDist(10), search: START.search };
       });
       assert.ok(r.worst < 18, `${track}: no car on a restart grid faces more than ${r.worst.toFixed(0)} degrees off the view`);
       assert.ok(r.far <= r.search && r.fwd <= 80, `${track}: the grid only moves back (${r.far}), or forward off a crossing (${r.fwd})`);
       assert.equal(r.at0, 0, `${track}: the first round still starts under the gantry`);
-      assert.ok(r.D[0] > r.grid && r.D[0] < r.base - 6 && r.D[2] >= r.base - 1, `${track}: the view lifts over a few seconds: ${r.D.map(d => d.toFixed(0))}`);
+      assert.ok(Math.abs(r.go - r.want) < .5 && r.tilt < 35, `${track}: at GO the view is ${r.go.toFixed(1)} m away (the grid's gap asks for ${r.want.toFixed(1)}), ${r.tilt.toFixed(0)} degrees down`);
+      assert.ok(r.seen, `${track}: every car on the grid is in the picture`);
+      assert.ok(r.D.every(d => d >= r.lo - .01 && d <= r.hi + .01), `${track}: after GO the view stays between its tightest and its widest: ${r.D.map(d => d.toFixed(0))}`);
       assert.deepEqual(page.errors, []);
       await page.close();
     }
+  });
+
+  test('the shared view looks at the middle of the first and the last car and zooms by the gap between them', async () => {
+    const page = await race('pier', [0, 1], 'race', { 'lr2-theme': 'day' });
+    const r = await page.evaluate(() => {
+      __game.sim(3.5); readInput = () => ({ thr: 0, steer: 0, hb: false, item: false });
+      let i = 0; // a long straight
+      for (let k = 60; k < N && !i; k++) { let ok = true; for (let d = -30; d <= 90; d++) if (Math.abs(TX[wrapI(k + d)] - TX[k]) > .01 || Math.abs(TZ[wrapI(k + d)] - TZ[k]) > .01) ok = false; if (ok) i = k; }
+      const [a, b] = cars, out = { i, shots: [] };
+      for (const lengths of [1, 5, 12]) {
+        const n = Math.round(lengths * CAM.len / SPACING);
+        for (let t = 0; t < 6; t += STEP) { place(a, i + n, 0, 0); place(b, i, 0, 0); update(STEP); }
+        const gap = Math.hypot(a.x - b.x, a.z - b.z) / CAM.len, z = Math.min(10, Math.max(CAM.floor, CAM.gap * gap));
+        aimCamera(STEP);
+        const on = c => { const v = new THREE.Vector3(c.x, c.y + .6, c.z).project(camera); return Math.abs(v.x) < 1 && Math.abs(v.y) < 1; };
+        out.shots.push({ lengths, z, D: camD, wantD: zoomDist(z), tilt: tiltFor(camD) / DEG, wantTilt: CAM.pitch + 5 * z - 5,
+          ahead: ((camT.x - (a.x + b.x) / 2) * TX[i] + (camT.z - (a.z + b.z) / 2) * TZ[i]) / CAM.len, wantAhead: CAM.ahead * (1 - z / 5),
+          seen: on(a) && on(b), alive: a.alive && b.alive });
+      }
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.i > 0, 'the pier has a long straight');
+    for (const v of r.shots) {
+      const at = `${v.lengths} car lengths apart (zoom ${v.z.toFixed(1)})`;
+      assert.ok(v.alive && v.seen, `${at}: both cars are in the race and in the picture`);
+      assert.ok(Math.abs(v.D - v.wantD) < .3, `${at}: the camera is ${v.D.toFixed(1)} m away, the rule says ${v.wantD.toFixed(1)}`);
+      assert.ok(Math.abs(v.tilt - v.wantTilt) < .5, `${at}: it looks down ${v.tilt.toFixed(1)} degrees, the rule says ${v.wantTilt.toFixed(1)}`);
+      assert.ok(Math.abs(v.ahead - v.wantAhead) < .15, `${at}: it looks ${v.ahead.toFixed(2)} car lengths past the middle, the rule says ${v.wantAhead.toFixed(2)}`);
+    }
+    assert.ok(r.shots[0].D < 22 && r.shots[0].tilt < 16, 'together, the view is low and close');
+    assert.ok(r.shots[2].D > 50 && r.shots[2].tilt > 50, 'far apart, it is high and wide');
+    assert.ok(r.shots[0].ahead > 1.5 && r.shots[2].ahead < -1.5, 'it looks ahead of a tight pack and back over a stretched one');
+    await page.close();
+  });
+
+  test('classic: a car that falls 12.5 car lengths behind the leader is out on the spot, its badge warns before, Assist gets a little more room', async () => {
+    const page = await race('pier', [0, 1, 2], 'race', { 'lr2-theme': 'day' });
+    const r = await page.evaluate(() => {
+      __game.sim(3.5); readInput = () => ({ thr: 0, steer: 0, hb: false, item: false });
+      let i = 0;
+      for (let k = 60; k < N && !i; k++) { let ok = true; for (let d = -30; d <= 90; d++) if (Math.abs(TX[wrapI(k + d)] - TX[k]) > .01 || Math.abs(TZ[wrapI(k + d)] - TZ[k]) > .01) ok = false; if (ok) i = k; }
+      const [a, b, c] = cars, n = L => Math.round(L * CAM.len / SPACING), behind = o => Math.hypot(o.x - a.x, o.z - a.z);
+      const put = (lb, lc) => { place(a, i + 70, 0, 0); place(b, i + 70 - n(lb), 0, 0); place(c, i + 70 - n(lc), 0, 0); update(STEP); };
+      const out = { lim: outAt(b), assistLim: 0 };
+      put(8, 13); out.fence = { alive: c.alive, warned: c.off, up: fenceUp() }; // 13 lengths back, but the start fence still stands
+      roundTime = START.fenceT + .1;
+      put(8, 10); out.warn = { b: b.off, c: c.off, left: c.left, want: out.lim - behind(c), alive: c.alive };
+      c.assist = true; out.assistLim = outAt(c);
+      put(8, 13); out.assist = { alive: c.alive, warned: c.off }; // an assisted car is still in at 13 lengths
+      c.assist = false;
+      put(8, 12.2); out.near = c.alive;
+      put(8, 12.8); out.gone = { c: c.alive, b: b.alive, a: a.alive, pts: cars.map(o => o.points), state };
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(Math.abs(r.lim - 12.5 * 4.3) < 1e-9 && Math.abs(r.assistLim / r.lim - 1.2) < 1e-9, `a car is out at ${r.lim} m, an assisted one at ${r.assistLim}`);
+    assert.deepEqual(r.fence, { alive: true, warned: false, up: true }, 'nobody is out while the start fence stands');
+    assert.ok(!r.warn.b && r.warn.c && r.warn.alive, 'the badge shows from seven tenths of the distance, not before');
+    assert.ok(Math.abs(r.warn.left - r.warn.want) < .01 && r.warn.left > 5 && r.warn.left < 15, `the badge counts the metres left: ${r.warn.left}`);
+    assert.deepEqual(r.assist, { alive: true, warned: true });
+    assert.equal(r.near, true, 'just inside the distance the car is still racing');
+    assert.deepEqual([r.gone.c, r.gone.b, r.gone.a], [false, true, true], 'past it the car is out at once, the others race on');
+    assert.deepEqual(r.gone.pts, [4, 4, 3]); assert.equal(r.gone.state, 'race');
+    await page.close();
+  });
+
+  test('house rules: Extras is off unless picked, is kept and sent to guests, and brings the late-round squeeze of the view back', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-track': 'pier', 'lr2-mode': 'race' } });
+    const r = await page.evaluate(() => {
+      const eb = document.getElementById('extrab'), out = { first: eb.textContent, hidden: eb.hidden, msg0: netLobbyMsg({ no: 0 }).ex };
+      const late = () => { for (let k = 0; k < 4; k++) join('cpu' + k); quickStart(); __game.sim(3.5); readInput = () => ({ thr: 0, steer: 0, hb: false, item: false });
+        roundTime = CAM.close.after + 8; update(STEP); const cap = camCap, lim = outAt(cars[0]); roundTime = 999; update(STEP); const least = camCap; toLobby(); return { cap, lim, least }; };
+      out.off = late();
+      eb.click(); out.names = eb.textContent; out.saved = localStorage.getItem('lr2-extras'); out.msg = netLobbyMsg({ no: 0 }).ex;
+      out.on = late();
+      gameMode = 'trial'; renderSlots(); out.hiddenInTrial = eb.hidden; gameMode = 'battle'; renderSlots(); out.hiddenInBattle = eb.hidden;
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.equal(r.first, 'ExtrasOff'); assert.equal(r.hidden, false); assert.equal(r.msg0, 'off');
+    assert.deepEqual(r.off, { cap: 10, lim: 12.5 * 4.3, least: 10 }, 'without Extras the view never closes in');
+    assert.equal(r.names, 'ExtrasOn'); assert.equal(r.saved, '"on"'); assert.equal(r.msg, 'on');
+    assert.ok(Math.abs(r.on.cap - 8) < .01 && Math.abs(r.on.lim - 10 * 4.3) < .1 && r.on.least === 4, `with Extras the highest zoom comes down late in a round: ${JSON.stringify(r.on)}`);
+    assert.ok(r.hiddenInTrial && r.hiddenInBattle, 'the button only shows where it does something');
+    await page.close();
   });
 
   test('a low random track sits at sea level on a quay, tells guests so, and a high one stands over the valley as before', async () => {
@@ -328,7 +420,7 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('classic: a start fence holds the open edges ahead of the grid until it sinks away, and nobody is counted off screen meanwhile', async () => {
+  test('classic: a start fence holds the open edges ahead of the grid until it sinks away, and nobody is out for falling behind meanwhile', async () => {
     const page = await race('ridge', [0, 1, 2, 3], 'race');
     const r = await page.evaluate(() => {
       const fenced = []; for (let k = 0; k < START.fence / SPACING; k++) { const j = wrapI(lastBase + k); if (!RAIL[j] && !CROSS[j]) fenced.push(j); }
@@ -342,19 +434,19 @@ test.describe('browser', { skip }, () => {
       // a car far behind stays in the race while the fence stands
       const back = cars[1]; place(back, lastBase - 160, 0); back.vx = back.vz = 0;
       for (let t = 0; t < 3; t += STEP) { update(STEP); back.vx = back.vz = 0; aimCamera(STEP); }
-      const backIn = back.alive, offT = back.offT;
+      const backIn = back.alive, warned = back.off;
       while (roundTime < START.fenceT + .1) { update(STEP); aimCamera(STEP); }
       const after = fenceAt(k);
       for (let t = 0; t < .6; t += STEP) sync(STEP);
       place(c, k, .8); c.vx = NX[k] * 25; c.vz = NZ[k] * 25;
       let fellAfter = false; for (let t = 0; t < .5; t += STEP) { track(c, STEP); if (c.falling) fellAfter = true; }
-      return { n: fenced.length, rows, fenceOn, mesh, fell, backIn, offT, after, gone: !fenceMesh || !fenceMesh.visible, fellAfter };
+      return { n: fenced.length, rows, fenceOn, mesh, fell, backIn, warned, after, gone: !fenceMesh || !fenceMesh.visible, fellAfter };
     });
     assert.ok(r.n > 20, 'ridge has open edges after the start line');
     assert.equal(r.rows, 4);
     assert.ok(r.fenceOn && r.mesh, 'the fence stands at GO and is drawn');
     assert.equal(r.fell, false, 'the fence holds a car sliding out');
-    assert.ok(r.backIn && r.offT === 0, 'no off-screen countdown while the fence stands');
+    assert.ok(r.backIn && !r.warned, 'nobody is out, or warned, for falling behind while the fence stands');
     assert.ok(!r.after && r.gone, 'the fence sinks away after START.fenceT');
     assert.equal(r.fellAfter, true, 'after that the edge is open again');
     await page.close();
@@ -717,7 +809,7 @@ test.describe('browser', { skip }, () => {
       const camSame = JSON.stringify(CAM) === JSON.stringify(CAM_BASE);
       const out = { camSame, theme: __game.theme, look: __game.look, toy: document.body.classList.contains('toy'), inst: inst > 2, toyCars, floor, wet, chips: document.querySelectorAll('#chips .chip').length };
       toLobby(); setTheme('day');
-      out.back = !document.body.classList.contains('toy') && ground.visible && trackGroup.children.length === before && CAM.base === CAM_BASE.base && CAM.chase.dist === CAM_BASE.chase.dist;
+      out.back = !document.body.classList.contains('toy') && ground.visible && trackGroup.children.length === before && CAM.watch === CAM_BASE.watch && CAM.chase.dist === CAM_BASE.chase.dist;
       return out;
     });
     assert.deepEqual(r, { camSame: true, theme: 'playroom', look: 'clean', toy: true, inst: true, toyCars: true, floor: -22 + 1.1, wet: true, chips: 4, back: true });
@@ -1046,8 +1138,8 @@ test.describe('browser', { skip }, () => {
       for (let k = 0; k < 4; k++) join('cpu' + k);
       quickStart(); __game.sim(4);
       const [a, b, c, d] = cars;
-      a.offT = b.offT = CAM.grace + 1; update(STEP); // two out in the same moment: neither outlasted anyone
-      c.offT = CAM.grace + 1; update(STEP);           // then one more: it outlasted those two
+      __game.drop(a, b); // two out in the same moment: neither outlasted anyone
+      __game.drop(c);    // then one more: it outlasted those two
       return { pts: cars.map(k => k.score), state, track: trackId, chips: $('chips').textContent };
     });
     assert.deepEqual(r.pts, [0, 0, 2, 3]);
@@ -1065,7 +1157,7 @@ test.describe('browser', { skip }, () => {
       quickStart(); __game.sim(4);
       const start = cars.map(k => k.points);
       const [a, b, c] = cars;
-      const outs = () => { a.offT = CAM.grace + 1; update(STEP); b.offT = CAM.grace + 1; update(STEP); c.offT = CAM.grace + 1; update(STEP); };
+      const outs = () => { __game.drop(a); __game.drop(b); __game.drop(c); };
       outs(); // first out loses one, the middle two keep theirs, the last car takes one
       const one = cars.map(k => k.points), line = $('small').textContent;
       endRound(); __game.sim(4);
@@ -1095,8 +1187,8 @@ test.describe('browser', { skip }, () => {
       for (let round = 0; round < 9; round++) {
         while (state !== 'race') update(STEP);
         out.tracks.push(trackId);
-        for (const c of cars) if (c.bot) c.offT = CAM.grace + 1; // the person outlasts every CPU car
-        update(STEP); __game.sim(3);
+        __game.drop(...cars.filter(c => c.bot)); // the person outlasts every CPU car
+        __game.sim(3);
         if (state === 'cuptable') { out.tables.push([$('cuphead').textContent, $('cup').hidden, $('cuprows').querySelectorAll('tr').length]); cupNext(); }
       }
       out.end = [state, $('cup').hidden, $('cup').classList.contains('final'), $('cupwin').textContent, !!podMesh, cars[0].score];
@@ -1134,7 +1226,7 @@ test.describe('browser', { skip }, () => {
     const seen = [];
     // the host runs each round to its end (the CPU car goes out), then goes on from each table
     for (let round = 0; round < 9; round++) {
-      await host.evaluate(() => { while (state !== 'race') update(STEP); for (const c of cars) if (c.bot) c.offT = CAM.grace + 1; update(STEP); for (let k = 0; k < 240 * 3; k++) update(STEP); netTick(); });
+      await host.evaluate(() => { while (state !== 'race') update(STEP); __game.drop(...cars.filter(c => c.bot)); for (let k = 0; k < 240 * 3; k++) update(STEP); netTick(); });
       for (let k = 0; k < 40; k++) {
         await wait(50);
         const g = await guest.evaluate(() => [state, $('cup').hidden, $('cuphead').textContent]);
@@ -1719,7 +1811,7 @@ test.describe('browser', { skip }, () => {
     const page = await race('classic', [0, 1], 'race');
     const r = await page.evaluate(() => {
       __game.sim(4);
-      const [a, b] = cars; b.offT = 99; update(STEP); // b is out: a wins the round
+      const [a, b] = cars; __game.drop(b); // b is out: a wins the round
       const st = state, slow = timeScale();
       const t0 = roundTime; __game.sim(.5); const simmed = roundTime - t0; // fixed steps still count in full
       const t1 = roundTime; let now = performance.now(); frame(now); for (let k = 0; k < 30; k++) frame(now += 1000 / 60);
@@ -1781,7 +1873,7 @@ test.describe('browser', { skip }, () => {
       // sliding off anyway: bounced back, then not again until the cool-down is over
       place(a, i, 0); a.assistT = 0; a.falling = true; a.fallT = .1; a.x += NX[i] * (HW[i] + 2); a.z += NZ[i] * (HW[i] + 2); a.y = PY[i] - .5;
       const save1 = assistSave(a); a.falling = true; a.fallT = .1; const save2 = assistSave(a);
-      return { card, i, kept, plain, save1, save2, grace: graceOf(a) / graceOf(b) };
+      return { card, i, kept, plain, save1, save2, room: outAt(a) / outAt(b) };
     });
     assert.deepEqual(page.errors, []);
     assert.ok(r.card, 'the card shows Assist on');
@@ -1789,7 +1881,7 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.kept, 'the assisted car stays on the road');
     assert.ok(r.plain, 'the same slide without Assist goes over the edge');
     assert.equal(r.save1, true); assert.equal(r.save2, false);
-    assert.equal(r.grace, 1.5);
+    assert.equal(r.room, 1.2, 'an assisted car may fall a fifth further behind');
     await page.close();
   });
 

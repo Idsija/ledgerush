@@ -1,14 +1,16 @@
 // Ledge Rush · Round flow: the shared camera in classic, eliminations, respawns and the fixed-step update.
 // ================= round flow =================
 const DEG=Math.PI/180,HALF_FOV=CAM.fov/2*DEG;
-// tilt follows distance: lower and flatter up close, steeper as the view pulls back
-// closeK: late in a long round the view tips toward straight down (CAM.close), so it shows less road
-let closeK=0;
-function tiltFor(D){
-  const [g,b,w]=CAM.tilt;
-  const t=D<=CAM.base?g+(b-g)*clamp((D-CAM.grid)/(CAM.base-CAM.grid),0,1):b+(w-b)*clamp((D-CAM.base)/(CAM.wide-CAM.base),0,1);
-  return (t+Math.max(0,CAM.close.tilt-t)*closeK)*DEG;
-}
+// zoom (0 to 10) to camera distance in metres and back, and the tilt that goes with a distance (CAM in js/core.js)
+const zoomDist=z=>(3.95+.05*z)*(1+z/4)*CAM.len*CAM.lens,
+  zoomOf=D=>clamp((Math.sqrt(1.0375*1.0375-.05*(3.95-D/(CAM.len*CAM.lens)))-1.0375)/.025,0,10);
+function tiltFor(D){return clamp(CAM.pitch+5*zoomOf(D)-5,8,89)*DEG}
+// the shared view's own state: the highest zoom allowed right now (10, less while the Extras squeeze is on), the zoom
+// and the look point on their springs, and the first and last car the view is framed on (frameCamera)
+let camCap=10,camZ=CAM.floor,camZv=0,pairA=null,pairB=null,pairT=0;
+const camS=new THREE.Vector3(),camV=new THREE.Vector3();
+// metres behind the leader, in a straight line, at which a car is out: the gap the widest view is made for, a little more with Assist
+const outAt=c=>camCap/CAM.gap*CAM.len*(c.assist?ASSIST.out:1);
 // ground the screen covers around the look point, per unit of camera distance, at a given tilt:
 // sideways, toward the top and toward the bottom. Tilted, it sees further up the screen than down.
 function reach(th){
@@ -34,8 +36,8 @@ function winnerShot(){
   if(!w){const a=cars.filter(c=>c.alive);if(a.length===1)w=a[0]} // a guest is not told the winner; the last car standing is it
   return w&&w.alive&&!w.falling?w:null;
 }
-// Follow the leader, but pan toward the pack and pull back when cars spread out, so being a bit
-// too fast or too slow widens the view before it costs anyone the round.
+// Frame the first and the last car: look at the middle between them and zoom by the gap, so the pack fills the
+// screen when it is together and the view only pulls back as far as the stragglers need.
 function frameCamera(dt){
   if(!leader)return;
   const win=winnerShot();
@@ -44,39 +46,39 @@ function frameCamera(dt){
     winOrbit=state==='matchover'?winOrbit+dt*.35:0;
     winYaw+=wrapA(hd+winOrbit-winYaw)*Math.min(1,dt*3)}
   else if(camWin<.01){winYaw=camYaw;winOrbit=0}
-  if(state==='countdown'){ // the starting grid: frame all the cars, close and low
-    let x=0,z=0,n=0;for(const c of cars)if(c.alive){x+=c.x;z+=c.z;n++}
-    const i=leader.idx;
-    if(n){camLook.set(x/n+TX[i]*3,leader.gy,z/n+TZ[i]*3);camT.lerp(camLook,Math.min(1,dt*8))}
-    camD+=(CAM.grid-camD)*Math.min(1,dt*6);
+  const grid=state==='countdown',i=leader.idx;
+  let last=leader,n=0,gy=0;for(const c of cars)if(c.alive&&!c.falling){if(c.prog<last.prog)last=c;gy+=c.gy;n++}
+  if(CAM.turn.on&&!grid){ // turn with the group: the heading is read part of the way back from the leader toward the middle of the pack
+    let back=0,m=0;for(const c of cars)if(c.alive&&!c.falling&&c!==leader){back+=clamp(leader.prog-c.prog,0,90);m++}
+    camYaw+=wrapA(roadYaw(i-(m?back/m*CAM.turn.pack:0))-camYaw)*Math.min(1,dt*CAM.turn.rate)}
+  // Extras: late in a round the highest zoom comes down, and with it the distance at which a car is out (outAt)
+  {const C=CAM.close;camCap=EXTRA.on&&!practice&&!trial&&state==='race'&&roundTime>C.after?Math.max(C.min,10-(roundTime-C.after)*C.rate):10}
+  // the gap between the first and the last car and the middle of the two (the first a touch ahead of itself, by its speed).
+  // A last car further back than a car may be (while the start fence stands, or with Assist) does not drag the view off the others
+  let gap=Math.hypot(leader.x-last.x,leader.z-last.z)/CAM.len;const far=camCap/CAM.gap,k=gap>far?far/gap:1;gap*=k;
+  let mx=leader.x+(leader.vx*.054+(last.x-leader.x)*k)/2,mz=leader.z+(leader.vz*.054+(last.z-leader.z)*k)/2;
+  // another car is first or last now: hold the framing on the old two for a moment, then ease over to the new two
+  if(grid||!pairA||(leader===pairA&&last===pairB)||(leader===pairB&&last===pairA)){pairA=leader;pairB=last;pairT=0}
+  else if((pairT+=dt/CAM.swap)<1){
+    const ox=(pairA.x+pairB.x)/2,oz=(pairA.z+pairB.z)/2,og=Math.min(far,Math.hypot(pairA.x-pairB.x,pairA.z-pairB.z)/CAM.len),w=Math.max(0,2*pairT-1);
+    if(og<gap)pairT+=2*dt/CAM.swap; // the new two are further apart: no time to lose
+    mx=ox+(mx-ox)*w;mz=oz+(mz-oz)*w;gap=og+(gap-og)*w;
+  }else{pairA=leader;pairB=last;pairT=0}
+  const zT=clamp(Math.max(cars.length<2?CAM.solo:CAM.floor,CAM.gap*gap),0,camCap),[K,B]=CAM.spring,lag=1-zT/10;
+  if(grid){camZ=zT;camZv=0}else{camZv+=(K*(zT-camZ)-B*camZv)*dt;camZ+=camZv*dt}
+  const z=clamp(zT-(zT-camZ)*lag,0,10),sh=CAM.ahead*(1-z/5)*CAM.len;
+  // the look point rides half-way between the leader's road height and the pack's, so the view eases over hills and bridges
+  camLook.set(mx+Math.sin(camYaw)*sh,n?(leader.gy+gy/n)/2:leader.gy,mz+Math.cos(camYaw)*sh);
+  if(grid){ // the starting grid: settle on it at once, with nothing left in the springs for GO
+    camT.lerp(camLook,Math.min(1,dt*8));camS.copy(camT);camV.set(0,0,0);
+    camD+=(zoomDist(z)-camD)*Math.min(1,dt*6);
     return;
   }
-  const i=leader.idx,lx=leader.x+TX[i]*5+leader.vx*.22,lz=leader.z+TZ[i]*5+leader.vz*.22;
-  if(CAM.turn.on){ // turn with the group: the heading is read part of the way back from the leader toward the middle of the pack
-    let back=0,n=0;for(const c of cars)if(c.alive&&!c.falling&&c!==leader){back+=clamp(leader.prog-c.prog,0,90);n++}
-    camYaw+=wrapA(roadYaw(i-(n?back/n*CAM.turn.pack:0))-camYaw)*Math.min(1,dt*CAM.turn.rate)}
-  // the screen's axes on the ground: right (rx,rz) and down (dx,dz); the top of the screen faces camYaw
-  const rx=-Math.cos(camYaw),rz=Math.sin(camYaw),dx=-Math.sin(camYaw),dz=-Math.cos(camYaw);
-  // late in a round the widest view closes in, and then tips to look down, so somebody has to drop out
-  {const C=CAM.close,on=!practice&&!trial&&state==='race'?clamp((roundTime-C.after-(CAM.wide-C.min)/C.rate)/C.over,0,1):0;closeK+=(on-closeK)*Math.min(1,dt*(on>closeK?20:2))}
-  const wide=Math.max(CAM.close.min,CAM.wide-(!practice&&!trial&&roundTime>CAM.close.after?(roundTime-CAM.close.after)*CAM.close.rate:0)),rise=practice||trial?1:clamp(roundTime/CAM.rise,0,1),base=Math.min(CAM.grid+(CAM.base-CAM.grid)*rise*rise*(3-2*rise),wide);
-  const R=reach(tiltFor(camD)),k=CAM.leadKeep,ax=R.x*CAM.margin*Math.max(1,camera.aspect),aT=R.top*CAM.margin,aB=R.bot*CAM.margin;
-  let minx=0,maxx=0,minz=0,maxz=0; // spread of the other cars across (x) and down (z) the screen, from the leader's look point
-  for(const c of cars)if(c.alive&&!c.falling&&c!==leader){const ox=c.x-lx,oz=c.z-lz,u=ox*rx+oz*rz,w=ox*dx+oz*dz;
-    minx=Math.min(minx,u);maxx=Math.max(maxx,u);minz=Math.min(minz,w);maxz=Math.max(maxz,w)}
-  // shortest distance at which everyone fits while the leader stays inside the middle part of the screen
-  const D=clamp(Math.max((maxx-minx)/2/ax,Math.max(maxx,-minx)/(ax*(1+k)),(maxz-minz)/(aT+aB),maxz/(aB+k*aT),-minz/(aT+k*aB)),base,wide);
-  // pan toward the middle of the pack, as far as the leader's share of the screen allows
-  const ox=clamp((minx+maxx)/2,-ax*D*k,ax*D*k),oz=clamp((maxz*aT+minz*aB)/(aT+aB),-aB*D*k,aT*D*k);
-  // the look point rides the leader's road height, half-way toward the pack's, so the view eases over hills and bridges
-  let gy=0,gn=0;for(const c of cars)if(c.alive&&!c.falling){gy+=c.gy;gn++}
-  camLook.set(lx+ox*rx+oz*dx,gn?(leader.gy+gy/gn)/2:leader.gy,lz+ox*rz+oz*dz);
-  camT.x+=(camLook.x-camT.x)*Math.min(1,dt*4);camT.z+=(camLook.z-camT.z)*Math.min(1,dt*4);camT.y+=(camLook.y-camT.y)*Math.min(1,dt*1.6);
-  camD+=(D-camD)*Math.min(1,dt*2.5);
+  camV.x+=(K*(camLook.x-camS.x)-B*camV.x)*dt;camV.z+=(K*(camLook.z-camS.z)-B*camV.z)*dt;camS.x+=camV.x*dt;camS.z+=camV.z*dt;
+  camT.x=camLook.x-(camLook.x-camS.x)*lag;camT.z=camLook.z-(camLook.z-camS.z)*lag;camT.y+=(camLook.y-camT.y)*Math.min(1,dt*1.6);
+  camD=zoomDist(z);
 }
 const ndc=new THREE.Vector3(),ray=new THREE.Raycaster(),ground0=new THREE.Plane(new THREE.Vector3(0,1,0),0),hit=new THREE.Vector3();
-// seconds a car may stay off screen: half as long again with Assist on, for players who are still learning to keep up
-const graceOf=c=>CAM.grace*(c.assist?1.5:1);
 function eliminate(c,showBurst,keepWreck){
   c.alive=false;c.item=null;renderChips();emit('out',c.slot);rumble(c,1,500);
   if(showBurst){
@@ -97,7 +99,7 @@ function respawn(c){
   const i=ref?ref.idx-6:c.safe-4-c.spawnBack;
   const rel=wrapI(i-lastBase),lap=ref?Math.round((ref.prog-6-rel)/N):c.lap+(rel>c.rel+N/2?-1:rel<c.rel-N/2?1:0);
   place(c,i,(Math.random()-.5)*.4,lap);if(!ref){c.reIdx=wrapI(i+4+c.spawnBack);c.reT=roundTime}
-  c.item=item;c.shieldT=battle?2:1.2;c.offT=0;runReset(c);
+  c.item=item;c.shieldT=battle?2:1.2;c.off=false;runReset(c);
   if(ref){const v=Math.hypot(ref.vx,ref.vz)*.8;c.vx=TX[c.idx]*v;c.vz=TZ[c.idx]*v}
   emit('burst',c.x,c.z,COLORS[c.slot],10,10);
 }
@@ -138,16 +140,17 @@ function update(dt){
   if(trial){trialRules();return}
   const outBefore=cars.filter(c=>!c.alive).length; // grand prix: a car that goes out now outlasted these
   for(const c of cars){if(!c.alive)continue;
-    ndc.set(c.x,c.y+.6,c.z).project(camera);
-    // off screen starts a countdown instead of ending your round on the spot; get back in view and it runs back down
-    const off=Math.abs(ndc.x)>1||Math.abs(ndc.y)>1;if(off&&c.offT<=0)c.offAt=roundTime;c.off=off;c.edgeX=ndc.x;c.edgeY=ndc.y;
-    // while the start fence stands nobody is counted off screen either: the start is for getting away, not for dropping out
-    c.offT=c.off&&!fenceUp()?c.offT+dt:Math.max(0,c.offT-dt*2);
+    ndc.set(c.x,c.y+.6,c.z).project(camera);c.edgeX=ndc.x;c.edgeY=ndc.y;
+    // falling behind: a car that drops too far behind the leader, as the crow flies, is out on the spot (Mashed's rule:
+    // no clock, and being off the side of the screen costs nothing). Its badge shows what it has left from CAM.warn on.
+    // While the start fence stands nobody goes out this way: the start is for getting away, not for dropping out
+    const lim=outAt(c),gap=leader&&leader!==c?Math.hypot(c.x-leader.x,c.z-leader.z):0,was=c.off,out=gap>=lim&&!fenceUp();
+    c.left=lim-gap;c.off=gap>lim*CAM.warn&&!fenceUp();if(c.off&&!was)c.offAt=roundTime;
     if(practice){
       if(c.crashed){if(c.crashT>.85)respawn(c)}
-      else if(c.offT>graceOf(c)&&!c.falling){statsDeath(c,'offscreen');respawn(c)}
+      else if(out&&!c.falling){statsDeath(c,'offscreen');respawn(c)}
     }else if(c.crashed)eliminate(c,false,true);       // hit the mat: out, and the wreck stays where it landed
-    else if(c.offT>graceOf(c)){if(!c.falling)statsDeath(c,'offscreen');eliminate(c,!c.falling,c.falling)}
+    else if(out){if(!c.falling)statsDeath(c,'offscreen');eliminate(c,!c.falling,c.falling)}
     if(cupOn&&!c.alive)cupAward(c,outBefore);else if(!c.alive)tugAward(c,outBefore);
   }
   if(practice)return;

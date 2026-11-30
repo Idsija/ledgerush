@@ -57,7 +57,7 @@ function setViews(){
   if(!battle||!cars.length)return;
   const mine=cars.filter(c=>c.mine).slice(0,4);
   // nobody on this device is driving: one view that watches the leader
-  for(const c of mine.length?mine:[null])views.push({car:c,t:new THREE.Vector3(c?c.x:0,0,c?c.z:0),D:CAM.base,yaw:c?c.h:Math.PI});
+  for(const c of mine.length?mine:[null])views.push({car:c,t:new THREE.Vector3(c?c.x:0,0,c?c.z:0),D:CAM.watch,yaw:c?c.h:Math.PI});
   if(mine.length===3){ // three players: the spare corner shows the whole track
     let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;
     for(let i=0;i<N;i++){x0=Math.min(x0,PX[i]);x1=Math.max(x1,PX[i]);z0=Math.min(z0,PZ[i]);z1=Math.max(z1,PZ[i])}
@@ -97,7 +97,7 @@ function frameViews(dt){
         let r=roadYaw(c.idx);if(Math.abs(wrapA(r-v.yaw))>Math.PI/2)r+=Math.PI; // keep looking the way it already looks along the road
         const sp=Math.hypot(c.vx,c.vz);if(sp>8&&Math.abs(wrapA(Math.atan2(c.vx,c.vz)-r))>2.2)r+=Math.PI; // driving the other way: turn round
         v.yaw+=wrapA(r-v.yaw)*Math.min(1,dt*CAM.turn.rate)}
-      v.D=v.car?CAM.chase.dist:CAM.base; // as close and low as the chase view; only a spectator's view of the leader sits back
+      v.D=v.car?CAM.chase.dist:CAM.watch; // as close and low as the chase view; only a spectator's view of the leader sits back
     }
   }
 }

@@ -127,7 +127,8 @@ function ledgeSave(c){
 // Assist, for new players who turn it on: near an open edge the car is eased back toward the middle of the road
 // (outward sliding is damped and a gentle push brings it in), and sliding off anyway bounces it back once every
 // ASSIST.save seconds. Not when a road below would catch the car (a drop shortcut, the road under a bridge), and not in time trial.
-const ASSIST={save:5,zone:3,push:26};
+// out: in classic and grand prix the car may fall this many times as far behind the leader before it is out (outAt in js/round.js).
+const ASSIST={save:5,zone:3,push:26,out:1.2};
 function assistKeep(c,dt){
   if(!c.assist||trial||c.y-c.gy>1)return;
   const i=c.idx,lat=(c.x-PX[i])*NX[i]+(c.z-PZ[i])*NZ[i];if(barrierAt(i,lat))return;

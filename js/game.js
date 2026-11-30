@@ -1,7 +1,7 @@
 // Ledge Rush · Game state, the lobby (seats, modes, tracks), the help dialog and the power-up table (ITEMS).
 // ================= game state & lobby =================
 let state='lobby',timer=0,roundTime=0,matchT=0,slots=[],cars=[],crates=[],pickups=[],hazards=[],missiles=[],shots=[],mortars=[],leader=null,lastBase=0,roundWinner=null;
-// modes: race = classic (one shared screen, off screen and you are out), battle = own view per player,
+// modes: race = classic (one shared screen, fall too far behind the leader and you are out), battle = own view per player,
 // cup = grand prix (classic knockout rounds over a cup of tracks, js/cup.js), trial = time trial (one driver and a ghost, js/trial.js),
 // practice = no eliminations
 const MODES=['race','battle','cup','trial','practice'],MODENAME={race:'classic',battle:'battle',cup:'grand prix',trial:'time trial',practice:'practice'},LIVES=3,WINS=['lives',120,180,300];
@@ -26,7 +26,7 @@ function newBody(o){return Object.assign({x:0,z:0,y:0,gy:0,vx:0,vz:0,vy:0,h:0,w:
 function place(b,i,f,lap){
   i=((i%N)+N)%N;
   Object.assign(b,{x:PX[i]+NX[i]*f*HW[i],z:PZ[i]+NZ[i]*f*HW[i],y:PY[i],gy:PY[i],vx:0,vz:0,vy:0,w:0,yr:0,load:0,h:Math.atan2(TX[i],TZ[i]),idx:i,safe:i,falling:false,fallT:0,crashed:false,crashT:0,scored:false,alive:true,overRoad:true,
-    steer:0,slip:0,vf:0,vr:0,stuck:0,rev:0,charge:0,chargeHold:0,boostT:0,slickT:0,shieldT:0,springT:0,gunN:0,gunT:0,hookT:0,hook:null,knockT:0,skL:null,skR:null,offT:0,off:false,tip:0,tipV:0,tipMax:0,leanR:0,leanF:0,hitBy:null,hitAt:0,fellBy:null,wpnAt:-9,wpnK:null,wpnBy:null,offAt:null,blindAt:null,blindBy:null});
+    steer:0,slip:0,vf:0,vr:0,stuck:0,rev:0,charge:0,chargeHold:0,boostT:0,slickT:0,shieldT:0,springT:0,gunN:0,gunT:0,hookT:0,hook:null,knockT:0,skL:null,skR:null,left:0,off:false,tip:0,tipV:0,tipMax:0,leanR:0,leanF:0,hitBy:null,hitAt:0,fellBy:null,wpnAt:-9,wpnK:null,wpnBy:null,offAt:null,blindAt:null,blindBy:null});
   b.rel=((i-lastBase)%N+N)%N;b.lap=lap!==undefined?lap:(b.rel>N/2?-1:0);b.prog=b.lap*N+b.rel;
   b.mesh.root.visible=true;b.mesh.root.rotation.set(0,b.h,0);resetLook(b);
 }
@@ -175,7 +175,9 @@ function renderSlots(){
     $('handb').innerHTML='<small>Handling</small><span>'+HANDLINGS[handId].name+'</span>';$('handb').hidden=tt;
     $('handb').title='Grip: cars hold the road. Loose: rally handling, cars slide through every bend and shoves carry further';
     $('jumpb').innerHTML='<small>Jumps</small><span>'+JUMPSETS[jumpId].name+'</span>';$('jumpb').hidden=tt;
-    $('jumpb').title='Normal, or Floaty: cars hang in the air longer and fly further off humps and ledges'}
+    $('jumpb').title='Normal, or Floaty: cars hang in the air longer and fly further off humps and ledges';
+    $('extrab').innerHTML='<small>Extras</small><span>'+EXTRASETS[extraId].name+'</span>';$('extrab').hidden=tt||gameMode==='battle'||gameMode==='practice';
+    $('extrab').title='Off: classic rules as in the Mashed games. On: late in a round the view closes in, so somebody has to drop out'}
   $('tmode').innerHTML='<small>Track</small><span>'+TRACKNAME[trackMode]+(trackMode==='random'&&trackSeed?' #'+trackSeed:'')+'</span>';$('tmode').hidden=gp;
   $('cupb').innerHTML='<small>Cup</small><span>'+cupDef().name+'</span>';$('cupb').hidden=!gp;$('cupb').title=cupTrackNames(cupDef());
   $('theme').innerHTML='<small>Scenery</small><span>'+SCENERY[sceneryId].name+'</span>';
@@ -183,7 +185,7 @@ function renderSlots(){
   $('weather').innerHTML='<small>Weather</small><span>'+WEATHERS[weatherId].name+'</span>';$('weather').hidden=weathersOf(sceneryId).length<2;
   $('reroll').hidden=trackMode!=='random'||guest||gp;
   $('start').textContent=guest?'Host starts':'Start '+(gameMode==='race'?'race':MODENAME[gameMode]);
-  for(const id of['start','gmode','bwin','handb','jumpb','tmode','cupb','theme','tod','weather'])$(id).disabled=guest;
+  for(const id of['start','gmode','bwin','handb','jumpb','extrab','tmode','cupb','theme','tod','weather'])$(id).disabled=guest;
   renderCpuLevel(guest);$('cpulvl').hidden=solo;
   // one short line about the mode in the lobby; the full how-to lives behind "Keys"
   $('lobbyNote').textContent=gameMode==='practice'?'Practice: drive freely, falling off just puts you back.':
@@ -194,7 +196,7 @@ function renderSlots(){
   const layouts=KB.map(m=>`<kbd>${kbKeys(m,' ')}</kbd>`).join(' ');
   $('howto').innerHTML=`<p><b>Join:</b> press any of your keys (${layouts}) or <kbd>A</kbd> on a gamepad. On your card, left and right pick a car, down switches steering, up turns Assist on or off (it bounces new players back onto the road when they slide off an edge) and your drift key leaves.</p>`+
     `<p><b>Start:</b> `+(guest?'the host starts the race and picks the mode and the track.':'<kbd>Enter</kbd> or <kbd>Space</kbd> starts, <kbd>C</kbd> adds a CPU car, <kbd>Esc</kbd> comes back to the lobby.')+`</p>`+
-    `<p><b>Modes:</b> Classic is one shared screen: fall off the road or stay off screen for ${CAM.grace} seconds and you are out. Points are a tug of war: everyone starts on ${TUG.start}, the last car left takes a point and the first car out loses one, and the first to ${WIN} wins. After ${TUG.end/60} minutes the end game starts and nobody loses points any more. Battle gives everyone their own view: knock the others off the road, `+(battleWin==='lives'?LIVES+' crashes and you are out.':'and when the clock runs out the best score wins (+1 for a knock-off, −1 each time you fall).')+` Grand Prix is a cup of three or four tracks with ${GP_ROUNDS} classic knockout rounds on each: every round you score a point for each car you outlast, and the most points after the last track wins the cup. Time trial is you alone against the clock and a ghost of your best lap in that car on that track; your item key starts the lap again. Practice has no eliminations.</p>`+
+    `<p><b>Modes:</b> Classic is one shared screen: fall off the road or drop ${10/CAM.gap} car lengths behind the leader and you are out; a badge on your car shows the metres you have left. Points are a tug of war: everyone starts on ${TUG.start}, the last car left takes a point and the first car out loses one, and the first to ${WIN} wins. After ${TUG.end/60} minutes the end game starts and nobody loses points any more. Battle gives everyone their own view: knock the others off the road, `+(battleWin==='lives'?LIVES+' crashes and you are out.':'and when the clock runs out the best score wins (+1 for a knock-off, −1 each time you fall).')+` Grand Prix is a cup of three or four tracks with ${GP_ROUNDS} classic knockout rounds on each: every round you score a point for each car you outlast, and the most points after the last track wins the cup. Time trial is you alone against the clock and a ghost of your best lap in that car on that track; your item key starts the lap again. Practice has no eliminations.</p>`+
     `<p><b>Arenas &amp; Themes:</b> Switch live between Playroom and Wooden Playset (Day, Night or Winter) in Race Control. Themes change how the world looks, never how the cars handle.</p>`+
     (TOUCH.on?`<p><b>Touch:</b> tap <b>Tap to join</b> on an empty card. Your left thumb steers: put it down anywhere on the left half and push toward where you want to go. On the right, <b>Drift</b> and <b>Item</b>; with classic steering you also get <b>Gas</b> and <b>Brake</b>. <b>☰</b> top left, tapped twice, goes back to the lobby. Turn the phone sideways.</p>`:'')+
     `<p><b>Weapons:</b> each floating badge holds the weapon or gadget its icon shows. Grab one, then press your item key. A red ring on the road is a mortar about to land: get out of it. A laser sight turns red when it has locked on to you: swerve out of it.</p>`+
@@ -230,6 +232,7 @@ $('start').onclick=()=>quickStart();
 $('gmode').onclick=()=>{do gameMode=MODES[(MODES.indexOf(gameMode)+1)%MODES.length];while(net.role&&gameMode==='trial');store.set('lr2-mode',gameMode);renderSlots()};
 $('handb').onclick=()=>{const k=Object.keys(HANDLINGS);handId=k[(k.indexOf(handId)+1)%k.length];store.set('lr2-handling',handId);applyRules(false);renderSlots()};
 $('jumpb').onclick=()=>{const k=Object.keys(JUMPSETS);jumpId=k[(k.indexOf(jumpId)+1)%k.length];store.set('lr2-jumps',jumpId);applyRules(false);renderSlots()};
+$('extrab').onclick=()=>{const k=Object.keys(EXTRASETS);extraId=k[(k.indexOf(extraId)+1)%k.length];store.set('lr2-extras',extraId);applyRules(false);renderSlots()};
 $('bwin').onclick=()=>{battleWin=WINS[(WINS.indexOf(battleWin)+1)%WINS.length];store.set('lr2-battle',battleWin);renderSlots()};
 $('tmode').onclick=()=>{trackMode=TRACKMODES[(TRACKMODES.indexOf(trackMode)+1)%TRACKMODES.length];store.set('lr2-track',trackMode);rollTrack();renderSlots()};
 const nextOf=(list,v)=>list[(list.indexOf(v)+1)%list.length];
@@ -353,7 +356,7 @@ function startRound(base){
   for(const p of pickups){const d=((p.i-base)%N+N)%N;p.x=p.hx;p.z=p.hz;p.t=d>N-15||d<22?4:0;setPickup(p,rollPickup(p));if(trial){p.t=1e9;p.mesh.visible=false}}
   clearItems();
   leader=cars[0];
-  base=wrapI(base);camT.set(PX[base]+TX[base]*8,PY[base],PZ[base]+TZ[base]*8);camD=CAM.grid;camWin=0;camYaw=gridYaw(base);
+  base=wrapI(base);camT.set(PX[base]+TX[base]*8,PY[base],PZ[base]+TZ[base]*8);camD=zoomDist(CAM.solo);camWin=0;camYaw=gridYaw(base);
   for(const v of views)if(v.car){v.t.set(v.car.x,v.car.gy,v.car.z);v.yaw=v.car.h}
   roundTime=0;timer=3;state='countdown';renderChips();
 }

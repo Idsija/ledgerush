@@ -43,10 +43,10 @@ function aimCamera(dt,v){
   camera.updateMatrixWorld();
   return dist;
 }
-// tags that float over the cars: held item, missile warning, off-screen transponder countdown
+// tags that float over the cars: held item, missile warning, and the falling-behind badge with the metres a car has left
 function placeTags(dt,list){
   for(const c of list){
-    const on=state!=='lobby'&&c.alive&&!c.falling&&!c.off,hasItem=on&&!!c.item,hunted=on&&missiles.some(p=>p.t===c&&!p.missed),edge=state==='race'&&c.alive&&c.off;
+    const on=state!=='lobby'&&c.alive&&!c.falling,hasItem=on&&!!c.item,hunted=on&&missiles.some(p=>p.t===c&&!p.missed),edge=state==='race'&&on&&c.off&&!battle;
     // a small shape pin over every person's car (not CPU cars) on a shared screen, so you can find yours without telling colours apart
     const pin=on&&!c.bot&&!list.multi&&!c.phased;
     const aim=state!=='lobby'&&!c.alive&&!!c.strike; // out of the round: the tag rides the airstrike crosshair
@@ -57,10 +57,10 @@ function placeTags(dt,list){
     if(hasItem&&c.mine){c.heldT=(c.heldT||0)+dt;if(c.heldT>10){c.heldT=-5;showItem(c,c.item)}}else c.heldT=0;
     if(hasItem||aim){tagAt(c.tag,aim?c.strike:c,aim?0:dy);if(!aim)dy-=34;if(c.tagT>0&&(c.tagT-=dt)<=0)c.tag.classList.remove('open')}
     if(hunted){tagAt(c.warn,c,dy);dy-=30}
-    if(edge){const raw=NAMES[c.slot].toUpperCase()+' '+Math.max(0,graceOf(c)-c.offT).toFixed(1)+'s',
-        t=c.edgeX<-.75?'◂ '+raw:c.edgeX>.75?raw+' ▸':c.edgeY>.7?raw+' ▴':raw+' ▾';
+    if(edge){const raw=NAMES[c.slot].toUpperCase()+' '+Math.max(0,Math.ceil(c.left||0))+' m',
+        t=c.edgeX<-.92?'◂ '+raw:c.edgeX>.92?raw+' ▸':c.edgeY>.86?raw+' ▴':c.edgeY<-.86?raw+' ▾':raw;
       if(c.edge._t!==t){c.edge._t=t;c.edge.innerHTML=shapeIcon(c.slot,14)+t}
-      c.edge.style.transform=`translate(${((clamp(c.edgeX,-.92,.92)*.5+.5)*innerWidth).toFixed(1)}px,${((-clamp(c.edgeY,-.86,.86)*.5+.5)*innerHeight).toFixed(1)}px) translate(-50%,-50%) translateY(${(c.slot-1.5)*24}px)`}
+      c.edge.style.transform=`translate(${((clamp(c.edgeX,-.92,.92)*.5+.5)*innerWidth).toFixed(1)}px,${((-clamp(c.edgeY,-.86,.86)*.5+.5)*innerHeight).toFixed(1)}px) translate(-50%,-50%) translateY(${Math.abs(c.edgeX)>.92||Math.abs(c.edgeY)>.86?(c.slot-1.5)*24:30}px)`}
   }
 }
 // draw the scene once: the whole screen, or one player's part of it

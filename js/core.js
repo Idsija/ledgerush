@@ -67,43 +67,59 @@ const SURFACES={
   dry:{name:'Dry',grip:1,  drive:1,  brake:1,  top:1},
   wet:{name:'Wet',grip:.7, drive:.92,brake:.78,top:.97},
   ice:{name:'Ice',grip:.3, drive:.62,brake:.45,top:.8}};
-// House rules, picked in the lobby (the Handling and Jumps buttons) and sent to guests with the lobby message.
+// House rules, picked in the lobby (the Handling, Jumps and Extras buttons) and sent to guests with the lobby message.
 // Handling: Grip is the game as it was. Loose is a rally feel: a sideways slide dies at `grip` of the usual rate on any
 // surface, so cars drift through every bend and a shove carries further, but a car pointing nearly the way it is
 // going gets up to `help` more grip back (all of it under `from` degrees of slip, none past `to`), so it still tracks
 // straight. CPU drivers plan their bends for it as they do for a wet road. Jumps: Floaty lowers gravity to `g` of
 // itself while a car is in the air off a hump or a ledge (not once it is falling to the ground), so jumps hang longer
 // and carry further. A time trial always runs on Grip and Normal, so its records stay comparable.
+// Extras: classic and grand prix play by the rules of the Mashed games. On brings back what Ledge Rush adds to them;
+// so far that is the late-round squeeze of the view (CAM.close below).
 const HANDLINGS={grip:{name:'Grip',grip:1,help:0,from:8,to:35},loose:{name:'Loose',grip:.45,help:.8,from:8,to:35}},
-  JUMPSETS={normal:{name:'Normal',g:1},floaty:{name:'Floaty',g:.7}};
+  JUMPSETS={normal:{name:'Normal',g:1},floaty:{name:'Floaty',g:.7}},
+  EXTRASETS={off:{name:'Off',on:false},on:{name:'On',on:true}};
 let handId=store.get('lr2-handling','grip');if(!HANDLINGS[handId])handId='grip';
 let jumpId=store.get('lr2-jumps','normal');if(!JUMPSETS[jumpId])jumpId='normal';
-let HAND=HANDLINGS[handId],JUMP=JUMPSETS[jumpId]; // the ones in force
+let extraId=store.get('lr2-extras','off');if(!EXTRASETS[extraId])extraId='off';
+let HAND=HANDLINGS[handId],JUMP=JUMPSETS[jumpId],EXTRA=EXTRASETS[extraId]; // the ones in force
 let surfId='dry',SURF=SURFACES.dry;
 function setSurface(id){surfId=SURFACES[id]?id:'dry';const B=SURFACES[surfId];SURF=HAND.grip===1?B:Object.assign({},B,{grip:Math.max(.2,B.grip*HAND.grip)})}
 // put the chosen house rules in force (std: the standard ones, for a time trial)
-function applyRules(std){HAND=HANDLINGS[std?'grip':handId];JUMP=JUMPSETS[std?'normal':jumpId];setSurface(surfId);if(typeof botPlan!=='undefined')botPlan=null}
+function applyRules(std){HAND=HANDLINGS[std?'grip':handId];JUMP=JUMPSETS[std?'normal':jumpId];EXTRA=EXTRASETS[std?'off':extraId];setSurface(surfId);if(typeof botPlan!=='undefined')botPlan=null}
 const airG=()=>G*JUMP.g; // gravity on a car in flight
 setSurface(surfId);
 
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
+// The shared view in classic and grand prix follows the rule of the Mashed games, as their code has it: it aims at the
+// middle between the first and the last car and zooms by the straight-line gap between those two. `zoom` runs from 0
+// (the cars together) to 10 (as far apart as the view will go) and is `gap` times that gap in car lengths. Camera
+// distance is (3.95 + 0.05 zoom) x (1 + zoom / 4) car lengths: about 4 when tight, 15.6 at zoom 10. The view looks down
+// `pitch` degrees at zoom 1 and 5 degrees more with every step of zoom. It looks `ahead` car lengths up the road past
+// the middle of the pack at zoom 0 and as far behind it at zoom 10, so a tight pack sees what is coming and a
+// stretched one keeps its last car in view. zoomDist, zoomOf and frameCamera in js/round.js do the sums.
 const CAM={
-  fov:54,      // the lens, degrees top to bottom: wide enough that the road narrows toward a horizon just above the screen
-  grid:27,     // camera distance on the starting grid: close and low, then it pulls up on GO
-  base:48,     // camera distance when the pack is tight
-  rise:3,      // seconds after GO over which the view lifts from the grid distance to `base` (sooner if the pack spreads)
-  wide:96,     // furthest it pulls back to keep spread-out cars in view (about twice the tight view, as Mashed's footage zooms)
-  tilt:[40,47,64], // degrees below the horizon at grid, base and wide distance: it rises and looks down more as the pack spreads,
-               // but never straight down, so the road ahead always runs off toward the top of the screen
-  margin:.78,  // share of the screen the pack may fill before the view widens
-  leadKeep:.75,// how far toward the screen edge the leader may drift when the view pans back to the pack
+  fov:54,      // the lens, degrees top to bottom
+  len:4.3,     // one car length in metres, the unit the rule counts in
+  lens:.88,    // camera distances are scaled by this: this lens is wider than the 48.5 degrees the rule was written for
+  gap:.8,      // zoom per car length between the first and the last car
+  floor:1,     // the lowest zoom: how close the view sits on a pack that is together
+  solo:4,      // the zoom when a car has the road to itself (time trial, practice alone)
+  pitch:13,    // degrees below the horizon at zoom 1: 8 at zoom 0, 58 at zoom 10
+  ahead:2.5,   // car lengths the view looks past the middle of the pack at zoom 0
+  spring:[144,12], // the view follows on a spring: pull toward where it should be (per second squared) and damping (per second).
+               // The lag is at its fullest on a tight pack and fades to none at zoom 10, where a late view would cost a car the round
+  swap:1,      // seconds the view takes to move on when the first or the last car changes: it holds for the first half, then eases over
+  warn:.7,     // a car is out at once when the gap to the leader reaches zoom 10 (10 / gap = 12.5 car lengths, straight line);
+               // from this share of that distance its badge shows how far it has left
+  watch:48,    // battle: the camera distance of a spectator's view of the leader
   turn:{on:true,ahead:34,behind:10,rate:1.5,pack:.5}, // the view turns so the road runs up the screen: road heading averaged from
                // `behind` to `ahead` metres around a point on the road, followed at `rate` (1/s). With several cars that point sits
                // `pack` of the way back from the leader to the middle of the pack, so the view turns with the group, after the
                // leader; a car alone gets a view that turns with it. off: north always at the top
-  close:{after:18,rate:2.5,min:30,tilt:74,over:8}, // late in a round the widest view closes in by `rate` a second down to `min`, and once it is tight it tips over `over` seconds to look down at `tilt` degrees, which shows less road, so somebody has to drop out
-  grace:1.5,   // seconds a car may stay off screen before it is out (Mashed: under a second, with no warning)
+  close:{after:18,rate:.25,min:4}, // Extras (a house rule, off unless picked in the lobby): late in a round the highest zoom comes
+               // down by `rate` a second to `min`, and the distance at which a car is out comes down with it, so somebody has to drop out
   win:{dist:18,tilt:16},          // low chase shot on the round winner
   chase:{on:true,dist:26,tilt:30,ahead:7}}; // battle: each player's own view sits behind their car
 // The start of a classic or grand prix round, so it is not decided in the scrum off the line (tools/startcheck.js measures it)
