@@ -138,7 +138,7 @@ Each car is described in `js/blueprints.js` and built in the game by `js/carbuil
 - **ride**: the suspension: how fast and how far the body bounces, rolls and pitches.
 - **parts**: everything else: bumpers, grilles, lamps, wings, mirrors, roll cages, a driver, fenders, vents, stripes and a racing roundel.
 
-Every part names a material (`paint`, `glass`, `trim`, `chrome`, `lamp`, `tail`, ...) and each theme picks the real material, glossy plastic in the toy themes and paper elsewhere, with `paint` in the player's colour. The comment at the top of `js/blueprints.js` lists every field. The wheels and the body are looks only: the collider is the car's row in `SPECS`.
+Every part names a material (`paint`, `glass`, `trim`, `chrome`, `lamp`, `tail`, ...) and `carMats` in `js/carbuild.js` picks the real material, with `paint` in the player's colour. The comment at the top of `js/blueprints.js` lists every field. The wheels and the body are looks only: the collider is the car's row in `SPECS`.
 
 ## Weapons and gadgets
 
@@ -288,13 +288,13 @@ With the system's *reduce motion* setting on, the camera does not shake, boostin
 
 Any track, hand-made or random, can be played in any look. A look is three choices, each on its own button in the lobby:
 
-- **Scenery**: Valley, Forest, Mountain, Desert, Playroom or Wooden Playset.
+- **Scenery**: Valley, Forest, Mountain or Desert.
 - **Time**: Day or Night.
 - **Weather**: Clear, Rain or Snow.
 
-The Playroom and the Wooden Playset are indoors, so they have no time of day or weather and those two buttons are hidden. A scenery can also rule out a kind of weather (`weather` in its row of `SCENERY`): it never snows in the Desert. Scenery, time and snow change the look only. **Rain makes the road wet** (see [Surfaces](#surfaces)): less grip, longer braking, and CPU drivers slow down for it. A track that is already slicker than wet, like the ice on Frost Pier, stays as it is.
+A scenery can rule out a kind of weather (`weather` in its row of `SCENERY`): it never snows in the Desert. Scenery, time and snow change the look only. **Rain makes the road wet** (see [Surfaces](#surfaces)): less grip, longer braking, and CPU drivers slow down for it. A track that is already slicker than wet, like the ice on Frost Pier, stays as it is.
 
-In the code a look is `'scenery/time/weather'` (`js/theme.js`). `THEMES` holds the hand-made colour rows, `SCENERY` says which row a scenery uses by day, at night and in snow, and anything it has no row for is worked out from its day row (`nightLook`, `rainLook`, `snowLook`). The five looks from before the split keep their short names (`day`, `night`, `winter`, `playroom`, `wood`), so saved choices carry over.
+In the code a look is `'scenery/time/weather'` (`js/theme.js`). `THEMES` holds the hand-made colour rows, `SCENERY` says which row a scenery uses by day, at night and in snow, and anything it has no row for is worked out from its day row (`nightLook`, `rainLook`, `snowLook`). The three looks from before the split keep their short names (`day`, `night`, `winter`), so saved choices carry over. A first visit is the Valley by day. The game used to have two indoor sceneries, the Playroom and the Wooden Playset; a saved choice of either loads as the Valley by day.
 
 - **Valley** by day is the original warm meadow.
 - **Forest** is rolling dark-green ground with many more groves, pines mixed with round-crowned trees, and earth-brown terraces.
@@ -305,29 +305,7 @@ Each scenery names its shape of land (`terrain`, a row of `TERRAINS` in `js/scen
 - **Night** has a dark blue sky with stars and a moon, street lamps with pools of light on the road, and working car lights: each car throws a headlight beam ahead and its tail lights flare red when it brakes, so you can see who is slowing down in the dark.
 - **Rain** has a grey sky and flat light, falling rain you can hear, a darker wet road and spray off the rear wheels.
 - **Snow** has snow on the ground and on the pines, snow banks behind the rails, ice floes on the water and falling snow.
-- **Playroom** is a toy track on a wooden floor in warm window light. The road is a smooth dark track with red and white kerbs, glossy orange sides and blue guard rails on posts, under a chequered start gantry, and it stands on stacks of painted wooden blocks and books instead of trestles. A play rug with a printed town lies under the track, a blue toy river runs across the floor, and block houses, towers, book piles and crates lie around. The cars are glossy toy models (see [Playroom models](#playroom-models)) in the player's colour, the dust puffs are round, and the score chips at the top become rounded toy-box pills. The floor is flat, so a car that falls lands on the floor or splashes into the toy river. The camera is the same as in every other look. Picking the Playroom also switches the Look to clean (the Look button still turns the PS1 filter back on).
-
-- **Wooden Playset** is a wooden toy track over a model landscape board, on a pale table in soft warm light. The road is dark between rounded birch edges: a low lip where the road is open and a tall wooden wall where it has a rail, easing from one to the other. It stands on round wooden pillars with a collar and a foot. The board is fitted to each track (`js/wood.js`): terraced hills cut like stacked plywood, each layer one step high, rise around the road but always stay under it and step down toward it, so they fit any hand-made or random track; a flat blue river runs across the board, and cone trees, little block houses and round bushes stand on flat ground clear of the road. A car that falls lands on the terrace below, splashes into the river or, past the board's edge, drops to the table. It shares the Playroom's toy cars, crates and HUD, and everything in it is made from simple shapes in code, with no Blender models of its own.
-
-Both follow the same track rules as the outdoor sceneries. A sea-level track such as Frost Pier or a low random track floods the room or the board with a sheet of blue water just under the road: the road stands on quay walls in the look's own colours instead of block stacks or pillars, the toys on the floor are left out, and a car that leaves the edge splashes. Land verges, barriers and a wall on one side only are drawn there too, and ice and wet roads grip the same as outdoors.
-
-In the lobby, the two pictures in Race Control pick the Playroom or the Wooden Playset; the Scenery button cycles through every scenery. On the lobby cards, the toy themes stand each car on a round wooden plinth.
-
-The host's theme is used by everyone in a network game; a guest's own choice comes back when they leave. Both the PS1 and clean looks work with every theme. Add a theme by adding a row to `THEMES` in `js/theme.js`.
-
-### Playroom models
-
-The blocks, roof and arch blocks, books, crate and gem are made in Blender by a script, `blender/build_assets.py`, and saved to `js/models.js` as plain data (positions, normals and triangles for each material), so the game still loads with no build step and no model loader. The road itself stays generated in the game, so random tracks get the same look: the block and book stacks are placed under whatever track comes out (`toyStack` in `js/toy.js`).
-
-To change a model, edit `blender/build_assets.py` and run it with Blender 4.1 or newer from the repository root:
-
-```sh
-blender -b -P blender/build_assets.py              # with the Blender app
-pip install bpy && python blender/build_assets.py   # or with Blender's Python module
-python blender/build_assets.py --previews           # also renders blender/previews/*.png with Cycles
-```
-
-It rewrites `js/models.js` and saves every asset side by side in `blender/playroom.blend` to look at or tweak by hand (the game only reads `js/models.js`, so run the script again after a change). Sizes are in game units. The game picks its own material for each material name (`TOY_MATS` in `js/toy.js`). The script still holds the old toy cars, but the game now builds its cars from `js/blueprints.js` (see **Car blueprints**).
+The host's theme is used by everyone in a network game; a guest's own choice comes back when they leave. The Glow, Clean and PS1 looks work with every theme. Add a theme by adding a row to `THEMES` in `js/theme.js`.
 
 ## Sound
 
@@ -362,9 +340,6 @@ There is no build step. `index.html` holds the page markup and loads `style.css`
 |---|---|
 | `js/core.js` | Constants, `SPECS` (car table), `FEEL` (shared handling), `CAM` (camera), `clamp`, `mulberry` (seeded random), `store` (localStorage) |
 | `js/scene.js` | Renderer, scene, lights, paper textures and materials, the meadow, river and scenery around the track, `groundAt` |
-| `js/models.js` | The Playroom's Blender models as data, written by `blender/build_assets.py` |
-| `js/wood.js` | The Wooden Playset theme: the board's terraced height field fitted to the track (`woodField`, `woodGround`), the wooden road and pillars, the river, trees, houses and bushes |
-| `js/toy.js` | The Playroom theme: decoding the models, toy materials and reflections, floor, rug, toy river, room, the block and book stacks under the road, the toys on the floor, the start gantry |
 | `js/track.js` | Track recipes (`CLASSIC`, `RIDGE`, `TRACKS`), `sampleLoop`, `shapeHeights`, `analyzeLoop`, `randomTrack` |
 | `js/road.js` | The current track (`N`, `PX`, `PZ`, `PY`, `TX`, `TZ`, `NX`, `NZ`, `HW`, `RAIL`, `EL`, `ER`, `SAFE`, `CROSS`, `CROSSINGS`, `BRIDGE`), `buildTrack` (road mesh, rails, trestles), and road queries (`nearest`, `surfY`, `slopeAt`, `deckAt`, `baseY`, `edgeOf`, `extOf`, `barrierAt`), and `buildEdges` (land strips, barriers, quay walls) |
 | `js/blueprints.js` | Car blueprints: body, cabin, wheels, suspension and parts for each car |
@@ -416,7 +391,7 @@ The test files run one at a time (`--test-concurrency=1`, Node 20.10 or newer), 
 - in classic a start fence holds the open edges ahead of the staggered grid until it sinks away 6 seconds after GO, nobody is out for falling behind meanwhile, and practice and battle have none;
 - the shared view looks at the middle of the first and the last car and zooms by the gap between them, a car 12.5 car lengths behind the leader is out on the spot with a badge warning before and a little more room with Assist, and the Extras house rule is off unless picked, is kept, goes to guests and brings the late-round squeeze back;
 - the lobby Track button reaches every track, and a record set on a hand-made track goes into that track's own book;
-- the Scenery, Time and Weather buttons step through their choices, indoor sceneries hide Time and Weather, the choice is remembered and old saved looks still load; in forest, mountain and desert the land always stays under the road on every hand-made track and on random ones, the desert has no water unless the track brings its sea, and every time and weather of every scenery draws; rain makes every road wet, can be heard, and CPU drivers plan slower for it, while snow, night and scenery leave the road alone and ice stays ice; the wooden playset's terraces never reach the road, its river is wet and the table lies past the board's edge, and the lobby's Wooden Playset picture switches to it; night and winter draw without errors in classic and four-way split-screen battle, night cars have their headlights on, cars drive exactly the same in every theme, and a network guest takes the host's theme without saving it;
+- the Scenery, Time and Weather buttons step through their choices, the choice is remembered, old saved looks still load and a saved Playroom or Wooden Playset loads as the Valley; in forest, mountain and desert the land always stays under the road on every hand-made track and on random ones, the desert has no water unless the track brings its sea, and every time and weather of every scenery draws; rain makes every road wet, can be heard, and CPU drivers plan slower for it, while snow, night and scenery leave the road alone and ice stays ice; night and winter draw without errors in classic and four-way split-screen battle, night cars have their headlights on, cars drive exactly the same in every theme, and a network guest takes the host's theme without saving it;
 - four CPU cars (one of each type) each do two laps at racing pace on every hand-made track and on five random tracks, hard CPU drivers lap faster than easy ones, a hard one takes the Ridge and Switchback drops on purpose, the plan finds the drops and the Leap jump in the track data, the lobby's CPU button cycles and is remembered, a classic match and a two-minute battle run to the end, and battle CPU cars spend most of their time near a rival and score knock-offs;
 - a car under a bridge shows through the deck in its colour while a car in the open looks the same with its silhouette on; the round-winning slow motion slows frames but not the game clock; the countdown numbers bounce in;
 - every weapon has a name, icon, sound, Help entry and CPU rule; a Rattler burst knocks the car ahead sideways and a shield stops it; rounds set off a mine and shoot down a missile; a Seeker hits the leader and one that has flown past burns out; a Mortar shows its ring while in the air, hits the car it aimed at and misses one that drove out; an Oil slick spins four cars and wears out; on Classic and Pretzel a blast under a bridge leaves the car on the deck alone and rounds stay on their level; on Leap rounds fly level over the canyon; a network guest draws the host's missiles, rounds, shells, rings, oil and mines; old saved power-up use carries over; and hard CPU drivers use every weapon in a battle;
@@ -437,4 +412,4 @@ To use a Chromium that Playwright did not install, set `CHROMIUM_PATH`.
 
 ## Status
 
-Prototype. Six hand-made tracks plus generated ones in day, night and winter themes, sound and music made in the browser. Automated checks cover tracks and physics (`npm test`). Network play is tested automatically with two and three browsers on one machine (see Tests), not yet on separate devices, over real wifi or mobile networks, or against the public PeerJS pairing server itself.
+Prototype. Seven hand-made tracks plus generated ones in four sceneries by day or night and in clear weather, rain or snow, sound and music made in the browser. Automated checks cover tracks and physics (`npm test`). Network play is tested automatically with two and three browsers on one machine (see Tests), not yet on separate devices, over real wifi or mobile networks, or against the public PeerJS pairing server itself.

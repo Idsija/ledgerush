@@ -1,5 +1,5 @@
 // Ledge Rush · Start-up: builds the first track, shows the lobby and starts the frame loop. Also the test hook window.__game.
-drawArenaThumbs();rollTrack();renderSlots();requestAnimationFrame(frame);
+rollTrack();renderSlots();requestAnimationFrame(frame);
 if(!document.hasFocus())$('focus').style.display='grid';
 window.__camH=()=>camD;
 window.__game={get state(){return state},get cars(){return cars},get N(){return N},get pickups(){return pickups},get hazards(){return hazards},get missiles(){return missiles},get shots(){return shots},get mortars(){return mortars},rollItem,blast,ITEMS,get seed(){return trackSeed},get look(){return look},LOOKS,

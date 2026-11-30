@@ -250,12 +250,11 @@ function brakeGeos(){
   brakeGeo=[];for(const m in S.by){const g=smoothGeo(S.by[m],.6);SHARED.add(g);brakeGeo.push({m,g})}return brakeGeo;
 }
 // ================= materials =================
-// what each material name means in the toy themes (glossy plastic with reflections) and in the paper ones (flat paper)
+// what each material name on a car's parts is made of
 const PAPER_CAR={glass:()=>new THREE.MeshPhongMaterial({color:srgb(0x2a3a4c),shininess:90,specular:srgb(0x9cb4cc)}),
   trim:()=>lam(0x2e2a27),under:()=>lam(0x26221f),tyre:()=>lam(0x26221f),barrel:()=>lam(0x3a3531),chrome:()=>new THREE.MeshPhongMaterial({color:srgb(0xd8d4cc),shininess:80,specular:srgb(0xffffff)}),
   rim:()=>woodMat(0xe3d5b8,.35),white:()=>lam(0xfbf8f0),lamp:()=>headLightM,tail:()=>tailIdleM,engine:()=>lam(0x6e6559),disc:()=>lam(0x8a847c),caliper:()=>lam(0xd8402c),
   seal:()=>lam(0x1c1a18),seam:()=>lam(0x2a2623),helmet:()=>lam(0xfbf8f0),visor:()=>lam(0x1c2630),seat:()=>lam(0x3a3531),orange:()=>lam(0xff8a1f),amber:()=>lam(0xffb23e)};
-const TOY_CAR_EXTRA={seal:['trim',0x141518],seam:['trim',0x1c1d20],under:['trim',0x18191c],barrel:['trim',0x2a2b30],disc:['engine',0x9a9ca2],caliper:['toyRed'],seat:['trim',0x34302e],orange:['toyOrange'],amber:['lamp',0xffc45a]};
 // the roundel's number: the seat's number in dark ink on white, with a dark ring
 const numTex={};
 function numberTex(n){
@@ -263,9 +262,8 @@ function numberTex(n){
     g.beginPath();g.arc(S/2,S/2,S/2-10,0,Math.PI*2);g.stroke();
     if(n){g.fillStyle='#1c1d20';g.font='italic 800 78px Rubik, "Chakra Petch", Arial, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(n,S/2+2,S/2+5)}}))}
 function carMats(color){
-  const cache={},toy=!!TH.toy,slot=COLORS.indexOf(color);
-  return name=>cache[name]||(cache[name]=name==='number'?(toy?new THREE.MeshStandardMaterial({map:numberTex(slot+1),roughness:.35,metalness:0}):new THREE.MeshLambertMaterial({map:numberTex(slot+1)})):name==='paint'?(toy?toyPaint(color):carPaint(color)):name==='tail'?(toy?toyTailIdleM:tailIdleM):
-    toy?(TOY_CAR_EXTRA[name]?toyMat(...TOY_CAR_EXTRA[name]):toyMat(name)):(PAPER_CAR[name]||PAPER_CAR.trim)());
+  const cache={},slot=COLORS.indexOf(color);
+  return name=>cache[name]||(cache[name]=name==='number'?new THREE.MeshLambertMaterial({map:numberTex(slot+1)}):name==='paint'?carPaint(color):name==='tail'?tailIdleM:(PAPER_CAR[name]||PAPER_CAR.trim)());
 }
 // ================= the whole car =================
 // adds the car's body meshes to `body` (one per material) and returns its wheels and the gameplay-facing sizes

@@ -59,7 +59,7 @@ function flamesMesh(){
   g.visible=false;return{group:g,layers};
 }
 const headLightM=new THREE.MeshBasicMaterial({color:srgb(0xfff5d4)});
-const tailIdleM=lam(0xa62620),tailBrakeM=new THREE.MeshBasicMaterial({color:srgb(0xff3e2e)}),toyTailIdleM=toyMat('tail');
+const tailIdleM=lam(0xa62620),tailBrakeM=new THREE.MeshBasicMaterial({color:srgb(0xff3e2e)});
 const SHARED=new Set(); // geometries shared by many cars, never disposed with one
 function mergeGeos(list){ // concatenate non-indexed position/normal/uv buffers into one geometry
   const src=list.map(g=>g.index?g.toNonIndexed():g);let n=0;for(const g of src)n+=g.attributes.position.count;
@@ -96,7 +96,7 @@ function carMesh(id,color){
     w.userData.r=r;piv.userData={x,z,r};wheels.push(w);pivots.push(piv);if(z>0)front.push(piv);
   }
   if(B.crate){const[cx,cy,cz,cs]=B.crate;crateMesh(cs,body).root.position.set(cx,cy,cz)}
-  const pipes=B.pipes,cw=B.cw,cd=B.cd,size=B.size,toy=!!TH.toy;
+  const pipes=B.pipes,cw=B.cw,cd=B.cd,size=B.size;
   // every car gets its own copies of its materials that also mark the car's visible pixels in the stencil
   // buffer, so its see-through silhouette is only drawn where the car itself is hidden (under a bridge deck)
   const own=new Map(),mine=mt=>{let c=own.get(mt);if(!c){c=stencilMark(mt.clone());own.set(mt,c)}return c};
@@ -111,7 +111,7 @@ function carMesh(id,color){
   const ripple=new THREE.Mesh(splashRingGeo,splashRingM);ripple.position.y=.06;ripple.visible=false;root.add(ripple);
   scene.add(root);
   return{root,rig,body,wheels,front,pivots,ride:B.ride,brakes,shield,spring,contact,scorch,flames,ripple,
-    panels,pipes,size,hits:0,crumple:0,acc:0,pvf:0,jolt:0,puffT:0,sil,silOn:false,mats:[...own.values()],tailIdle:mine(toy?toyTailIdleM:tailIdleM),tailBrake:mine(tailBrakeM)};
+    panels,pipes,size,hits:0,crumple:0,acc:0,pvf:0,jolt:0,puffT:0,sil,silOn:false,mats:[...own.values()],tailIdle:mine(tailIdleM),tailBrake:mine(tailBrakeM)};
 }
 function disposeCar(m){if(!m||!m.panels)return;for(const mt of m.mats)mt.dispose();for(const p of m.panels)p.geometry.dispose();m.contact.geometry.dispose()}
 // crumple the folded paper body in toward a hit that came from local direction angle a (0 = nose), strength k 0..1
@@ -139,7 +139,7 @@ const PV={r:null,scene:new THREE.Scene(),cam:new THREE.PerspectiveCamera(28,1.6,
 function pvInit(){
   if(PV.r)return PV.r;
   const r=PV.r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
-  r.setPixelRatio(1);r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.06;
+  r.setPixelRatio(1);r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;
   r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.setClearColor(0,0);
   PV.scene.add(new THREE.HemisphereLight(srgb(0xfff6e5),srgb(0x6e5a42),.82));
   const l=new THREE.DirectionalLight(srgb(0xffebc8),1.25);l.position.set(5,9,6);l.castShadow=true;l.shadow.mapSize.set(512,512);
@@ -148,10 +148,6 @@ function pvInit(){
   // a turned beechwood turntable pedestal for the car to sit on
   const disc=PV.disc=new THREE.Mesh(new THREE.CylinderGeometry(3.6,3.6,.22,20),woodMat(0xdcb47e,.38));disc.position.y=-.11;disc.receiveShadow=true;PV.scene.add(disc);
   const rim=PV.rim=new THREE.Mesh(new THREE.CylinderGeometry(3.75,3.75,.16,20),woodMat(0x523b26,.42));rim.position.y=-.2;PV.scene.add(rim);
-  // in the toy themes the car stands on a round wooden plinth with a softly rounded top edge
-  const prof=[[0,-.75],[3.3,-.75],[3.38,-.68],[3.38,-.24],[3.34,-.09],[3.22,-.01],[3.05,0],[0,0]].map(([x,y])=>new THREE.Vector2(x,y));
-  const pl=PV.plinth=new THREE.Mesh(new THREE.LatheGeometry(prof,48),new THREE.MeshStandardMaterial({map:woodGrainTex(),color:srgb(0xf3d6a6),roughness:.5,metalness:0}));
-  pl.receiveShadow=true;pl.castShadow=true;PV.scene.add(pl);
   return r;
 }
 function pvCar(id,slot){ // one model per car type and colour, built with the same code as the race cars
@@ -162,28 +158,25 @@ function pvCar(id,slot){ // one model per car type and colour, built with the sa
   m.root.visible=false;PV.scene.add(m.root);return PV.cars[k]=m;
 }
 function pvShot(id,slot,w,h,ang,s,thumb){
-  const r=pvInit(),m=id&&pvCar(id,slot),toy=!!TH.toy;
-  PV.disc.visible=PV.rim.visible=!thumb&&!toy;PV.plinth.visible=!thumb&&toy;
-  r.toneMappingExposure=toy?.95:1.05;PV.scene.environment=toy?toyEnvMap():null;
-  if(thumb)PV.cam.position.set(0,6.2,6.4);else if(toy)PV.cam.position.set(0,4.5,9.3);else PV.cam.position.set(0,5.1,8.9);PV.cam.lookAt(0,thumb?.9:toy?.6:.95,0);
+  const r=pvInit(),m=id&&pvCar(id,slot);
+  PV.disc.visible=PV.rim.visible=!thumb;
+  if(thumb)PV.cam.position.set(0,6.2,6.4);else PV.cam.position.set(0,5.1,8.9);PV.cam.lookAt(0,thumb?.9:.95,0);
   for(const k in PV.cars)PV.cars[k].root.visible=PV.cars[k]===m;
   if(m){m.root.rotation.y=ang;m.root.scale.setScalar(s||1)}
   r.setSize(w,h,false);PV.cam.aspect=w/h;PV.cam.updateProjectionMatrix();r.render(PV.scene,PV.cam);return r.domElement;
 }
 const carThumb=(id,slot)=>PV.thumbs[id+slot]||(PV.thumbs[id+slot]=pvShot(id,slot,138,88,-.75,1,true).toDataURL());
-function pvTick(dt){ // spin the cars on the lobby cards; in the toy themes they sway on their plinths, three-quarters on
-  const cvs=document.querySelectorAll(TH.toy?'#slots canvas[data-k],#slots canvas[data-e]':'#slots canvas[data-k]');if(!cvs.length)return;
+function pvTick(dt){ // spin the cars on the lobby cards
+  const cvs=document.querySelectorAll('#slots canvas[data-k]');if(!cvs.length)return;
   const px=look!=='clean',w=px?192:384,h=px?120:240;
   for(const cv of cvs){
     if(cv.width!==w){cv.width=w;cv.height=h}cv.classList.toggle('px',px);
     const g=cv.getContext('2d');
-    if(cv.dataset.e!==undefined){if(cv.dataset.drawn===w+'')continue;cv.dataset.drawn=w; // an empty seat: just the plinth, drawn once
-      g.clearRect(0,0,w,h);g.drawImage(pvShot(null,0,w,h,0,1),0,0);continue}
     const k=+cv.dataset.k,s=slots[k];if(!s)continue;
     if(PV.last[k]!==s.car){PV.last[k]=s.car;PV.pop[k]=1}
     PV.spin[k]+=dt*.7;PV.pop[k]=Math.max(0,PV.pop[k]-dt*3.5);
     const p=PV.pop[k],sc=1-.35*p*p+.12*Math.sin(p*Math.PI);
-    const ang=TH.toy?-1.15+Math.sin(PV.spin[k]*.8+k*1.7)*.28:PV.spin[k]+k*1.4-.6;
+    const ang=PV.spin[k]+k*1.4-.6;
     const src=pvShot(SPECS[s.car].id,k,w,h,ang,sc);
     g.clearRect(0,0,w,h);g.drawImage(src,0,0)}
 }

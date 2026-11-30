@@ -37,45 +37,26 @@ const THEMES={
     sky:[0xf8e6c4,0xc4dde8,0x5fa6d6],fog:0xf1dcb6,fogK:1.2,
     hemi:[0xfff2d8,0x9a6a3a,.8],sun:[0xffe2a8,1.5],rim:.3,
     ground:[0xe6d4a6,0xdcbd82,0xd2a468,0xc98a52],water:[0xffffff,0xc6ecff,70],cloud:[0xfff4e0,.3],
-    pine:[0x4f8a4a,0x5c9652,0x437c44,0x3a6e3c],trunk:0xb08a5a,rock:0xc07a4a,roof:0x8a5a3a,window:0xf7ecd4},
-  // a toy track on the playroom floor: wooden blocks and books hold it up (js/toy.js)
-  playroom:{name:'Playroom',toy:true,
-    sky:[0xf1e4cc,0xf1e4cc,0xf6ecda],fog:0xead9bd,fogK:1.6,
-    hemi:[0xfff3e0,0x8a5832,.74],sun:[0xffdca8,1.34],sunAt:[-70,105,-45],exposure:.90,rim:.24,
-    ground:[0x4b5d47,0x3a5b40,0x4a6d4b,0x5d7e52],water:[0xffffff,0x5c6866,8],cloud:[0xfaf0df,0],
-    pine:[0x2d533a,0x244530,0x274a33,0x1f3d2a],trunk:0x5b412e,rock:0x6d7579,roof:0x2a2f36,window:0xf6e6be},
-  // a wooden toy track over a model landscape board: terraced hills, cone trees, block houses and a river (js/wood.js)
-  wood:{name:'Wooden Playset',toy:true,wood:true,
-    sky:[0xf4ecdd,0xf2e8d6,0xf7f1e6],fog:0xf1e7d5,fogK:1.7,
-    hemi:[0xfff4e2,0x8a6a48,.5],sun:[0xffe2b8,1.5],sunAt:[-80,120,-30],exposure:.86,
-    ground:[0x4b5d47,0x3a5b40,0x4a6d4b,0x5d7e52],water:[0xffffff,0x5c6866,8],cloud:[0xfaf0df,0],
-    pine:[0x2d533a,0x244530,0x274a33,0x1f3d2a],trunk:0x5b412e,rock:0x6d7579,roof:0x2a2f36,window:0xf6e6be}};
-// the camera settings each look starts from (CAM in js/core.js); a row's `cam` would be laid over them, but every
-// look now uses the same camera, the toy ones included
-const CAM_BASE=JSON.parse(JSON.stringify(CAM));
-function themeCam(){for(const k in CAM_BASE){const v=CAM_BASE[k],o=TH.cam&&TH.cam[k];
-  CAM[k]=v&&typeof v==='object'&&!Array.isArray(v)?Object.assign({},v,o||{}):o!==undefined?o:Array.isArray(v)?v.slice():v}}
+    pine:[0x4f8a4a,0x5c9652,0x437c44,0x3a6e3c],trunk:0xb08a5a,rock:0xc07a4a,roof:0x8a5a3a,window:0xf7ecd4}};
 // ---------- a look is three choices: scenery, time of day and weather ----------
 const TIMES={day:{name:'Day'},night:{name:'Night'}};
 const WEATHERS={clear:{name:'Clear'},rain:{name:'Rain',surface:'wet'},snow:{name:'Snow'}};
 // Each scenery names its hand-made rows in THEMES. A night, rain or snow row it does not have is worked out from its
-// day row (nightLook, rainLook, snowLook). indoor: no time of day and no weather. weather: the kinds that happen
-// there, all of them when not given.
+// day row (nightLook, rainLook, snowLook). weather: the kinds that happen there, all of them when not given.
 const SCENERY={
   valley:{name:'Valley',day:'day',night:'night',snow:'winter'},
   forest:{name:'Forest',day:'forest'},
   mountain:{name:'Mountain',day:'mountain'},
-  desert:{name:'Desert',day:'desert',weather:['clear','rain']}, // it never snows in the desert
-  playroom:{name:'Playroom',day:'playroom',indoor:true},
-  wood:{name:'Wooden Playset',day:'wood',indoor:true}};
+  desert:{name:'Desert',day:'desert',weather:['clear','rain']}}; // it never snows in the desert
 const SCENERYORDER=Object.keys(SCENERY);
-const timesOf=s=>SCENERY[s].indoor?['day']:Object.keys(TIMES);
-const weathersOf=s=>SCENERY[s].indoor?['clear']:SCENERY[s].weather||Object.keys(WEATHERS);
-// A look's id is 'scenery/time/weather'. The five looks from before the split keep their short names.
-const LOOKNAMES={day:'valley/day/clear',night:'valley/night/clear',winter:'valley/day/snow',playroom:'playroom/day/clear',wood:'wood/day/clear'};
+const timesOf=s=>Object.keys(TIMES);
+const weathersOf=s=>SCENERY[s].weather||Object.keys(WEATHERS);
+// A look's id is 'scenery/time/weather'. The three looks from before the split keep their short names. A saved look
+// that names a scenery the game no longer has (the Playroom, the Wooden Playset) loads as the valley.
+const LOOKNAMES={day:'valley/day/clear',night:'valley/night/clear',winter:'valley/day/snow'};
 function parseLook(id){
   let[s,t,w]=String(LOOKNAMES[id]||id||'').split('/');
-  if(!SCENERY[s])s='playroom';
+  if(!Object.prototype.hasOwnProperty.call(SCENERY,s))s='valley';
   if(!timesOf(s).includes(t))t='day';
   if(!weathersOf(s).includes(w))w='clear';
   return[s,t,w];
@@ -107,14 +88,13 @@ function nightLook(p){
 const lookCache={};
 function lookTheme(s,t,w){
   const S=SCENERY[s],k=s+'/'+t+'/'+w;
-  if(S.indoor)return THEMES[S.day];
   if(lookCache[k])return lookCache[k];
   let p=THEMES[S.day];
   if(w==='snow')p=S.snow?THEMES[S.snow]:snowLook(p);else if(w==='rain')p=S.rain?THEMES[S.rain]:rainLook(p);
   if(t==='night')p=w==='clear'&&S.night?THEMES[S.night]:nightLook(p);
   return lookCache[k]=p;
 }
-let[sceneryId,timeId,weatherId]=parseLook(store.get('lr2-theme','playroom'));
+let[sceneryId,timeId,weatherId]=parseLook(store.get('lr2-theme','day'));
 let themeId=lookId(sceneryId,timeId,weatherId),TH=lookTheme(sceneryId,timeId,weatherId);
 // the road surface: the track's own (META in js/track.js) or the weather's, whichever is slicker. True when it changed.
 function refreshSurface(){
@@ -213,10 +193,8 @@ function themeDecor(T){
 
 // ---------- switching ----------
 function applyTheme(id){
-  const kind=()=>TH.wood?'wood':TH.toy?'toy':'paper',was=kind();
   [sceneryId,timeId,weatherId]=parseLook(id);themeId=lookId(sceneryId,timeId,weatherId);TH=lookTheme(sceneryId,timeId,weatherId);
   const resurfaced=refreshSurface();
-  toyApply(!!TH.toy&&!TH.wood);woodApply(!!TH.wood);themeCam();renderer.toneMappingExposure=TH.exposure||.96;document.body.classList.toggle('toy',!!TH.toy);
   scene.background=srgb(TH.sky[0]);scene.fog.color=srgb(TH.fog);
   hemi.color=srgb(TH.hemi[0]);hemi.groundColor=srgb(TH.hemi[1]);hemi.intensity=TH.hemi[2];
   sun.color=srgb(TH.sun[0]);sun.intensity=TH.sun[1];rimLight.intensity=TH.rim!==undefined?TH.rim:.25;
@@ -229,26 +207,14 @@ function applyTheme(id){
   // tail lights glow a little even off the brakes at night, so you can see who is ahead of you
   tailGlow.copy(srgb(TH.lights?0x6a120c:0x000000));tailIdleM.emissive.copy(tailGlow);
   if(typeof curTrack!=='undefined'&&curTrack){ // curTrack is declared later, in js/game.js
-    if(was!==kind()){buildTrack(curTrack);refreshLooks()}
-    else if(resurfaced)buildTrack(curTrack); // the road is drawn wet or dry // the playroom and the playset have their own road, supports, cars, crates and gems
+    if(resurfaced)buildTrack(curTrack); // the road is drawn wet or dry
     else buildScenery(curTrack)}
-}
-// new meshes for the crates and gems on the road, and for the lobby car previews, after a switch to or from the playroom
-function refreshLooks(){
-  for(const b of crates){const v=b.mesh.root.visible;scene.remove(b.mesh.root);b.mesh=crateMesh();b.mesh.root.visible=v;b.mesh.root.position.set(b.x,b.y,b.z);b.mesh.root.rotation.y=b.h}
-  for(const p of pickups){const v=p.mesh.visible;scene.remove(p.mesh);p.mesh=pickupMesh(p.k);p.mesh.visible=v;p.mesh.position.set(p.x,p.y+1.6,p.z)}
-  for(const k in PV.cars){PV.scene.remove(PV.cars[k].root);disposeCar(PV.cars[k]);delete PV.cars[k]}
-  for(const k in PV.thumbs)delete PV.thumbs[k];
-  PV.last=[-1,-1,-1,-1];
 }
 // one of the three choices changed: keep the other two where the new scenery allows them
 function setLook(part,id){const p=[sceneryId,timeId,weatherId];p[part]=id;setTheme(p.join('/'))}
-function setTheme(id){applyTheme(id);store.set('lr2-theme',themeId);
-  // the playroom is meant to be seen clean, without the PS1 filter (the Look button still switches it)
-  if(TH.toy&&typeof look!=='undefined'&&look!=='clean'){look='clean';store.set('lr2-look',look);resize()}}
+function setTheme(id){applyTheme(id);store.set('lr2-theme',themeId)}
 // car lights and snowfall; called once a frame from sync (js/render.js)
 function themeTick(dt){
-  if(TH.wood)woodTick(dt);
   if(TH.snow){const B=snowBox,h=B.y1-B.y0,t=performance.now()*.001;
     for(let k=0;k<SNOW;k++){const i=k*3;let y=snowPos[i+1]-dt*(5+(k%7)*.6);if(y<B.y0)y+=h;snowPos[i+1]=y;snowPos[i]+=Math.sin(t*.7+k)*dt*1.2}
     snowGeo.attributes.position.needsUpdate=true}

@@ -38,9 +38,10 @@ test.describe('browser', { skip }, () => {
   ]) {
     test(`the game starts ${how} without errors`, async () => {
       const page = await openGame(browser, url());
-      const r = await page.evaluate(() => ({ state: __game.state, N: __game.N, slots: document.querySelectorAll('#slots .slot').length }));
+      const r = await page.evaluate(() => ({ state: __game.state, N: __game.N, slots: document.querySelectorAll('#slots .slot').length, theme: __game.theme }));
       assert.deepEqual(page.errors, []);
       assert.equal(r.state, 'lobby');
+      assert.equal(r.theme, 'day', 'a first visit is the valley by day');
       assert.ok(r.N > 100);
       assert.equal(r.slots, 4);
       await page.close();
@@ -205,32 +206,6 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.fellAt >= 0 && r.fellAt < .6 && r.crashed, 'off the pier into the sea');
     assert.ok(r.road - r.sea < 4, `the pier stands low over the water (${(r.road - r.sea).toFixed(1)} m)`);
     await page.close();
-  });
-
-  test('the Playroom and the Wooden Playset flood for Frost Pier: water just under the road, no stacks or pillars, and a splash off the edge', async () => {
-    for (const look of ['playroom', 'wood']) {
-      const page = await race('pier', [0], 'practice', { 'lr2-theme': look });
-      const r = await page.evaluate(() => {
-        const c = cars[0], low = () => new THREE.Box3().setFromObject(trackGroup).min.y;
-        let p = 0; while (p < N && !(EL[p] === 0 && ER[p] === 0 && !fenceAt(p) && EL[(p + 12) % N] === 0 && EL[(p + N - 12) % N] === 0)) p += 3;
-        const out = { sea: waterLevel(), shown: water.visible, at: water.position.y, wet: groundAt(PX[p] + NX[p] * 30, PZ[p] + NZ[p] * 30), low: low(), road: PY[p], surf: surfId };
-        place(c, p, .8); c.vx = NX[p] * 15; c.vz = NZ[p] * 15;
-        for (let t = 0; t < 4 && !c.crashed; t += STEP) track(c, STEP);
-        out.crashed = c.crashed; out.y = c.y;
-        trackId = 'classic'; setTrack(sampleLoop(TRACKS.classic));
-        out.back = { sea: waterLevel(), shown: water.visible, low: low(), surf: surfId };
-        return out;
-      });
-      assert.equal(r.sea, -2.7, look); assert.equal(r.at, -2.7, look); assert.equal(r.shown, true, `${look}: the water is drawn`);
-      assert.ok(r.wet.water && r.wet.y === -2.7, `${look}: open water beside the pier`);
-      assert.ok(r.low > -8, `${look}: nothing reaches down to the floor (${r.low.toFixed(1)})`);
-      assert.equal(r.surf, 'ice', `${look}: the pier is still ice`);
-      assert.ok(r.crashed && r.y > r.sea - 4 && r.y < r.road, `${look}: the car splashed at ${r.y.toFixed(1)}`);
-      assert.equal(r.back.shown, false, `${look}: the water sheet goes away with the next track`);
-      assert.ok(r.back.sea < -20 && r.back.surf === 'dry', `${look}: classic is dry over the floor again (${r.back.sea}, ${r.back.surf})`);
-      assert.deepEqual(page.errors, []);
-      await page.close();
-    }
   });
 
   test('a round restarts on a straight stretch with the view straight behind the grid, low and close with every car in it', async () => {
@@ -560,7 +535,7 @@ test.describe('browser', { skip }, () => {
   });
 
   // ---------- themes ----------
-  test('the lobby has Scenery, Time and Weather buttons; indoor sceneries have no time or weather, and the choice is remembered', async () => {
+  test('the lobby has Scenery, Time and Weather buttons, the choice is remembered, and a saved look the game no longer has loads as the valley', async () => {
     let page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day' } });
     const r = await page.evaluate(() => {
       const txt = id => document.getElementById(id).hidden ? '-' : document.querySelector('#' + id + ' span').textContent;
@@ -569,20 +544,21 @@ test.describe('browser', { skip }, () => {
       click('tod'); click('weather'); click('weather'); click('weather'); click('tod'); // night, then rain, snow and clear, then day
       click('weather'); click('tod');                                                    // a rainy night
       click('theme'); click('theme'); click('theme'); click('weather'); click('weather'); // forest, mountain, desert, where it never snows
-      click('theme'); click('theme'); click('theme');                                     // indoors, and back out
+      click('theme'); click('tod'); click('weather'); click('weather');                    // back to the valley, where the rain carries over, then day, snow and clear
       return out;
     });
     assert.deepEqual(r, ['Valley Day Clear day', 'Valley Night Clear night', 'Valley Night Rain valley/night/rain', 'Valley Night Snow valley/night/snow',
       'Valley Night Clear night', 'Valley Day Clear day', 'Valley Day Rain valley/day/rain', 'Valley Night Rain valley/night/rain',
       'Forest Night Rain forest/night/rain', 'Mountain Night Rain mountain/night/rain', 'Desert Night Rain desert/night/rain', 'Desert Night Clear desert/night/clear', 'Desert Night Rain desert/night/rain',
-      'Playroom - - playroom', 'Wooden Playset - - wood', 'Valley Day Clear day']);
+      'Valley Night Rain valley/night/rain', 'Valley Day Rain valley/day/rain', 'Valley Day Snow winter', 'Valley Day Clear day']);
     assert.deepEqual(page.errors, []);
     await page.evaluate(() => { document.getElementById('weather').click(); document.getElementById('weather').click(); });
     assert.equal(await page.evaluate(() => localStorage.getItem('lr2-theme')), '"winter"'); // a snowy day in the valley keeps its old name
     await page.close();
-    for (const [saved, look] of [['night', 'night:Valley Night Clear'], ['valley/night/rain', 'valley/night/rain:Valley Night Rain'], ['playroom/night/snow', 'playroom:Playroom Day Clear'], ['nowhere', 'playroom:Playroom Day Clear']]) {
+    for (const [saved, look] of [['night', 'night:Valley Night Clear'], ['valley/night/rain', 'valley/night/rain:Valley Night Rain'], ['playroom', 'day:Valley Day Clear'], ['wood', 'day:Valley Day Clear'], ['constructor', 'day:Valley Day Clear'], ['nowhere', 'day:Valley Day Clear']]) {
       page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': saved } });
       assert.equal(await page.evaluate(() => __game.theme + ':' + [SCENERY[sceneryId].name, TIMES[timeId].name, WEATHERS[weatherId].name].join(' ')), look, saved);
+      assert.deepEqual(page.errors, [], saved);
       await page.close();
     }
   });
@@ -626,25 +602,25 @@ test.describe('browser', { skip }, () => {
       setTheme('valley/day/rain'); see('rain');
       const wet = Array.from(speedsFor(planNow(), cars[0].spec, BOTLEVEL.hard));
       themeTick(1 / 60); sync(1 / 60); __audio.tick(1 / 60); const hiss = !!AU.rain;
-      setTheme('valley/night/rain'); see('rainNight'); setTheme('winter'); see('snow'); setTheme('night'); see('night'); setTheme('playroom'); see('playroom');
+      setTheme('valley/night/rain'); see('rainNight'); setTheme('winter'); see('snow'); setTheme('night'); see('night'); setTheme('forest/day/clear'); see('forest');
       toLobby(); trackMode = 'pier'; rollTrack(); setTheme('valley/day/rain'); see('pierRain'); setTheme('day'); see('pier');
       const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
       return { out, hiss, slower: wet.every((v, i) => v <= dry[i] + 1e-6), ratio: mean(wet) / mean(dry) };
     });
     assert.deepEqual(page.errors, []);
-    assert.deepEqual(r.out, { day: 'dry', rain: 'wet rain', rainNight: 'wet rain', snow: 'dry snow', night: 'dry', playroom: 'dry', pierRain: 'ice rain', pier: 'ice' });
+    assert.deepEqual(r.out, { day: 'dry', rain: 'wet rain', rainNight: 'wet rain', snow: 'dry snow', night: 'dry', forest: 'dry', pierRain: 'ice rain', pier: 'ice' });
     assert.ok(r.hiss, 'rain can be heard');
     assert.ok(r.slower && r.ratio < .97, `CPU drivers plan ${(r.ratio * 100).toFixed(0)}% of their dry speeds in the rain`);
     await page.close();
   });
 
-  for (const theme of ['night', 'winter', 'mountain/night/snow', 'desert/day/clear', 'playroom', 'wood']) {
+  for (const theme of ['night', 'winter', 'mountain/night/snow', 'desert/day/clear']) {
     test(`a ${theme} match draws in classic and in four-way split-screen battle, with handling unchanged`, async () => {
       const run = async (th, mode, srcs) => {
         const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': mode, 'lr2-track': 'ridge', 'lr2-theme': th } });
         const out = await page.evaluate(srcs => {
-          // three.js spends Math.random on ids for every new object, and each theme builds different ones (the playroom's
-          // toy cars have many more parts), so seed afresh here and give three.js its own stream for those ids
+          // three.js spends Math.random on ids for every new object, and each look builds different ones, so seed afresh
+          // here and give three.js its own stream for those ids
           const gen = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
           const game = gen(99), ids = gen(7); Math.random = () => (/three(\.min)?\.js/.test(new Error().stack) ? ids : game)();
           slots = srcs.map((src, k) => ({ src, car: k, mode: 'turn' })); startMatch(); __game.sim(6);
@@ -665,34 +641,6 @@ test.describe('browser', { skip }, () => {
     });
   }
 
-  test('the wooden playset: a wooden road on pillars over a terraced board with a river, toy cars, and the Wooden Playset button in the lobby', async () => {
-    const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-look': 'clean', 'lr2-track': 'classic' } });
-    const r = await page.evaluate(() => {
-      const before = trackGroup.children.length;
-      setTheme('playroom'); join('kb0'); renderSlots(); pvTick(1 / 60);
-      const picks = [...document.querySelectorAll('#arenaBtns button')].map(b => b.dataset.arena).join(',');
-      document.querySelector('#arenaBtns button[data-arena="wood"]').click();
-      const picked = __game.theme + ':' + document.querySelector('#arenaBtns button.on').dataset.arena;
-      const pillars = trackGroup.children.some(o => o.isInstancedMesh && o.count > 8);
-      // the ground: terraces above the board top somewhere, the river is wet, the table past the board's edge is low
-      let terrace = false;
-      for (let x = -150; x <= 150 && !terrace; x += 5) for (let z = -130; z <= 130; z += 5) if (groundAt(x, z).y > WOOD_FLOOR + 1) { terrace = true; break; }
-      const wet = groundAt(riverX(0), 0).water, table = groundAt(5000, 5000).y;
-      // terraces never come up through the road
-      let clear = true;
-      for (let i = 0; i < N; i += 4) if (!groundAt(PX[i], PZ[i]).water && groundAt(PX[i], PZ[i]).y > PY[i] - 1.7) clear = false;
-      slots = [0, 1, 2, 3].map(car => ({ src: 'cpu' + car, car, mode: 'turn' })); startMatch(); __game.sim(2); sync(1 / 60);
-      const toyCars = cars.every(c => c.mesh.panels.some(p => p.material.isMeshStandardMaterial));
-      const out = { picks, picked, pillars, terrace, wet, table: table < WOOD_FLOOR - 1, clear, toyCars, toy: document.body.classList.contains('toy'), room: toyGroup.visible, board: woodGroup.visible };
-      toLobby(); setTheme('day');
-      out.back = !document.body.classList.contains('toy') && ground.visible && !woodGroup.visible && trackGroup.children.length === before;
-      return out;
-    });
-    assert.deepEqual(r, { picks: 'playroom,wood', picked: 'wood:wood', pillars: true, terrace: true, wet: true, table: true, clear: true, toyCars: true, toy: true, room: false, board: true, back: true });
-    assert.deepEqual(page.errors, []);
-    await page.close();
-  });
-
   test('the Glow look draws through its bloom and grading pass in every scenery, and is the look a computer starts in', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-track': 'classic' } });
     const r = await page.evaluate(() => {
@@ -702,14 +650,14 @@ test.describe('browser', { skip }, () => {
         for (const [x, y] of [[.5, .5], [.3, .6], [.7, .4]]) { gl.readPixels(w * x | 0, h * y | 0, 4, 4, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let k = 0; k < 64; k += 4) sum += px[k] + px[k + 1] + px[k + 2]; }
         return sum / (3 * 16 * 3 * 255); };
       out.glow = lit(); look = 'clean'; resize(); out.clean = lit(); look = 'glow'; resize();
-      for (const th of ['night', 'playroom', 'wood']) { setTheme(th); out[th] = lit() > .02; }
+      for (const th of ['night', 'forest', 'mountain', 'desert']) { setTheme(th); out[th] = lit() > .02; }
       return out;
     });
     assert.deepEqual(page.errors, []);
     assert.equal(r.ok, true); assert.equal(r.looks, 'clean,glow,ps1'); assert.equal(r.first, 'glow'); assert.equal(r.label, 'Look: Glow');
     assert.equal(r.slider, false); assert.equal(r.px, false);
     assert.ok(r.glow > .05 && Math.abs(r.glow - r.clean) < .12, `the picture is about as bright as the Clean one (${r.glow} against ${r.clean})`);
-    assert.ok(r.night && r.playroom && r.wood);
+    assert.ok(r.night && r.forest && r.mountain && r.desert);
     await page.close();
   });
 
@@ -795,26 +743,6 @@ test.describe('browser', { skip }, () => {
     assert.equal(await fresh.evaluate(() => postMat.uniforms.res.value.y), 360, 'a first visit starts a little smoother than the old 300 rows');
     assert.deepEqual(page.errors, []); assert.deepEqual(fresh.errors, []);
     await page.close(); await fresh.close();
-  });
-
-  test('the playroom: toy cars from Blender, block and book stacks under the road, a flat floor, the same camera as everywhere else, and back again', async () => {
-    const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-look': 'ps1' } });
-    const r = await page.evaluate(() => {
-      const before = trackGroup.children.length;
-      for (let k = 0; k < 4; k++) document.getElementById('theme').click(); // valley, forest, mountain, desert, playroom
-      const inst = trackGroup.children.filter(o => o.isInstancedMesh).length;
-      slots = [0, 1, 2, 3].map(car => ({ src: 'cpu' + car, car, mode: 'turn' })); startMatch(); __game.sim(2); sync(1 / 60);
-      const toyCars = cars.every(c => c.mesh.panels.some(p => p.material.isMeshStandardMaterial));
-      const floor = groundAt(300, 300).y, wet = groundAt(riverX(40), 40).water;
-      const camSame = JSON.stringify(CAM) === JSON.stringify(CAM_BASE);
-      const out = { camSame, theme: __game.theme, look: __game.look, toy: document.body.classList.contains('toy'), inst: inst > 2, toyCars, floor, wet, chips: document.querySelectorAll('#chips .chip').length };
-      toLobby(); setTheme('day');
-      out.back = !document.body.classList.contains('toy') && ground.visible && trackGroup.children.length === before && CAM.watch === CAM_BASE.watch && CAM.chase.dist === CAM_BASE.chase.dist;
-      return out;
-    });
-    assert.deepEqual(r, { camSame: true, theme: 'playroom', look: 'clean', toy: true, inst: true, toyCars: true, floor: -22 + 1.1, wet: true, chips: 4, back: true });
-    assert.deepEqual(page.errors, []);
-    await page.close();
   });
 
   test('a network guest takes the host\'s theme without saving it as its own', async () => {
