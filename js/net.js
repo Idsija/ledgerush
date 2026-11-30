@@ -16,7 +16,7 @@ const NETCFG={
   lost:5000,                                     // a guest that hears nothing from the host this long (ms) starts getting back in
   drop:10000,                                    // the host hands the cars of a device it has not heard from this long to CPU drivers
   retry:30000};                                  // how long a guest keeps trying to get back into the game
-const NETV=15,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
+const NETV=16,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
 const LOBBYKINDS=['open','password','local'];
 const net={role:null,kind:'',sig:null,pending:null,pick:null,form:false,code:'',name:'',lk:'open',pw:'',status:'',warn:false,busy:false,peers:new Map(),host:null,
   me:0,mid:0,seq:0,lastSeq:0,sendT:0,snapT:0,fxq:[],fresh:false,lobbyOk:false,joinT:0,ui:['','',''],

@@ -44,7 +44,24 @@ woodTex.anisotropy=4;
 const mats={};
 const lam=(c,o)=>{const k='L'+c+JSON.stringify(o||{});return mats[k]||(mats[k]=new THREE.MeshLambertMaterial(Object.assign({color:srgb(c),map:paperTex},o)))};
 const woodMat=(c,r=.38)=>{const k='W'+c+'_'+r;return mats[k]||(mats[k]=new THREE.MeshPhongMaterial({color:srgb(c),map:woodTex,shininess:Math.round((1-r)*34),specular:srgb(0x4a3e2e)}))};
-const carPaint=c=>{const k='cp'+c;return mats[k]||(mats[k]=new THREE.MeshPhongMaterial({color:srgb(c),map:paperTex,shininess:46,specular:srgb(0x7c766c)}))};
+// Car paint is glossy: over the painted colour it mirrors the sky of the look it stands in. The mirror image is the
+// sky's three tones (horizon, half way up, overhead; paintSky sets them with the sky itself) and below the horizon a
+// darker ground, and it shows most where you look along a panel (PAINT.edge of it face on), so roofs, shoulders and
+// edges catch the sky and a car always sits in its scene: pale by day, nearly black at night. PAINT.gloss is how
+// strong the coat is. A clone of the material keeps the coat (every car has its own clones, js/cars.js).
+const PAINT={gloss:.4,edge:.02,ground:.3},paintU={uSkyH:{value:srgb(0xdfe9f2)},uSkyM:{value:srgb(0x9cc4e8)},uSkyZ:{value:srgb(0x5b9bd8)},uGloss:{value:new THREE.Vector3(PAINT.gloss,PAINT.edge,PAINT.ground)}};
+function glossCoat(m){
+  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,paintU);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uSkyH,uSkyM,uSkyZ,uGloss;')
+      .replace('#include <envmap_fragment>',`{vec3 nW=inverseTransformDirection(normal,viewMatrix),vW=inverseTransformDirection(normalize(vViewPosition),viewMatrix),rW=reflect(-vW,nW);
+        vec3 sky=rW.y>0.?mix(uSkyH,mix(uSkyM,uSkyZ,smoothstep(.35,1.,rW.y)),smoothstep(0.,.35,rW.y)):uSkyH*mix(1.,uGloss.z,clamp(-rW.y*3.,0.,1.));
+        float fres=pow(1.-clamp(dot(nW,vW),0.,1.),4.);outgoingLight+=sky*uGloss.x*(uGloss.y+(1.-uGloss.y)*fres);}
+      #include <envmap_fragment>`)};
+  m.customProgramCacheKey=()=>'gloss';
+  const clone=m.clone;m.clone=function(){const c=clone.call(this);c.onBeforeCompile=this.onBeforeCompile;c.customProgramCacheKey=this.customProgramCacheKey;c.clone=this.clone;return c};
+  return m;
+}
+const carPaint=c=>{const k='cp'+c;return mats[k]||(mats[k]=glossCoat(new THREE.MeshPhongMaterial({color:srgb(c),map:paperTex,shininess:70,specular:srgb(0x8f8a82)})))};
 const brassMat=new THREE.MeshPhongMaterial({color:srgb(0xe2b14a),shininess:95,specular:srgb(0xfff1c4)});
 function bx(w,h,d,color,x,y,z,parent,mat){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat||lam(color));m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m}
 
@@ -369,6 +386,7 @@ scene.add(new THREE.Mesh(skyGeo,new THREE.MeshBasicMaterial({vertexColors:true,s
 // horizon, a third of the way up, and straight overhead
 function paintSky(hor,midC,zen){
   const sp=skyGeo.attributes.position,sc=skyGeo.attributes.color.array,cH=srgb(hor),cM=srgb(midC),cZ=srgb(zen),cSky=new THREE.Color();
+  paintU.uSkyH.value.copy(cH);paintU.uSkyM.value.copy(cM);paintU.uSkyZ.value.copy(cZ); // the cars' paint mirrors this sky
   for(let i=0;i<sp.count;i++){
     const h=clamp(sp.getY(i)/950,0,1);
     if(h<.32)cSky.copy(cH).lerp(cM,h/.32);else cSky.copy(cM).lerp(cZ,(h-.32)/.68);

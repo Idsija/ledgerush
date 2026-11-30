@@ -7,7 +7,7 @@
 function partSink(){
   const by={};
   const tri=(m,a,b,c)=>{(by[m]||(by[m]=[])).push(a[0],a[1],a[2],b[0],b[1],b[2],c[0],c[1],c[2])};
-  return{by,tri,quad:(m,a,b,c,d)=>{tri(m,a,b,c);tri(m,a,c,d)}};
+  return{by,loose:{},tri,quad:(m,a,b,c,d)=>{tri(m,a,b,c);tri(m,a,c,d)}};
 }
 // normals smoothed across edges flatter than `ang` (radians) and kept sharp across creases, like Blender's auto smooth
 function smoothGeo(arr,ang=.75,ao=null){
@@ -200,7 +200,9 @@ const PARTS={
   // a ring of vent slats on the hood
   slats:(S,p,B,sh)=>{for(let k=0;k<p.n;k++){const z=p.z0+(p.z1-p.z0)*k/Math.max(1,p.n-1);rbox(S,p.mat,[p.w,.04,p.th??.07],[p.x||0,bodySurfY(B,sh,p.on||'body',p.x||0,z)+.01,z],null,.015)}}};
 function buildParts(S,B,sh){
-  for(const p of B.parts){const list=p.mirror?[p,mirrorPart(p)]:[p];for(const q of list){const f=PARTS[q.t];if(f)f(S,q,B,sh)}}
+  // a part marked loose:'front' or loose:'rear' goes into a sink of its own, so it can come off when that end is hit (js/cars.js)
+  for(const p of B.parts){const list=p.mirror?[p,mirrorPart(p)]:[p],T=p.loose?(S.loose[p.loose]||(S.loose[p.loose]=partSink())):S;
+    for(const q of list){const f=PARTS[q.t];if(f)f(T,q,B,sh)}}
 }
 function mirrorPart(p){const m=JSON.parse(JSON.stringify(p)),fx=a=>a&&[-a[0],a[1],a[2]];
   for(const k of['at','a','b'])if(m[k])m[k]=fx(m[k]);if(m.pts)m.pts=m.pts.map(fx);if(m.x!==undefined)m.x=-m.x;
@@ -268,18 +270,19 @@ function carMats(color){
 // ================= the whole car =================
 // adds the car's body meshes to `body` (one per material) and returns its wheels and the gameplay-facing sizes
 function buildCar(id,color,body){
-  const B=CAR_BLUEPRINTS[id]||CAR_BLUEPRINTS.rally,sh=chassisShape(B),S=partSink(),M=carMats(color),brakes=[];
+  const B=CAR_BLUEPRINTS[id]||CAR_BLUEPRINTS.rally,sh=chassisShape(B),S=partSink(),M=carMats(color),brakes=[],loose=[];
   buildChassis(S,B,sh);if(B.cabin)buildCabin(S,B,sh);buildParts(S,B,sh);
   // ambient occlusion baked into vertex colours: darker low down, on faces looking at the road and up inside the arches
   const C=B.chassis,low=C.sill,ao=(x,y,z,ny)=>{let a=.62+.38*Math.min(1,Math.max(0,(y-low)/.7))**.8;if(ny<-.4)a*=.72;
     for(const[wx,wz,r]of B.wheels){const d=Math.hypot(y-r,z-wz)-(r+(C.archGap??.1));if(d<.25&&Math.abs(x)>Math.abs(wx)-.6)a*=.62+.38*Math.max(0,d)/.25}return a};
   for(const m in S.by){if(m==='decals')continue;const g=smoothGeo(S.by[m],m==='paint'?.62:.55,m==='glass'||m==='lamp'||m==='amber'?null:ao),mesh=new THREE.Mesh(g,M(m));mesh.castShadow=true;body.add(mesh);if(m==='tail')brakes.push(mesh)}
+  for(const zone in S.loose)for(const m in S.loose[zone].by){const mesh=new THREE.Mesh(smoothGeo(S.loose[zone].by[m],.55,ao),M(m));mesh.castShadow=true;mesh.userData.loose=zone;body.add(mesh);loose.push(mesh)}
   for(const p of S.decals||[]){ // a numbered racing roundel: the seat number, so cars read apart from above
     const x=p.x||0,y=bodySurfY(B,sh,p.on,0,p.z),slope=(bodySurfY(B,sh,p.on,0,p.z+.1)-bodySurfY(B,sh,p.on,0,p.z-.1))/.2;
     const g=new THREE.CircleGeometry(p.r,28);g.rotateX(-Math.PI/2);g.rotateX(-Math.atan(slope));g.translate(x,y+.018,p.z);
     const ng=g.toNonIndexed();g.dispose();ng.setAttribute('color',new THREE.BufferAttribute(new Float32Array(ng.attributes.position.count*3).fill(1),3));
     const mesh=new THREE.Mesh(ng,M('number'));body.add(mesh)}
-  return{B,brakes,M};
+  return{B,brakes,loose,M};
 }
 // one wheel: [tyre and rim that spin], plus the brake parts for its steering pivot
 function buildWheel(B,M){

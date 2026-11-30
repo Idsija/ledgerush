@@ -117,16 +117,22 @@ On your own machine, `npm start` and `http://localhost:3000` on the host device 
 
 ## Cars
 
-A match of the Mashed games puts everyone in the same car, and so do classic, grand prix and practice here. The car you pick is its look and its size; all four drive on one row of numbers (`EVEN` in `js/core.js`: the Rally's, with a handbrake that turns the car 1.5 times as fast as the wheel alone) and weigh the same, and a drift earns no boost. The card in the lobby says **Same car for everyone** in place of the bars.
+There are four cars, drawn to the proportions of real ones: about five units long and two wide, two and a half times as long as wide, lower than they are wide, with their wheels inside the arches. They are designs of this game's own, after kinds of car and no one model.
 
-With the **Extras** house rule on, and always in battle and time trial, each car drives its own way:
+A match of the Mashed games puts everyone in the same car, and so do classic, grand prix and practice here. The car you pick is its look; all four drive on one row of numbers (`EVEN` in `js/core.js`: the Rally's, with a handbrake that turns the car 1.5 times as fast as the wheel alone), weigh the same and share one collider, and a drift earns no boost. The card in the lobby says **Same car for everyone** in place of the bars.
 
-| Car | Character |
-|---|---|
-| Rally | Balanced all-rounder |
-| Dart | Light, quickest off the line and through the turns, lowest top speed, easy to shove |
-| Hauler | Heavy and slow off the line, highest top speed, shoves everyone |
-| Slider | Slides easily, high top speed, and the biggest boost out of drifts |
+With the **Extras** house rule on, and always in battle and time trial, each car drives its own way and has the collider of its own body:
+
+| Car | What it is | Character |
+|---|---|---|
+| Rally | A rally hatchback with a light pod and a hatch spoiler | Balanced all-rounder |
+| Dart | A low coupe with a long sloping back window and a ducktail | Light, quickest off the line and through the turns, lowest top speed, easy to shove |
+| Hauler | A crew-cab pickup with a crate in the bed and a bull bar | Heavy and slow off the line, highest top speed, shoves everyone |
+| Slider | A muscle car with a bonnet scoop and chrome bumpers | Slides easily, high top speed, and the biggest boost out of drifts |
+
+**Paint.** The paint is glossy: it mirrors the sky of the look the car stands in, most where you look along a panel, so roofs, shoulders and edges catch the light by day and go nearly black at night (`PAINT` and `glossCoat` in `js/scene.js`). Every car wears stripes and its seat number.
+
+**Damage.** A knock dents the body where it landed. From a fifth of what a body can take, the engine smokes, darker the worse it is. Each end of the car also counts its own knocks, and when those add up the part that is loose there comes off and tumbles away: a bumper, a wing, a tailgate (`DMG` in `js/cars.js`, `loose` in a blueprint). It changes how the car looks, not how it drives. A fresh round puts everything back.
 
 The cars are tuned so each wins about a quarter of Classic rounds between CPU drivers across all the tracks, but not on every track: Dart does best on the twisty tracks with drop-offs (Ridge, Switchback), Hauler on long sweeps (Corkscrew), Slider where it can drift (Classic, random tracks). See **Tuning** for how this is measured.
 
@@ -154,9 +160,9 @@ Each car is described in `js/blueprints.js` and built in the game by `js/carbuil
 - **cabin**: the greenhouse, as stations from the rear window to the windscreen. Its sides and screens are glass and its roof and pillars are paint.
 - **wheels** and **rim**: where the wheels sit and their size, and the rim style (spokes, Y-spokes, mesh, dish or beadlock). Every wheel has a tyre with tread blocks, a rim, a hub and a brake disc with a caliper.
 - **ride**: the suspension: how fast and how far the body bounces, rolls and pitches.
-- **parts**: everything else: bumpers, grilles, lamps, wings, mirrors, roll cages, a driver, fenders, vents, stripes and a racing roundel.
+- **parts**: everything else: bumpers, grilles, lamps, wings, mirrors, bull bars, vents, stripes and a racing roundel with the seat number. A part marked `loose:'front'` or `loose:'rear'` can come off when that end of the car is hit.
 
-Every part names a material (`paint`, `glass`, `trim`, `chrome`, `lamp`, `tail`, ...) and `carMats` in `js/carbuild.js` picks the real material, with `paint` in the player's colour. The comment at the top of `js/blueprints.js` lists every field. The wheels and the body are looks only: the collider is the car's row in `SPECS`.
+Every part names a material (`paint`, `glass`, `trim`, `chrome`, `lamp`, `tail`, ...) and `carMats` in `js/carbuild.js` picks the real material, with `paint` in the player's colour. The comment at the top of `js/blueprints.js` lists every field. The wheels and the body are looks only: the collider is the car's row in `SPECS` (three circles along the car), or `EVEN` where everyone has the same car.
 
 ## Weapons and gadgets
 
@@ -418,6 +424,7 @@ The test files run one at a time (`--test-concurrency=1`, Node 20.10 or newer), 
 
 - the page loads with no errors each way, and the server serves the game files and nothing else;
 - every car nears but never passes its top speed on the level and brakes to a stop, hills pull, a head-on hit keeps momentum and moves the lighter car more, rails hold, a wet road is slower and slicker than dry while snow and ice keep the top speed and pull but let a shove slide further, hardly slow a coasting car and cut the pull of a sliding car, CPU cars get milder ice and plan slower for it, the ice weather freezes every track and a stretch can name its own surface, open edges drop you to the ground, on Frost Pier the land beside the road slows a car and its barrier holds it while the pier still drops into the sea, bridges and the road under them each keep their car, a drop off Ridge or Switchback lands on the road below and counts as a short cut, the Leap hump clears the canyon at top speed (and the car stays on the low road after landing) and not at 30, and a drop that skips too much of a lap costs a lap;
+- the four cars have the proportions of real cars, wheels inside their arches, a collider of three circles that fits the body, parts that can come off and paint that mirrors the sky of the look; a battered engine smokes, a hard hit knocks the loose part off the end it landed on and a fresh car is whole again;
 - classic, grand prix and practice put everyone in the same car while Extras, battle and a time trial give each car its own row and the drift boost; car against car gives back half the closing speed plus a fixed shove, alike for both where they weigh the same;
 - the start: gas pressed just before GO is a turbo start, held too long the engine bogs down, both are called out over the car, the back of a four-car grid is shoved harder, harder CPU drivers get more turbo starts and a time trial has neither;
 - straight behind another car within six car lengths a car has less drag and runs past its top speed, not beside it, ahead of it or behind a parked car; a car left behind early in a round with three or more racing has half its drag;

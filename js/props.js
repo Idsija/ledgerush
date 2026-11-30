@@ -137,7 +137,20 @@ function cable(x1,y1,z1,x2,y2,z2){
   const c=cables.find(c=>c.t<=0)||cables[0],len=Math.hypot(x2-x1,y2-y1,z2-z1);c.t=.09;
   c.m.position.set((x1+x2)/2,(y1+y2)/2,(z1+z2)/2);c.m.lookAt(x2,y2,z2);c.m.scale.set(1,1,Math.max(.1,len));c.m.visible=true;
 }
+// A part knocked off a car (dentCar in js/cars.js): a copy of it tumbles away from where it sat and is gone after a moment.
+// The part's shape is drawn about the middle of the car, so the copy hangs in a holder that sits at the part's own middle.
+const flying=[];
+function flyPart(p,dir){
+  if(flying.length>=8)return;
+  if(!p.geometry.boundingBox)p.geometry.computeBoundingBox();const mid=p.geometry.boundingBox.getCenter(new THREE.Vector3());
+  const h=new THREE.Group(),m=new THREE.Mesh(p.geometry,p.material);m.position.copy(mid).multiplyScalar(-1);h.add(m);
+  p.updateWorldMatrix(true,false);p.matrixWorld.decompose(h.position,h.quaternion,h.scale);h.position.copy(mid).applyMatrix4(p.matrixWorld);
+  const f=new THREE.Vector3(0,0,dir).applyQuaternion(h.quaternion);scene.add(h);
+  flying.push({h,vx:f.x*7+(Math.random()-.5)*6,vy:7+Math.random()*4,vz:f.z*7+(Math.random()-.5)*6,sx:(Math.random()-.5)*10,sz:(Math.random()-.5)*10,t:1.8});
+}
 function updateFx(dt){
+  for(let k=flying.length-1;k>=0;k--){const f=flying[k];f.t-=dt;f.vy-=G*.6*dt;f.h.position.x+=f.vx*dt;f.h.position.y+=f.vy*dt;f.h.position.z+=f.vz*dt;f.h.rotation.x+=f.sx*dt;f.h.rotation.z+=f.sz*dt;
+    if(f.t<=0){scene.remove(f.h);flying.splice(k,1)}}
   for(const c of calls){if(c.t<=0)continue;c.t-=dt;if(c.t<=0){c.m.visible=false;continue}
     const k=1-c.t/GEM.call,s=(14+6*Math.min(1,k*5))*c.s;c.m.scale.set(s,s/4,1);c.m.position.y=c.y+k*2.5;if(c.car){c.m.position.x=c.car.x;c.m.position.z=c.car.z}c.m.material.opacity=Math.min(1,(1-k)*2.5)} // pops up, rises and fades
   for(const c of cables)if(c.t>0&&(c.t-=dt)<=0)c.m.visible=false;

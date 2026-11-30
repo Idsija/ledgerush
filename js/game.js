@@ -98,7 +98,7 @@ function rollTrack(){
 const STEERICON={turn:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3.5 10h17M12 12v9"/></svg>',
   point:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3m3-3 3 3M21 12l-3-3m3 3-3 3"/></svg>'};
 // card stats, from the car table: each bar is 1 to 5 relative to the other cars
-const EVENTIP='Classic, grand prix and practice put everyone in the same car, as a Mashed match does: the car you pick is a look. Extras gives each car its own handling back';
+const EVENTIP='Classic, grand prix and practice put everyone in the same car, as a Mashed match does: the car you pick is a look. Extras gives each car its own handling and size back';
 const ASSISTTIP='For new players: eases your car away from open edges, and bounces you back onto the road if you slide off anyway';
 const STATROWS=[['SPD','Top speed','maxV'],['PKP','Pickup','accel'],['TRN','Turning','turn'],['WGT','Weight','mass'],['DRF','Drift boost','boost']];
 const statPips=(key,v)=>{const vs=SPECS.map(S=>S[key]),lo=Math.min(...vs),hi=Math.max(...vs);return 1+Math.round((v-lo)/((hi-lo)||1)*4)};
@@ -252,7 +252,7 @@ function makeCars(keepStats){
   const solo=trial?slots.find(s=>!isCpu(s.src)&&!isNet(s.src)):null;
   // mine: driven from this device, so it gets the on-screen help; net: driven from another device (host side)
   cars=slots.map((s,k)=>{if(solo&&s!==solo)return null;const S=specOf(s.car); // its own row of the car table, or the one car everybody drives
-    return newBody({spec:S,m:S.mass,I:S.mass*1.6,circles:[-S.len,S.len],cr:S.rad,reach:S.len+S.rad,rr:S.rad+.2,
+    return newBody({spec:S,m:S.mass,I:S.mass*1.6*((S.len+S.rad)/1.9)**2,circles:[-S.len,0,S.len],cr:S.rad,reach:S.len+S.rad,rr:S.rad+.2, // a longer car is as hard to spin by a hit on its corner as the short ones were
       src:s.src,bot:isCpu(s.src),assist:!isCpu(s.src)&&!!s.assist,assistT:0,net:netNo(s.src),mine:net.role==='guest'?!!s.own:!isCpu(s.src)&&!isNet(s.src),mode:s.mode,slot:k,points:0,crashes:0,kos:0,score:0,item:null,itemPrev:false,botItemT:0,mesh:carMesh(S.id,COLORS[k]),lane:0,care:16+Math.random()*6})}).filter(Boolean);
   clearSkids();makeTags();setViews();
   if(keepStats)for(const c of cars){const o=old.find(k=>k.slot===c.slot);if(o&&o.sm)c.sm=o.sm} // the next track of a grand prix: same match
