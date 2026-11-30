@@ -347,25 +347,29 @@ function shapeGround(T){
   const id=TH.terrain||'valley',key=id+'|'+waterLevel()+'|'+(T?T.n+':'+T.px[0]+':'+T.pz[T.n>>1]+':'+T.py[T.n>>2]+':'+(T.seed||0):'');
   if(key===groundKey)return false;
   groundKey=key;TER=TERRAINS[id];clearCap.fill(1e9);liftW.fill(0);liftS.fill(0);
-  if(T){const W=GROUND_SEG+1,cell=GROUND_SIZE/GROUND_SEG,reach=Math.ceil(130/cell),near=new Float32Array(W*W).fill(1e9),who=new Int32Array(W*W).fill(-1),top=new Float32Array(W*W).fill(1e9);
+  if(T){const W=GROUND_SEG+1,cell=GROUND_SIZE/GROUND_SEG,reach=Math.ceil(130/cell),near=new Float32Array(W*W).fill(1e9),eff=new Float32Array(W*W).fill(1e9),who=new Int32Array(W*W).fill(-1),top=new Float32Array(W*W).fill(1e9);
     // the track as the road has it (js/road.js): its edges, and which samples are a bridge or a crossroads
     const built=typeof BRIDGE!=='undefined'&&BRIDGE&&BRIDGE.length===T.n&&PX===T.px,el=built?EL:T.el,er=built?ER:T.er,n=T.n,w=i=>((i%n)+n)%n;
     // the lowest the road gets within RAISE.span samples of each one: what the land beside and under it is lifted to
     const low=new Float32Array(n);for(let i=0;i<n;i++){let m=1e9;for(let d=-RAISE.span;d<=RAISE.span;d++)m=Math.min(m,T.py[w(i+d)]);low[i]=m-RAISE.under}
     for(let i=0;i<n;i+=2){const ci=Math.round((T.px[i]/GROUND_SIZE+.5)*GROUND_SEG),cj=Math.round((T.pz[i]/GROUND_SIZE+.5)*GROUND_SEG),br=built&&BRIDGE[i];
       for(let j=Math.max(0,cj-reach);j<=Math.min(GROUND_SEG,cj+reach);j++)for(let k=Math.max(0,ci-reach);k<=Math.min(GROUND_SEG,ci+reach);k++){
-        const d=Math.hypot((k/GROUND_SEG-.5)*GROUND_SIZE-T.px[i],(j/GROUND_SEG-.5)*GROUND_SIZE-T.pz[i]);
+        const gx=(k/GROUND_SEG-.5)*GROUND_SIZE-T.px[i],gz=(j/GROUND_SEG-.5)*GROUND_SIZE-T.pz[i],d=Math.hypot(gx,gz);
         const cap=T.py[i]-CLEAR_Y+Math.max(0,d-T.hw[i]-CLEAR_R-cell)*CLEAR_K;if(cap<clearCap[j*W+k])clearCap[j*W+k]=cap;
         if(d<T.hw[i]+cell&&low[i]<top[j*W+k])top[j*W+k]=low[i]; // no land lifted to one stretch may come up through another (the road under a bridge, the foot of a ramp)
-        if(!br&&d<near[j*W+k]){near[j*W+k]=d;who[j*W+k]=i}}}
+        // which stretch a spot belongs to: the nearest one, counting the rough ground of a shore as part of its road,
+        // so the ground just past its far edge is this stretch's drop and not the land of another one beyond
+        if(!br){const de=d-((gx*T.nx[i]+gz*T.nz[i]<0?el[i]:er[i])===3?VERGE:0);if(de<eff[j*W+k]){eff[j*W+k]=de;near[j*W+k]=d;who[j*W+k]=i}}}}
     // each grid point by the stretch of road nearest to it: lifted to the road, or kept low as the foot of a cliff
     const span=Math.ceil(cell*1.3/SPACING);
     for(let v=0;v<W*W;v++){const i=who[v];if(i<0)continue;
       const x=(v%W/GROUND_SEG-.5)*GROUND_SIZE,z=(Math.floor(v/W)/GROUND_SEG-.5)*GROUND_SIZE,lat=(x-T.px[i])*T.nx[i]+(z-T.pz[i])*T.nz[i],out=near[v]-T.hw[i];
       // a drop on that side here or within a grid cell or so along the road: the land is already down where an open stretch begins and ends, so the whole of it is a real drop
-      const open=s=>{for(let d=-span;d<=span;d++){const j=w(i+d);if(!(built&&CROSS[j])&&!(s<0?el[j]:er[j]))return true}return false},side=lat<0?-1:1;
-      if(open(side)||Math.abs(lat)<CLIFF.back&&open(-side)){
-        const wy=waterLevel(),wet=wy>-900,cap=(wet?Math.min(T.py[i]-CLIFF.drop,wy-CLIFF.deep):T.py[i]-CLIFF.drop)+Math.max(0,out-(wet?CLIFF.pool:CLIFF.shelf))*CLEAR_K;
+      // (0: none. 1: right at the road. 2: beyond the rough ground of a shore, which is land like any other up to there)
+      const open=s=>{let r=0;for(let d=-span;d<=span;d++){const j=w(i+d),e=s<0?el[j]:er[j];if(built&&CROSS[j])continue;if(!e)return 1;if(e===3)r=2}return r},side=lat<0?-1:1;
+      const o=open(side),past=o===2?out-VERGE+cell:out; // the land falls away under the far part of a shore's rough ground, so none of it shows beyond the edge a car falls from
+      if(o===1||o===2&&past>0||Math.abs(lat)<CLIFF.back&&open(-side)===1){
+        const wy=waterLevel(),wet=wy>-900,cap=(wet?Math.min(T.py[i]-CLIFF.drop,wy-CLIFF.deep):T.py[i]-CLIFF.drop)+Math.max(0,past-(wet?CLIFF.pool:CLIFF.shelf))*CLEAR_K;
         if(cap<clearCap[v])clearCap[v]=cap;continue}
       const t=clamp((out-RAISE.flat)/(RAISE.reach-RAISE.flat),0,1),wt=1-t*t*(3-2*t);liftW[v]=wt;liftS[v]=wt*Math.min(low[i],top[v])}}
   const pos=groundGeo.attributes.position;for(let i=0;i<pos.count;i++)pos.setY(i,hillY(pos.getX(i),pos.getZ(i)));

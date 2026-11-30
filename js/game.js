@@ -68,7 +68,7 @@ function setupProps(){
       for(let c=0,i=i0;c<N;){let len=0;const v=bare(i,s);while(c+len<N&&bare(wrapI(i+len),s)===v)len++;if(v){runs.push([i,len,s]);total+=len*SPACING}i=wrapI(i+len);c+=len}}
     const gap=Math.max(CLUTTER.gap,total/CLUTTER.max);
     for(const[i,len,s]of runs)for(let d=CLUTTER.first;d<=len*SPACING-CLUTTER.last;d+=gap){const k=wrapI(i+Math.round(d/SPACING));
-      crates.push(newBody({crate:true,tyre:true,m:.7,I:.7,circles:[0],cr:1.05,reach:1.05,rr:.9,mesh:tyreMesh(),home:[k,(s?1:-1)*(HW[k]-CLUTTER.in)/HW[k]]}))}}
+      crates.push(newBody({crate:true,tyre:true,m:.7,I:.7,circles:[0],cr:1.05,reach:1.05,rr:.9,mesh:tyreMesh(),home:[k,(s?1:-1)*(dropEdge(k,s?1:-1)-CLUTTER.in)/HW[k]]}))}} // CLUTTER.in from the drop: on the road, or out on the rough ground of a shore
   // pickups: three or four rows of four across the road, spread evenly round the lap. A row that would sit on or
   // beside a crossing moves along the road to the nearest clear spot. No random numbers here: every device in a
   // network game works out the same spots.

@@ -57,7 +57,9 @@ const FEEL={
                      // (set so a side-swipe at about 10 m/s moves a car as far as it did with a bounce of .8)
   spinDamp:5,        // how fast tyres kill a spin from a hit (1/s)
   knockGrip:.25,     // grip multiplier for a moment after a hard hit, so shoves carry
-  rough:.5,          // share of its top speed a car keeps on the rough ground beside the road (a land edge)
+  rough:.8,          // share of its top speed a car keeps on the rough ground beside the road (land and shore edges):
+                     // in the Mashed games sand and dirt cost a car little speed, and it can slide onto them and come back
+  roughGrip:.7,      // and of its grip there, so a slide runs on a little longer than on the road
   hill:.45,          // how much hills pull on a car (1 = full gravity along the slope)
   loadRate:6,        // how fast weight shifts between the axles (1/s)
   loadTurn:.08,      // extra turn-in with the weight on the nose (braking); half of it is lost under throttle
