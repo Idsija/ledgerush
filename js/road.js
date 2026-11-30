@@ -20,6 +20,7 @@ const DEL_POST_G=new THREE.BoxGeometry(.22,1.15,.22);
 const DEL_TIP_G=new THREE.BoxGeometry(.28,.32,.28);
 for(const g of[TR_LEG_G,TR_COL_G,TR_FT_G,TR_TIE_G,TR_PIN_G,TR_CAP_G,DEL_POST_G,DEL_TIP_G])SHARED_ARENA_GEOS.add(g);
 function buildTrack(T){
+  setDetail(roadU,'asphalt',surfId==='ice'?5:surfId==='wet'?3.5:1); // a wet or an icy road shines more (js/detail.js)
   N=T.n;PX=T.px;PZ=T.pz;PY=T.py;TX=T.tx;TZ=T.tz;NX=T.nx;NZ=T.nz;HW=T.hw;RAIL=T.rail;
   EL=T.el?T.el.slice():Uint8Array.from(RAIL);ER=T.er?T.er.slice():Uint8Array.from(RAIL);SAFE=new Uint8Array(N);
   SOLID=!!trackMeta(T).solid;
@@ -204,7 +205,9 @@ function buildTrack(T){
   }
   buildEdges();buildScenery(T);
 }
-const roadMat=new THREE.MeshLambertMaterial({vertexColors:true,map:grain});
+// the deck carries the asphalt of js/detail.js: fine stones, a crack here and there, and a dull shine off the sun that a wet or icy road turns up (applyTheme in js/theme.js)
+const roadU=detailUniforms('asphalt',true);
+const roadMat=detailCoat(new THREE.MeshPhongMaterial({vertexColors:true,map:grain,specular:srgb(0xffffff),shininess:24}),roadU,'road');
 function nearest(x,z,start,win){
   let best=start,bd=1e18;
   for(let k=-win;k<=win;k++){const i=((start+k)%N+N)%N,dx=x-PX[i],dz=z-PZ[i],d=dx*dx+dz*dz;if(d<bd){bd=d;best=i}}
@@ -249,7 +252,7 @@ const barrierAt=(i,lat)=>{const e=edgeOf(i,lat);return e===2?HW[i]+VERGE:e===1||
 // What stands beside and under the edges of the road: land (a strip of rough ground, its barrier and the bank under
 // it), walls on one side only, and under every other edge the face of the cliff or the quay, down to the ground or
 // the water. One mesh, in every look.
-const edgeMat=new THREE.MeshLambertMaterial({vertexColors:true});
+const edgeMat=detailCoat(new THREE.MeshPhongMaterial({vertexColors:true,specular:srgb(0xffffff),shininess:14}),landU,'land'); // the same ground and rock as the land (js/scene.js)
 function buildEdges(){
   const pos=[],col=[],c=new THREE.Color();
   const tri=(a,b,d,color,dir)=>{

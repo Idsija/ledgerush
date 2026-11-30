@@ -75,6 +75,8 @@ const swayMat=c=>{const k='sw'+c;if(mats[k])return mats[k];
    transformed.x+=sin(uSway.x*1.1+ph)*far;transformed.z+=cos(uSway.x*.83+ph*1.3)*far*.7;}
 #endif`)};
   m.customProgramCacheKey=()=>'sway';return mats[k]=m};
+// a boulder: rock all over (js/detail.js); without WebGL 2 the lacquered look it had
+const rockMat=c=>{if(!detailOK())return woodMat(c,.45);const k='rk'+c;return mats[k]||(mats[k]=detailCoat(new THREE.MeshPhongMaterial({color:srgb(c),specular:srgb(0xffffff),shininess:14}),rockU,'rock'))};
 const carPaint=c=>{const k='cp'+c;return mats[k]||(mats[k]=glossCoat(new THREE.MeshPhongMaterial({color:srgb(c),map:paperTex,shininess:70,specular:srgb(0x8f8a82)})))};
 const brassMat=new THREE.MeshPhongMaterial({color:srgb(0xe2b14a),shininess:95,specular:srgb(0xfff1c4)});
 function bx(w,h,d,color,x,y,z,parent,mat){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat||lam(color));m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m}
@@ -225,6 +227,17 @@ const turnedPineG=(()=>{
 })();
 const trunkG=new THREE.CylinderGeometry(.48,.7,2.8,7);
 const rockG=new THREE.DodecahedronGeometry(1.75,0);
+// tufts of grass and loose stones beside the road (buildScenery): how many, how many spots are tried, how close to the
+// road they start and how far out they thin away (metres), and how big a stone is (a share of a boulder)
+const LITTER={tufts:2600,stones:520,tries:16000,near:1.4,reach:34,stone:[.1,.42]};
+// a tuft: seven thin blades leaning out from one foot, dark at the foot and light at the tip (their own shade, so they need no shadow)
+const tuftG=(()=>{const pos=[],col=[],rt=mulberry(5);
+  for(let b=0;b<7;b++){const a=b/7*Math.PI*2+rt()*.6,lean=.14+rt()*.3,h=.3+rt()*.32,w=.09+rt()*.05,cx=Math.cos(a),cz=Math.sin(a),f=.06;
+    const A=[cx*f-cz*w,0,cz*f+cx*w],B=[cx*f+cz*w,0,cz*f-cx*w],C=[cx*(f+lean),h,cz*(f+lean)];
+    pos.push(...A,...B,...C,...A,...C,...B);col.push(.55,.55,.55,.55,.55,.55,1.2,1.2,1.2,.55,.55,.55,1.2,1.2,1.2,.55,.55,.55)} // both faces, one normal: straight up
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(pos.map((v,k)=>k%3===1?1:0),3));return g})(); // lit like the ground they stand on
+const tuftM=new THREE.MeshLambertMaterial({vertexColors:true});
 // a round-crowned tree for the forest, and a saguaro cactus (a column with two bent arms) for the desert
 const roundTreeG=(()=>{const g=new THREE.IcosahedronGeometry(2.9,1);g.scale(1,1.15,1);g.translate(0,6.1,0);return g})();
 const cactusG=(()=>{
@@ -316,7 +329,7 @@ function buildScenery(T){
     if(rockCoords.some(([rx,,rz])=>Math.hypot(x-rx,z-rz)<(dress.rocks>30?9:14)))continue;
     rockCoords.push([x,g.y,z]);
   }
-  const rockIM=new THREE.InstancedMesh(rockG,woodMat(TH.rock,.45),rockCoords.length);
+  const rockIM=new THREE.InstancedMesh(rockG,rockMat(TH.rock),rockCoords.length);
   rockIM.receiveShadow=true;
   rockCoords.forEach(([x,gy,z],k)=>{
     const S=dress.rockSize,sx=(.85+r()*1.1)*S,sy=(.5+r()*.45)*S,sz=(.85+r()*1.1)*S;
@@ -334,6 +347,23 @@ function buildScenery(T){
     bx(.18,3.6,2.8,0xf6efe0,0,2.5,.7,boat,woodMat(0xf6efe0,.38));
     sceneryGroup.add(boat);break;
   }
+  // 5. Small things on the land beside the road: tufts of grass and loose stones, thickest close to the road where the
+  // view is. A tuft is dark at its foot and light at its tips; none grow in the snow and few in the desert. LITTER has the numbers.
+  {const rl=mulberry(733+(T.seed||0)*13),tufts=[],stones=[],wy=waterLevel(),want=TH.snow?0:TH.dry?LITTER.tufts*.3:LITTER.tufts;
+    for(let k=0;k<LITTER.tries&&(tufts.length<want||stones.length<LITTER.stones);k++){
+      const i=Math.floor(rl()*T.n),side=rl()<.5?-1:1,off=T.hw[i]+LITTER.near+rl()*rl()*LITTER.reach,x=T.px[i]+T.nx[i]*side*off,z=T.pz[i]+T.nz[i]*side*off,stone=rl()<.24;
+      if(nearTrack(x,z,LITTER.near*.8))continue;
+      const y=hillY(x,z);if(y<wy+.25||Math.abs(y-T.py[i])>6)continue;
+      if(Math.abs(hillY(x+1.2,z)-y)+Math.abs(hillY(x,z+1.2)-y)>.35)continue; // not on a step or a cliff
+      if(stone){if(stones.length<LITTER.stones)stones.push([x,y,z])}else if(tufts.length<want)tufts.push([x,y,z])}
+    if(tufts.length){const im=new THREE.InstancedMesh(tuftG,tuftM,tufts.length),col=new THREE.Color(),base=srgb(TH.dry?0xb39a58:hexMix(TH.ground[1],TH.pine[1],.22));
+      tufts.forEach(([x,y,z],k)=>{const sc=.7+rl()*.9;q.setFromEuler(eu.set((rl()-.5)*.2,rl()*Math.PI*2,(rl()-.5)*.2));sv.set(sc,sc*(.7+rl()*.7),sc);
+        mx.compose(new THREE.Vector3(x,y-.06,z),q,sv);im.setMatrixAt(k,mx);im.setColorAt(k,col.copy(base).multiplyScalar(.8+rl()*.45))});
+      im.receiveShadow=true;sceneryGroup.add(im)}
+    if(stones.length){const im=new THREE.InstancedMesh(rockG,rockMat(TH.rock),stones.length);
+      stones.forEach(([x,y,z],k)=>{const sc=LITTER.stone[0]+rl()*rl()*(LITTER.stone[1]-LITTER.stone[0]);q.setFromEuler(eu.set(rl()*3,rl()*6,rl()*3));sv.set(sc*(.8+rl()*.5),sc*(.5+rl()*.4),sc*(.8+rl()*.5));
+        mx.compose(new THREE.Vector3(x,y+sc*.25,z),q,sv);im.setMatrixAt(k,mx)});
+      im.receiveShadow=true;im.castShadow=true;sceneryGroup.add(im)}}
   themeDecor(T); // lamps, snow banks and the like for the current theme (js/theme.js)
 }
 // The stepped birch-plywood valley, the cerulean water plane and the gradient sky dome.
@@ -377,7 +407,10 @@ function shapeGround(T){
   return true;
 }
 function placeWater(){water.position.y=waterLevel();water.visible=water.position.y>-900}
-const ground=new THREE.Mesh(groundGeo,new THREE.MeshLambertMaterial({vertexColors:true,map:grassTex}));
+// The land, and everything else that shows bare ground or rock, carries the surface detail of js/detail.js: landU is
+// grass, sand or snow by the look (applyTheme in js/theme.js) on what faces up, and rock on what is steep.
+const landU=detailUniforms('grass'),rockU=detailUniforms('rock');
+const ground=new THREE.Mesh(groundGeo,detailCoat(new THREE.MeshPhongMaterial({vertexColors:true,map:grassTex,specular:srgb(0xffffff),shininess:14}),landU,'land'));
 ground.receiveShadow=true;scene.add(ground);
 // shore, valley floor, mid slopes and hill tops (with warm birch-plywood edge strata on vertical contour steps)
 function paintGround(shore,valley,mid,hill){

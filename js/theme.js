@@ -199,6 +199,7 @@ function themeDecor(T){
 function applyTheme(id){
   [sceneryId,timeId,weatherId]=parseLook(id);themeId=lookId(sceneryId,timeId,weatherId);TH=lookTheme(sceneryId,timeId,weatherId);
   const resurfaced=refreshSurface();
+  setDetail(landU,TH.snow?'snow':TH.dry?'sand':'grass'); // what the land is made of (js/detail.js)
   scene.background=srgb(TH.sky[0]);scene.fog.color=srgb(TH.fog);
   hemi.color=srgb(TH.hemi[0]);hemi.groundColor=srgb(TH.hemi[1]);hemi.intensity=TH.hemi[2];
   sun.color=srgb(TH.sun[0]);sun.intensity=TH.sun[1];rimLight.intensity=TH.rim!==undefined?TH.rim:.25;
