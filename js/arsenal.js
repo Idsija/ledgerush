@@ -143,7 +143,7 @@ function aimRaw(c){
   else if(c.src[0]==='t'){x=TOUCH.x;y=TOUCH.y;fire=TOUCH.btn.item.size>0;if(Math.hypot(x,y)<.2)x=y=0}
   else if(c.src[0]==='k'){const m=KB[+c.src[2]].keys,h=a=>keys.has(m[a])?1:0;x=h('right')-h('left');y=h('down')-h('up');fire=!!h('item')}
   else{const g=padList[+c.src[2]];if(g){const b=i=>!!(g.buttons[i]&&g.buttons[i].pressed);x=g.axes[0]||0;y=g.axes[1]||0;
-    if(Math.hypot(x,y)<.2)x=y=0;if(b(14))x=-1;if(b(15))x=1;if(b(12))y=-1;if(b(13))y=1;fire=b(2)||b(3)||b(4)}}
+    if(Math.hypot(x,y)<.2)x=y=0;if(b(14))x=-1;if(b(15))x=1;if(b(12))y=-1;if(b(13))y=1;fire=b(2)||b(4)}}
   const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}
   return{x,y,fire};
 }
@@ -305,7 +305,7 @@ function arsenalClear(){
 // a person dazzled by a flash: the steering wanders a little (CPU drivers get botBlind on top, in botInput)
 function dazzle(c,inp){
   if(c.bot)return inp;const k=flashLevel(c.blindT);if(k<=0)return inp;
-  return{thr:inp.thr,steer:clamp(inp.steer+k*.5*Math.sin(roundTime*2.3+c.slot*1.7),-1,1),hb:inp.hb,item:inp.item};
+  return{thr:inp.thr,steer:clamp(inp.steer+k*.5*Math.sin(roundTime*2.3+c.slot*1.7),-1,1),hb:inp.hb,item:inp.item,drop:inp.drop};
 }
 // a CPU driver dazzled by a flash: it lifts off and its steering wanders (smoothly, as if feeling its way)
 function botBlind(c,inp){

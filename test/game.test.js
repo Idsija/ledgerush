@@ -1511,6 +1511,36 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('the Drop key throws away what a car holds, unused; every keyboard layout has one, a guest can send it, and a saved key that clashes leaves it unset', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'practice', 'lr2-track': 'classic' } });
+    const r = await page.evaluate(() => {
+      join('kb0'); join('kb1'); startMatch(); while (state !== 'race') update(STEP);
+      const [a, b] = cars, K = KB[0].keys, out = { keys: KB.map(m => m.keys.drop), label: ACTLABEL.drop, rows: document.querySelectorAll('#binds button').length };
+      giveItem(a, 'mine'); keys.add(K.drop); update(STEP); keys.delete(K.drop); update(STEP);
+      out.mine = { item: a.item, ammo: a.ammo, laid: hazards.length };
+      giveItem(a, 'gun'); keys.add(K.item); for (let k = 0; k < 60; k++) update(STEP); const fired = 50 - a.ammo;
+      keys.add(K.drop); update(STEP); const left = shots.length; keys.delete(K.drop); for (let k = 0; k < 240; k++) update(STEP); keys.delete(K.item);
+      out.gun = { fired: fired > 2, item: a.item, stopped: shots.length === 0 && left > 0, trig: a.trig };
+      keys.add(K.drop); update(STEP); keys.delete(K.drop); out.empty = a.item; // nothing in hand: nothing happens
+      // a guest's car: the host reads the drop from what that device sent
+      giveItem(b, 'oil'); b.net = 1; b.netIn = { thr: 0, steer: 0, hb: false, item: false, drop: false, latch: false, dlatch: true, at: performance.now(), q: 1, used: 0 };
+      update(STEP); out.guest = { item: b.item, pools: hazards.filter(h => h.k === 0).length };
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.deepEqual(r.keys, ['KeyQ', 'Period', 'KeyP', 'KeyB', 'NumpadSubtract']); assert.equal(r.label, 'Drop item');
+    assert.deepEqual(r.mine, { item: null, ammo: -1, laid: 0 }, 'the mines are gone and none was laid');
+    assert.deepEqual(r.gun, { fired: true, item: null, stopped: true, trig: false }, 'dropping a Rattler in mid-stream stops it');
+    assert.equal(r.empty, null);
+    assert.deepEqual(r.guest, { item: null, pools: 0 });
+    await page.close();
+    const old = await openGame(browser, server.url + '/', { store: { 'lr2-keys': [{ up: 'KeyQ' }, null, { item: 'Period' }] } });
+    const k = await old.evaluate(() => ({ drops: KB.map(m => m.keys.drop), up: KB[0].keys.up, item: KB[2].keys.item, name: keyName(KB[0].keys.drop) }));
+    assert.deepEqual(k, { drops: ['', '', 'KeyP', 'KeyB', 'NumpadSubtract'], up: 'KeyQ', item: 'Period', name: 'none' }, 'a key somebody already uses is not taken for Drop');
+    assert.deepEqual(old.errors, []);
+    await old.close();
+  });
+
   test('a Flash dazzles everyone else with one soft rise and fade (no flicker), and dazzled CPU drivers lose their line', async () => {
     const page = await armory('classic', 'race');
     const r = await page.evaluate(() => {
@@ -1942,7 +1972,8 @@ test.describe('browser', { skip }, () => {
       camYaw = Math.PI; c.h = 0; TOUCH.x = 0; TOUCH.y = 1; out.ahead = readInput(c); // view facing north: screen down is +z, the way the car faces
       camYaw = Math.PI / 2; c.h = Math.PI / 2; TOUCH.x = 0; TOUCH.y = -1; out.turned = readInput(c); // the view turned to face +x: screen up is +x
       TOUCH.x = 0; TOUCH.y = 0; out.idle = readInput(c);
-      TOUCH.btn.drift.add(1); TOUCH.btn.item.add(2); out.btns = readInput(c); touchRelease(); out.released = readInput(c);
+      TOUCH.btn.drift.add(1); TOUCH.btn.item.add(2); TOUCH.btn.drop.add(4); out.btns = readInput(c); touchRelease(); out.released = readInput(c);
+      out.dropBtn = !!document.querySelector('#touch .tb.drop');
       c.mode = 'turn'; TOUCH.x = 1; TOUCH.btn.gas.add(3); out.classic = readInput(c); touchRelease();
       return out;
     });
@@ -1950,7 +1981,7 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.ahead.thr > .9 && Math.abs(r.ahead.steer) < .01, JSON.stringify(r.ahead));
     assert.ok(r.turned.thr > .9 && Math.abs(r.turned.steer) < .01, JSON.stringify(r.turned));
     assert.equal(r.idle.thr, 0);
-    assert.ok(r.btns.hb && r.btns.item); assert.ok(!r.released.hb && !r.released.item);
+    assert.ok(r.btns.hb && r.btns.item && r.btns.drop && r.dropBtn); assert.ok(!r.released.hb && !r.released.item && !r.released.drop);
     assert.equal(r.classic.thr, 1); assert.equal(r.classic.steer, 1);
     assert.deepEqual(page.errors, []);
     await page.close();

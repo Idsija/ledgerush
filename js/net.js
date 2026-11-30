@@ -16,7 +16,7 @@ const NETCFG={
   lost:5000,                                     // a guest that hears nothing from the host this long (ms) starts getting back in
   drop:10000,                                    // the host hands the cars of a device it has not heard from this long to CPU drivers
   retry:30000};                                  // how long a guest keeps trying to get back into the game
-const NETV=11,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
+const NETV=12,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
 const LOBBYKINDS=['open','password','local'];
 const net={role:null,kind:'',sig:null,pending:null,pick:null,form:false,code:'',name:'',lk:'open',pw:'',status:'',warn:false,busy:false,peers:new Map(),host:null,
   me:0,mid:0,seq:0,lastSeq:0,sendT:0,snapT:0,fxq:[],fresh:false,lobbyOk:false,joinT:0,ui:['','',''],
@@ -309,7 +309,7 @@ function netStarted(){if(net.role!=='host')return;net.mid++;net.seq=0;netAll(net
 // so the guest knows how far the host got and can replay only the rest (see netRebase)
 function netInput(c){
   const n=c.netIn;if(!n||performance.now()-n.at>700)return NOINPUT;
-  const item=n.item||n.latch;n.latch=false;n.used++;return{thr:n.thr,steer:n.steer,hb:n.hb,item};
+  const item=n.item||n.latch,drop=n.drop||n.dlatch;n.latch=n.dlatch=false;n.used++;return{thr:n.thr,steer:n.steer,hb:n.hb,item,drop};
 }
 function netSnapshot(){
   return{t:'s',mid:net.mid,n:++net.seq,ht:Math.round(performance.now()),st:state,tm:r2(timer),rt:r2(roundTime),lb:lastBase,ld:leader?leader.slot:0,sh:r2(shake),
@@ -500,9 +500,9 @@ function netMsg(p,m){
         if(Array.isArray(m.i))for(const a of m.i.slice(0,4)){if(!Array.isArray(a))continue;
           const c=cars[a[0]|0];if(!c||c.net!==p.no)continue;
           const n=c.netIn||(c.netIn={latch:false,q:-1,used:0,at:0}),q=Number.isFinite(a[5])?a[5]:-1;
-          if(a[4])n.latch=true;
+          if(a[4])n.latch=true;if(a[6])n.dlatch=true;
           if(q>=0&&q<=n.q)continue; // an older input that arrived late
-          n.thr=clamp(+a[1]||0,-1,1);n.steer=clamp(+a[2]||0,-1,1);n.hb=!!a[3];n.item=!!a[4];n.at=now;n.q=q;n.used=0}
+          n.thr=clamp(+a[1]||0,-1,1);n.steer=clamp(+a[2]||0,-1,1);n.hb=!!a[3];n.item=!!a[4];n.drop=!!a[6];n.at=now;n.q=q;n.used=0}
         break;
       case'bye':netDropPeer(p.id,false);break;
     }
@@ -708,7 +708,7 @@ function netGuestUpdate(dt){
     else if(c.alive&&state!=='lobby'){const inp=readInput(c),e=[net.step,r2(clamp(inp.thr,-1,1)),r2(clamp(inp.steer,-1,1)),inp.hb?1:0,inp.item?1:0];
       let h=net.hist.get(c.slot);if(!h)net.hist.set(c.slot,h=[]);
       h.push(e);if(h.length>720)h.splice(0,h.length-600);
-      if(inp.item)c.itemQ=3; // sent with the next few inputs, so a lost packet does not lose the press
+      if(inp.item)c.itemQ=3;if(inp.drop)c.dropQ=3; // sent with the next few inputs, so a lost packet does not lose the press
       if(netCanPredict(c))netDrive(c,e,dt);
       else if(c.alive&&fresh){c.x+=c.vx*dt;c.z+=c.vz*dt; // falling or not racing: keep going the way the host had it
         if(!c.falling&&!c.crashed){const up=c.y-c.gy;c.idx=nearest(c.x,c.z,c.idx,6);c.gy=surfY(c.idx,c.x,c.z);
@@ -736,7 +736,7 @@ function netTick(){
     if(state!=='lobby'&&net.host&&now-net.sendT>=15){net.sendT=now;
       const i=[];
       for(const c of cars)if(c.mine&&(c.alive||c.strike)){const h=net.hist.get(c.slot),e=h&&h[h.length-1];if(!e)continue;
-        i.push([c.slot,e[1],e[2],e[3],c.itemQ>0||e[4]?1:0,e[0]]);if(c.itemQ>0)c.itemQ--}
+        i.push([c.slot,e[1],e[2],e[3],c.itemQ>0||e[4]?1:0,e[0],c.dropQ>0?1:0]);if(c.itemQ>0)c.itemQ--;if(c.dropQ>0)c.dropQ--}
       if(i.length)netSend(net.host,{t:'in',i},false);
     }
   }

@@ -1,21 +1,23 @@
 // Ledge Rush · Keyboard layouts, key binding, gamepads, touch controls and the two steering styles.
 // ================= input =================
-const ACTIONS=['up','down','left','right','drift','item'];
-const ACTLABEL={up:'Gas / up',down:'Brake / down',left:'Left',right:'Right',drift:'Drift',item:'Use item'};
+const ACTIONS=['up','down','left','right','drift','item','drop'];
+const ACTLABEL={up:'Gas / up',down:'Brake / down',left:'Left',right:'Right',drift:'Drift',item:'Use item',drop:'Drop item'};
 const KB_DEFAULT=[
-  {name:'W A S D',keys:{up:'KeyW',down:'KeyS',left:'KeyA',right:'KeyD',drift:'ShiftLeft',item:'KeyE'}},
-  {name:'Arrow keys',keys:{up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight',drift:'ShiftRight',item:'Slash'}},
-  {name:'I J K L',keys:{up:'KeyI',down:'KeyK',left:'KeyJ',right:'KeyL',drift:'KeyU',item:'KeyO'}},
-  {name:'T F G H',keys:{up:'KeyT',down:'KeyG',left:'KeyF',right:'KeyH',drift:'KeyR',item:'KeyY'}},
-  {name:'Numpad',keys:{up:'Numpad8',down:'Numpad5',left:'Numpad4',right:'Numpad6',drift:'Numpad0',item:'NumpadAdd'}}];
+  {name:'W A S D',keys:{up:'KeyW',down:'KeyS',left:'KeyA',right:'KeyD',drift:'ShiftLeft',item:'KeyE',drop:'KeyQ'}},
+  {name:'Arrow keys',keys:{up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight',drift:'ShiftRight',item:'Slash',drop:'Period'}},
+  {name:'I J K L',keys:{up:'KeyI',down:'KeyK',left:'KeyJ',right:'KeyL',drift:'KeyU',item:'KeyO',drop:'KeyP'}},
+  {name:'T F G H',keys:{up:'KeyT',down:'KeyG',left:'KeyF',right:'KeyH',drift:'KeyR',item:'KeyY',drop:'KeyB'}},
+  {name:'Numpad',keys:{up:'Numpad8',down:'Numpad5',left:'Numpad4',right:'Numpad6',drift:'Numpad0',item:'NumpadAdd',drop:'NumpadSubtract'}}];
 const KB=KB_DEFAULT.map(m=>({name:m.name,keys:Object.assign({},m.keys)}));
-{const saved=store.get('lr2-keys',null);if(Array.isArray(saved))saved.forEach((k,i)=>{if(KB[i]&&k)for(const a of ACTIONS)if(typeof k[a]==='string')KB[i].keys[a]=k[a]})}
+{const saved=store.get('lr2-keys',null);if(Array.isArray(saved)){saved.forEach((k,i)=>{if(KB[i]&&k)for(const a of ACTIONS)if(typeof k[a]==='string')KB[i].keys[a]=k[a]});
+  // keys saved before there was a Drop key: where somebody already uses its default for something else, it starts with no key
+  for(const m of KB)if(KB.some(o=>ACTIONS.some(a=>!(o===m&&a==='drop')&&o.keys[a]===m.keys.drop)))m.keys.drop=''}}
 const KEYNAMES={ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→',ShiftLeft:'L-Shift',ShiftRight:'R-Shift',ControlLeft:'L-Ctrl',ControlRight:'R-Ctrl',AltLeft:'L-Alt',AltRight:'R-Alt',
   Slash:'/',Period:'.',Comma:',',Semicolon:';',Quote:"'",BracketLeft:'[',BracketRight:']',Backslash:'\\',Minus:'-',Equal:'=',Backquote:'`',NumpadAdd:'Num +',NumpadSubtract:'Num -',NumpadEnter:'Num Enter',NumpadDecimal:'Num .',NumpadMultiply:'Num *',NumpadDivide:'Num /'};
-const keyName=c=>KEYNAMES[c]||(c.startsWith('Key')?c.slice(3):c.startsWith('Digit')?c.slice(5):c.startsWith('Numpad')?'Num '+c.slice(6):c);
+const keyName=c=>!c?'none':KEYNAMES[c]||(c.startsWith('Key')?c.slice(3):c.startsWith('Digit')?c.slice(5):c.startsWith('Numpad')?'Num '+c.slice(6):c);
 const kbKeys=(m,sep)=>{const s=['up','left','down','right'].map(a=>keyName(m.keys[a]));return s.every(k=>/^[A-Z0-9]$/.test(k))?s.join(sep):m.name};
 const kbShort=m=>kbKeys(m,'');
-const findBind=code=>{for(let i=0;i<KB.length;i++)for(const a of ACTIONS)if(KB[i].keys[a]===code)return{i,a};return null};
+const findBind=code=>{if(!code)return null;for(let i=0;i<KB.length;i++)for(const a of ACTIONS)if(KB[i].keys[a]===code)return{i,a};return null};
 const keys=new Set();
 const KEYMAP={' ':'Space','/':'Slash','+':'NumpadAdd',arrowup:'ArrowUp',arrowdown:'ArrowDown',arrowleft:'ArrowLeft',arrowright:'ArrowRight',up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight',enter:'Enter',escape:'Escape',esc:'Escape',shift:'ShiftLeft'};
 const codeOf=e=>{let c=e.code||'';
@@ -49,30 +51,30 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!
 let padList=[];
 const pollPadList=()=>{try{padList=navigator.getGamepads?[...navigator.getGamepads()]:[]}catch(e){padList=[]}};
 const padPrev={};
-const NOINPUT={thr:0,steer:0,hb:false,item:false};
+const NOINPUT={thr:0,steer:0,hb:false,item:false,drop:false};
 function readInput(c){
   if(c.bot)return botInput(c);
   if(c.net)return netInput(c);
   const s=c.src;
   if(s[0]==='t')return touchInput(c);
-  if(s[0]==='k'){const m=KB[+s[2]].keys,h=a=>keys.has(m[a])?1:0,x=h('right')-h('left'),y=h('down')-h('up'),hb=!!h('drift'),item=!!h('item');
-    if(c.mode==='point')return pointInput(c,x,y,1,hb,item);
-    return{thr:-y,steer:x,hb,item}}
+  if(s[0]==='k'){const m=KB[+s[2]].keys,h=a=>keys.has(m[a])?1:0,x=h('right')-h('left'),y=h('down')-h('up'),hb=!!h('drift'),item=!!h('item'),drop=!!h('drop');
+    if(c.mode==='point')return pointInput(c,x,y,1,hb,item,drop);
+    return{thr:-y,steer:x,hb,item,drop}}
   const g=padList[+s[2]];if(!g)return NOINPUT;
-  const b=i=>g.buttons[i]||{value:0,pressed:false},hb=b(1).pressed||b(5).pressed,item=b(2).pressed||b(3).pressed||b(4).pressed;
+  const b=i=>g.buttons[i]||{value:0,pressed:false},hb=b(1).pressed||b(5).pressed,item=b(2).pressed||b(4).pressed,drop=b(3).pressed;
   let ax=g.axes[0]||0,ay=g.axes[1]||0;
   if(b(14).pressed)ax=-1;if(b(15).pressed)ax=1;
   if(c.mode==='point'){if(b(12).pressed)ay=-1;if(b(13).pressed)ay=1;
-    const mag=Math.hypot(ax,ay);return mag<.35?{thr:-b(6).value,steer:0,hb,item}:pointInput(c,ax,ay,Math.min(1,mag*1.2),hb,item)}
-  return{thr:Math.max(b(7).value,b(0).pressed?1:0,b(12).pressed?1:0)-Math.max(b(6).value,b(13).pressed?1:0),steer:Math.abs(ax)<.15?0:ax,hb,item};
+    const mag=Math.hypot(ax,ay);return mag<.35?{thr:-b(6).value,steer:0,hb,item,drop}:pointInput(c,ax,ay,Math.min(1,mag*1.2),hb,item,drop)}
+  return{thr:Math.max(b(7).value,b(0).pressed?1:0,b(12).pressed?1:0)-Math.max(b(6).value,b(13).pressed?1:0),steer:Math.abs(ax)<.15?0:ax,hb,item,drop};
 }
 // "point the way" steering: hold the direction on screen you want to go. The shared view turns with the road
 // (camYaw), so the stick is turned the same way; a battle view for these players always faces north (yaw PI).
-function pointInput(c,x,y,mag,hb,item){
-  if(!x&&!y)return{thr:0,steer:0,hb,item};
+function pointInput(c,x,y,mag,hb,item,drop){
+  if(!x&&!y)return{thr:0,steer:0,hb,item,drop};
   const yaw=battle?strikeYaw(c):camYaw,cy=Math.cos(yaw),sy=Math.sin(yaw);
   const diff=wrapA(Math.atan2(-x*cy-y*sy,x*sy-y*cy)-c.h);
-  return{thr:mag*(Math.abs(diff)>2.2?.4:1),steer:clamp(-diff*2.8,-1,1),hb,item};
+  return{thr:mag*(Math.abs(diff)>2.2?.4:1),steer:clamp(-diff*2.8,-1,1),hb,item,drop};
 }
 function rumble(c,strength,ms){
   if(c&&c.net){netRumble(c,strength,ms);return}
@@ -84,19 +86,19 @@ function rumble(c,strength,ms){
 
 // ================= touch =================
 // A phone or tablet seats one player, source 'tc0'. The left part of the screen is a floating stick (it
-// appears where the thumb lands); the right part holds Drift and Item, plus Gas and Brake for classic steering.
+// appears where the thumb lands); the right part holds Drift, Item and a small Drop, plus Gas and Brake for classic steering.
 // Touch players default to point-the-way steering: push the stick toward where you want to go.
 // The touch layer only shows on touch devices, and only while a race is on.
-const TOUCH={on:false,stick:null,x:0,y:0,btn:{gas:new Set(),brake:new Set(),drift:new Set(),item:new Set()},mode:'',quit:0};
+const TOUCH={on:false,stick:null,x:0,y:0,btn:{gas:new Set(),brake:new Set(),drift:new Set(),item:new Set(),drop:new Set()},mode:'',quit:0};
 const TSTICK=58; // px from the centre of the stick to full lock
 function touchInput(c){
-  const b=TOUCH.btn,hb=b.drift.size>0,item=b.item.size>0,x=TOUCH.x,y=TOUCH.y,mag=Math.hypot(x,y);
+  const b=TOUCH.btn,hb=b.drift.size>0,item=b.item.size>0,drop=b.drop.size>0,x=TOUCH.x,y=TOUCH.y,mag=Math.hypot(x,y);
   if(TOUCH.mode!==c.mode){TOUCH.mode=c.mode;$('touch').dataset.mode=c.mode}
   if(c.mode==='point'){
-    if(b.brake.size)return{thr:-1,steer:0,hb,item};
-    return mag<.25?{thr:0,steer:0,hb,item}:pointInput(c,x,y,Math.min(1,(mag-.15)*1.4),hb,item)}
+    if(b.brake.size)return{thr:-1,steer:0,hb,item,drop};
+    return mag<.25?{thr:0,steer:0,hb,item,drop}:pointInput(c,x,y,Math.min(1,(mag-.15)*1.4),hb,item,drop)}
   const steer=Math.abs(x)<.12?0:clamp((x-Math.sign(x)*.12)/.75,-1,1);
-  return{thr:(b.gas.size?1:0)-(b.brake.size?1:0),steer,hb,item};
+  return{thr:(b.gas.size?1:0)-(b.brake.size?1:0),steer,hb,item,drop};
 }
 function touchMode(on){
   if(on===TOUCH.on)return;TOUCH.on=on;document.body.classList.toggle('touch',on);
@@ -119,7 +121,7 @@ function touchFull(){
 const tseat=()=>slots.some(s=>s.src==='tc0'&&(net.role!=='guest'||s.own));
 {const el=document.createElement('div');el.id='touch';el.dataset.mode='point';
   el.innerHTML='<div class="tzone" id="tzone"><div class="tbase" id="tbase"><div class="tknob" id="tknob"></div></div></div>'+
-    '<div class="tpad"><button class="tb item" data-b="item" aria-label="Use item">Item</button><button class="tb drift" data-b="drift" aria-label="Drift">Drift</button>'+
+    '<div class="tpad"><button class="tb item" data-b="item" aria-label="Use item">Item</button><button class="tb drift" data-b="drift" aria-label="Drift">Drift</button><button class="tb drop" data-b="drop" aria-label="Drop item">Drop</button>'+
     '<button class="tb brake" data-b="brake" aria-label="Brake">Brake</button><button class="tb gas" data-b="gas" aria-label="Gas">Gas</button></div>'+
     '<button class="tquit" id="tquit" aria-label="Back to the lobby">☰</button>'+
     '<div class="tmenu" id="tmenu"><button class="go" id="trematch">Rematch</button><button id="tlobby">Lobby</button></div>';
