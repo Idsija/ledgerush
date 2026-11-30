@@ -166,20 +166,21 @@ function update(dt){
     else{renderChips();say('Nobody survived',tugLine())}
   }
 }
-// classic: the points for going out after `before` other cars (TUG), kept between 0 and WIN
+// classic: the points for going out after `before` other cars (TUG), kept between 0 and the top of the bar. A car
+// that did not win the round cannot take the point that wins the match: it stays one short
 function tugAward(c,before){
   if(c.tugDone)return;c.tugDone=true;
-  const t=TUG[clamp(cars.length,2,4)];let d=t[clamp(before,0,t.length-1)];if(d<0&&tugEnd())d=0;
-  const was=c.points;c.points=clamp(was+d,0,WIN);c.tugD=c.points-was;
+  const t=TUG[tugN()],win=tugWin(),last=before>=cars.length-1;let d=t[clamp(before,0,t.length-1)];if(d<0&&tugEnd())d=0;
+  const was=c.points;c.points=clamp(was+d,0,last?win:Math.max(was,win-1));c.tugD=c.points-was;
 }
 const tugEnd=()=>matchT>=TUG.end; // the end game: no more points lost
 // the round-end line: what every car gained or lost, then the standings
 function tugLine(){
-  return cars.map(c=>NAMES[c.slot]+' '+(c.tugD>0?'+':c.tugD<0?'\u2212':'\u00b1')+Math.abs(c.tugD|0)+' ('+c.points+')').join(' · ')+(tugEnd()?' · End game: nobody loses points now':' · first to '+WIN);
+  return cars.map(c=>NAMES[c.slot]+' '+(c.tugD>0?'+':c.tugD<0?'\u2212':'\u00b1')+Math.abs(c.tugD|0)+' ('+c.points+')').join(' · ')+(tugEnd()?' · End game: nobody loses points now':' · first to '+tugWin());
 }
-// the car that has won the match: the most points of those at WIN, the round winner on a tie
+// the car that has won the match: the most points of those at the top of the bar, the round winner on a tie
 function matchWinner(){
-  const at=cars.filter(c=>c.points>=WIN);if(!at.length)return null;
+  const at=cars.filter(c=>c.points>=tugWin());if(!at.length)return null;
   return at.sort((a,b)=>b.points-a.points||(b===roundWinner)-(a===roundWinner))[0];
 }
 function endRound(){

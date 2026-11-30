@@ -5,14 +5,16 @@ const COLORS=[0xe23b2e,0x2f6fe0,0xf7d21c,0x2fae4a],CSS=['#e23b2e','#2f6fe0','#f7
 // each seat also has a shape, so players who cannot tell the colours apart can still find their car and their score
 const SHAPES=['<path d="M12 3 22 20H2z"/>','<circle cx="12" cy="12" r="9"/>','<rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/>','<path d="M12 1.5 22.5 12 12 22.5 1.5 12z"/>'];
 const shapeIcon=(k,size)=>`<svg class="shape" viewBox="0 0 24 24" width="${size}" height="${size}" fill="${CSS[k]}" stroke="#2b2622" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true">${SHAPES[k]}</svg>`;
-// Classic points, a tug of war on a bar of WIN pips, as in the footage of the Mashed games this mode borrows from:
-// everyone starts on TUG.start, the last car left takes a point and the first car out loses one, so a leader who goes
-// out early drops back. TUG[n] is the points for each place with n cars, first out first (cars out in the same moment
-// share the better place, so a draw between the last two pays them nothing). Points never go below 0; the first car
-// to WIN wins the match. After TUG.end seconds of racing in a match the end game starts: nobody loses points any more,
-// so the match comes to an end.
-const TUG={2:[-1,1],3:[-1,0,1],4:[-1,0,0,1],start:4,end:300};
-const WIN=8,STEP=1/240,FLOOR=-22,WATER_Y=-23.6,DESK_Y=-25.8,SPACING=1.3;
+// Classic points, a tug of war on a bar, as the Mashed games score a battle. With four cars the bar has 12 pips and
+// everyone starts on 6: the first car out loses 2, the second loses 1, the third takes 1 and the last car left takes 2.
+// With two or three cars the bar has 8 and everyone starts on 4: the last car left takes a point and the first car out
+// loses one. TUG[n] is the points for each place with n cars, first out first. Cars out in the same moment all get the
+// points of the first of them, so a draw between the last two pays neither the winner's points. Points never go below 0, and only
+// the car that wins a round can take the point that wins the match. After TUG.end seconds of racing in a match the end
+// game starts: nobody loses points any more, so the match comes to an end.
+const TUG={2:[-1,1],3:[-1,0,1],4:[-2,-1,1,2],start:{2:4,3:4,4:6},win:{2:8,3:8,4:12},end:300};
+const tugN=()=>clamp(typeof cars==='undefined'?4:cars.length,2,4),tugWin=()=>TUG.win[tugN()]; // the bar in play; a classic match always fills up to four cars
+const STEP=1/240,FLOOR=-22,WATER_Y=-23.6,DESK_Y=-25.8,SPACING=1.3;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),wrapA=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
