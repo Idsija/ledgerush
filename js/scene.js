@@ -1,4 +1,4 @@
-// Ledge Rush · Renderer, 3-point lighting, Scandinavian Wooden Playset terrain & scenery, and Playroom theme hooks.
+// Ledge Rush · Renderer, 3-point lighting, Scandinavian Wooden Playset terrain & scenery.
 // ================= renderer & scene =================
 const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -74,7 +74,6 @@ const grain=canvasTex(128,(g,S)=>{
 grain.anisotropy=4;
 function crateMesh(s=1,parent=scene){
   const root=new THREE.Group(),w=2*s,h=1.7*s;
-  if(TH.toy){for(const p of toyModel('crate')){const m=new THREE.Mesh(p.g,toyMat(p.m));m.scale.set(w,h,w);m.castShadow=m.receiveShadow=true;root.add(m)}parent.add(root);return{root}}
   bx(w,h,w,0xdcb47e,0,h/2,0,root,woodMat(0xdcb47e,.38));
   bx(w*.3,.04,w+.04,0xf8edd0,0,h+.01,0,root);bx(w+.04,.04,w*.3,0xf8edd0,0,h+.02,0,root);
   bx(w*.3,h*.4,w+.04,0xf8edd0,0,h*.8,0,root);
@@ -126,13 +125,10 @@ function hillY(x,z){return stepPlyY(Math.min(rawNordicY(x,z),capAt(x,z)))}
 // a track that sits just above the sea (META in js/track.js) floods the land up to seaY: only the far hills stay dry.
 // A dry scenery (the desert) has no water at all unless the track brings its own sea.
 let seaY=null;
-const waterLevel=()=>seaY!==null?seaY:TH.toy?WATER_Y:TH.dry?-999:WATER_Y;
+const waterLevel=()=>seaY!==null?seaY:TH.dry?-999:WATER_Y;
 function groundAt(x,z){
-  if(TH.toy&&seaY!==null)return{y:seaY,water:true,onBoard:true}; // a sea-level track in a toy look stands in a sheet of blue water
-  if(TH.wood)return woodGround(x,z); // terraced hills on a board (js/wood.js)
-  if(TH.toy)return{y:TOY_FLOOR,water:toyRiver(x,z),onBoard:true}; // the playroom floor is flat, with a strip of toy river (js/toy.js)
   const h=hillY(x,z),wy=waterLevel();
-  return h<wy?{y:wy,water:true,onBoard:true}:{y:h,water:false,onBoard:true};
+  return h<wy?{y:wy,water:true}:{y:h,water:false};
 }
 // Painted Scandinavian wooden block cabin
 function makeCabin(wallCol,roofCol,s=1){
@@ -195,8 +191,6 @@ function disposeGroup(grp){
 const sceneryGroup=new THREE.Group();scene.add(sceneryGroup);
 function buildScenery(T){
   disposeGroup(sceneryGroup);
-  if(TH.wood){buildWoodScenery(T);themeDecor(T);return}
-  if(TH.toy){buildToyScenery(T);themeDecor(T);return}
   const r=mulberry(91+(T.seed||0)*31);
   const nearTrack=(x,z,pad)=>{
     for(let i=0;i<T.n;i+=3){const dx=x-T.px[i],dz=z-T.pz[i],lim=T.hw[i]+pad;if(dx*dx+dz*dz<lim*lim)return true}
@@ -289,10 +283,10 @@ const groundGeo=new THREE.PlaneGeometry(GROUND_SIZE,GROUND_SIZE,GROUND_SEG,GROUN
 // Shape the land for the current look's terrain and this track. True when it changed (the caller repaints it).
 let groundKey='';
 function shapeGround(T){
-  const id=TH.toy?'valley':TH.terrain||'valley',key=id+'|'+(T?T.n+':'+T.px[0]+':'+T.pz[T.n>>1]+':'+T.py[T.n>>2]+':'+(T.seed||0):'');
+  const id=TH.terrain||'valley',key=id+'|'+(T?T.n+':'+T.px[0]+':'+T.pz[T.n>>1]+':'+T.py[T.n>>2]+':'+(T.seed||0):'');
   if(key===groundKey)return false;
   groundKey=key;TER=TERRAINS[id];clearCap.fill(1e9);
-  if(T&&!TH.toy){const W=GROUND_SEG+1,cell=GROUND_SIZE/GROUND_SEG,reach=Math.ceil(130/cell);
+  if(T){const W=GROUND_SEG+1,cell=GROUND_SIZE/GROUND_SEG,reach=Math.ceil(130/cell);
     for(let i=0;i<T.n;i+=2){const ci=Math.round((T.px[i]/GROUND_SIZE+.5)*GROUND_SEG),cj=Math.round((T.pz[i]/GROUND_SIZE+.5)*GROUND_SEG);
       for(let j=Math.max(0,cj-reach);j<=Math.min(GROUND_SEG,cj+reach);j++)for(let k=Math.max(0,ci-reach);k<=Math.min(GROUND_SEG,ci+reach);k++){
         const d=Math.hypot((k/GROUND_SEG-.5)*GROUND_SIZE-T.px[i],(j/GROUND_SEG-.5)*GROUND_SIZE-T.pz[i]);
@@ -301,7 +295,7 @@ function shapeGround(T){
   pos.needsUpdate=true;groundGeo.computeVertexNormals();groundGeo.computeBoundingSphere();
   return true;
 }
-function placeWater(){water.position.y=waterLevel();water.visible=TH.toy?seaY!==null:water.position.y>-900}
+function placeWater(){water.position.y=waterLevel();water.visible=water.position.y>-900}
 const ground=new THREE.Mesh(groundGeo,new THREE.MeshLambertMaterial({vertexColors:true,map:grassTex}));
 ground.receiveShadow=true;scene.add(ground);
 // shore, valley floor, mid slopes and hill tops (with warm birch-plywood edge strata on vertical contour steps)

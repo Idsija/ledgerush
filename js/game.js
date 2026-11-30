@@ -81,71 +81,6 @@ function rollTrack(){
   trackSeed=0;setTrack(sampleLoop(TRACKS[trackMode]||TRACKS.classic));
 }
 
-// the two toy arenas, Playroom and Wooden Playset (js/wood.js); Day, Night and Winter are on the Theme button
-function updateArenaBtns(){
-  const guest=net.role==='guest';
-  for(const b of document.querySelectorAll('#arenaBtns button[data-arena]')){
-    const on=b.dataset.arena===themeId;
-    b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.disabled=guest;
-  }
-}
-function drawArenaThumbs(){
-  const drawPlayroom=g=>{
-    const W=180,H=76;
-    g.fillStyle='#cfa06b';g.fillRect(0,0,W,H);
-    g.fillStyle='rgba(92,52,18,.22)';for(let y=0;y<H;y+=11)g.fillRect(0,y,W,1.2);
-    g.fillStyle='#eadfb9';g.fillRect(14,8,152,60);
-    g.fillStyle='#6fb359';g.fillRect(18,12,144,52);
-    g.strokeStyle='#868c94';g.lineWidth=6;g.beginPath();g.moveTo(20,50);g.lineTo(158,50);g.stroke();
-    g.strokeStyle='#eaf4fb';g.lineWidth=14;g.beginPath();g.moveTo(126,10);g.bezierCurveTo(116,32,140,48,132,68);g.stroke();
-    g.strokeStyle='#2b7cd4';g.lineWidth=10;g.beginPath();g.moveTo(126,10);g.bezierCurveTo(116,32,140,48,132,68);g.stroke();
-    for(const[x,y,w,h,c]of[[24,18,16,9,'#e03b2e'],[26,27,14,8,'#f2c124'],[142,20,16,9,'#2b6de0'],[36,49,14,8,'#2ea84b']]){
-      g.fillStyle=c;g.fillRect(x,y,w,h);g.fillStyle='rgba(255,255,255,.32)';g.fillRect(x,y,w,2);
-      g.fillStyle=c;for(let s=2;s<w-2;s+=5)g.fillRect(x+s,y-2,3,2);
-    }
-    for(const[tx,ty,s]of[[54,24,.9],[152,48,.85],[18,52,.78]]){
-      g.fillStyle='#6e4220';g.fillRect(tx-1.5*s,ty+3*s,3*s,4*s);
-      g.fillStyle='#2a943c';g.beginPath();g.moveTo(tx,ty-9*s);g.lineTo(tx+6*s,ty+4*s);g.lineTo(tx-6*s,ty+4*s);g.fill();
-    }
-    g.lineCap='round';
-    g.strokeStyle='rgba(0,0,0,.3)';g.lineWidth=22;g.beginPath();g.moveTo(-6,54);g.bezierCurveTo(46,14,116,14,186,48);g.stroke();
-    g.strokeStyle='#f2701c';g.lineWidth=20;g.beginPath();g.moveTo(-6,50);g.bezierCurveTo(46,10,116,10,186,44);g.stroke();
-    g.strokeStyle='#353b43';g.lineWidth=14;g.beginPath();g.moveTo(-6,50);g.bezierCurveTo(46,10,116,10,186,44);g.stroke();
-    g.setLineDash([6,5]);g.strokeStyle='#f6efe0';g.lineWidth=1.6;g.beginPath();g.moveTo(-6,50);g.bezierCurveTo(46,10,116,10,186,44);g.stroke();
-    g.setLineDash([]);
-    g.strokeStyle='#2f72e0';g.lineWidth=2.6;g.beginPath();g.moveTo(46,18);g.quadraticCurveTo(86,9,124,18);g.stroke();
-    g.fillStyle='#e23b2e';g.fillRect(62,21,12,7);g.fillStyle='#fff';g.fillRect(64,23,8,2);
-    g.fillStyle='#2f6fe0';g.fillRect(98,22,12,7);g.fillStyle='#fff';g.fillRect(100,24,8,2);
-  };
-  const drawWood=g=>{
-    const W=180,H=76;
-    const sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#a7c8dc');sky.addColorStop(.55,'#e9dcc2');sky.addColorStop(1,'#6b965a');
-    g.fillStyle=sky;g.fillRect(0,0,W,H);
-    const step=(y,cTop,cPly)=>{g.fillStyle=cPly;g.fillRect(0,y+4,W,H-y);g.fillStyle=cTop;g.beginPath();g.moveTo(0,y+4);g.quadraticCurveTo(50,y-6,100,y+4);g.quadraticCurveTo(145,y+11,W,y);g.lineTo(W,H);g.lineTo(0,H);g.fill()};
-    step(22,'#88b06f','#d8b07b');step(36,'#6d995c','#c89b62');step(50,'#57824d','#d8b07b');
-    g.strokeStyle='#37a6d1';g.lineWidth=18;g.beginPath();g.moveTo(118,16);g.bezierCurveTo(106,36,136,52,124,80);g.stroke();
-    g.strokeStyle='rgba(255,255,255,.45)';g.lineWidth=1.5;g.beginPath();g.moveTo(114,22);g.bezierCurveTo(106,38,130,52,122,74);g.stroke();
-    for(const[tx,ty,s]of[[24,22,.9],[36,26,.8],[156,22,.95],[144,30,.78],[28,54,.85]]){
-      g.fillStyle='#dcb47e';g.fillRect(tx-1.5*s,ty+4*s,3*s,5*s);
-      g.fillStyle='#2f613b';g.beginPath();g.moveTo(tx,ty-8*s);g.lineTo(tx+6*s,ty+5*s);g.lineTo(tx-6*s,ty+5*s);g.fill();
-    }
-    g.fillStyle='#b8382c';g.fillRect(142,35,14,10);g.fillStyle='#2a3038';g.beginPath();g.moveTo(140,36);g.lineTo(149,28);g.lineTo(158,36);g.fill();
-    g.strokeStyle='#c79960';g.lineWidth=3.5;for(const x of[42,88,134]){g.beginPath();g.moveTo(x,34);g.lineTo(x,64);g.stroke()}
-    g.lineCap='round';
-    g.strokeStyle='rgba(0,0,0,.28)';g.lineWidth=22;g.beginPath();g.moveTo(-6,52);g.bezierCurveTo(48,16,116,16,186,46);g.stroke();
-    g.strokeStyle='#dcb47e';g.lineWidth=20;g.beginPath();g.moveTo(-6,48);g.bezierCurveTo(48,12,116,12,186,42);g.stroke();
-    g.strokeStyle='#323840';g.lineWidth=14;g.beginPath();g.moveTo(-6,48);g.bezierCurveTo(48,12,116,12,186,42);g.stroke();
-    g.setLineDash([6,5]);g.strokeStyle='#f6efe0';g.lineWidth=1.6;g.beginPath();g.moveTo(-6,48);g.bezierCurveTo(48,12,116,12,186,42);g.stroke();
-    g.setLineDash([]);
-    g.fillStyle='#e23b2e';g.fillRect(68,21,12,7);g.fillStyle='#f7d21c';g.fillRect(102,24,12,7);
-  };
-  for(const b of document.querySelectorAll('#arenaBtns button[data-arena]')){
-    const cv=b.querySelector('canvas');if(!cv)continue;
-    const g=cv.getContext('2d');
-    if(b.dataset.arena==='playroom')drawPlayroom(g);else drawWood(g);
-  }
-}
-
 const STEERICON={turn:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3.5 10h17M12 12v9"/></svg>',
   point:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3m3-3 3 3M21 12l-3-3m3 3-3 3"/></svg>'};
 // card stats, from the car table: each bar is 1 to 5 relative to the other cars
@@ -168,7 +103,6 @@ function renderSlots(){
       <div class="info"><div class="pick">${mine?`<button class="mini" data-a="prev" data-k="${k}" aria-label="Previous car">◀</button>`:''}<strong title="${S.blurb}">${S.name}</strong>${mine?`<button class="mini" data-a="next" data-k="${k}" aria-label="Next car">▶</button>`:''}</div>
       <div class="stats">${STATROWS.map(([short,full,key])=>{const v=statPips(key,S[key]);return`<span title="${full}">${short}</span><span class="bar" aria-label="${full} ${v} of 5">${[1,2,3,4,5].map(i=>`<i${i<=v?' class="on"':''}></i>`).join('')}</span>`}).join('')}</div></div></div>
       ${cpu?'':`<div class="opts">${mine?`<button class="mini steer" data-a="mode" data-k="${k}" title="${stTip}">${steer}</button>`:`<span class="steer mini" title="${stTip}">${steer}</span>`}${mine?`<button class="mini assist${s.assist?' on':''}" data-a="assist" data-k="${k}" aria-pressed="${!!s.assist}" aria-label="Assist ${s.assist?'on':'off'}" title="${ASSISTTIP}">Assist</button>`:s.assist?`<span class="assist mini on" title="${ASSISTTIP}">Assist</span>`:''}</div>`}</div>`}).join('');
-  updateArenaBtns();
   $('gmode').innerHTML='<small>Mode</small><span>'+MODENAME[gameMode]+'</span>';
   $('bwin').innerHTML='<small>Win by</small><span>'+winName(battleWin)+'</span>';$('bwin').hidden=gameMode!=='battle';
   {const tt=gameMode==='trial'; // a time trial runs on the standard rules
@@ -192,12 +126,12 @@ function renderSlots(){
     solo?'Time trial: just you, the clock and a ghost of your best lap. No weapons. Your item key restarts the lap.':
     gp?cupDef().name+': '+cupTrackNames(cupDef())+'. '+GP_ROUNDS+' knockout rounds on each track, a point for every car you outlast.':
     gameMode==='battle'?(battleWin==='lives'?'Battle: own screen each. Knock rivals off. '+LIVES+' crashes and you are out.':'Battle: own screen each. +1 per knock-off, −1 per fall. Best score at the bell wins.'):
-    'Classic: one shared screen. Stay on the road and on screen. The last car takes a point, the first out loses one. First to '+WIN+' wins.';
+    'Classic: one shared screen. Stay on the road and keep up with the leader. The last car takes a point, the first out loses one. First to '+WIN+' wins.';
   const layouts=KB.map(m=>`<kbd>${kbKeys(m,' ')}</kbd>`).join(' ');
   $('howto').innerHTML=`<p><b>Join:</b> press any of your keys (${layouts}) or <kbd>A</kbd> on a gamepad. On your card, left and right pick a car, down switches steering, up turns Assist on or off (it bounces new players back onto the road when they slide off an edge) and your drift key leaves.</p>`+
     `<p><b>Start:</b> `+(guest?'the host starts the race and picks the mode and the track.':'<kbd>Enter</kbd> or <kbd>Space</kbd> starts, <kbd>C</kbd> adds a CPU car, <kbd>Esc</kbd> comes back to the lobby.')+`</p>`+
     `<p><b>Modes:</b> Classic is one shared screen: fall off the road or drop ${10/CAM.gap} car lengths behind the leader and you are out; a badge on your car shows the metres you have left. Points are a tug of war: everyone starts on ${TUG.start}, the last car left takes a point and the first car out loses one, and the first to ${WIN} wins. After ${TUG.end/60} minutes the end game starts and nobody loses points any more. Battle gives everyone their own view: knock the others off the road, `+(battleWin==='lives'?LIVES+' crashes and you are out.':'and when the clock runs out the best score wins (+1 for a knock-off, −1 each time you fall).')+` Grand Prix is a cup of three or four tracks with ${GP_ROUNDS} classic knockout rounds on each: every round you score a point for each car you outlast, and the most points after the last track wins the cup. Time trial is you alone against the clock and a ghost of your best lap in that car on that track; your item key starts the lap again. Practice has no eliminations.</p>`+
-    `<p><b>Arenas &amp; Themes:</b> Switch live between Playroom and Wooden Playset (Day, Night or Winter) in Race Control. Themes change how the world looks, never how the cars handle.</p>`+
+    `<p><b>Scenery:</b> The Scenery, Time and Weather buttons in Race Control pick where and when you race: Valley, Forest, Mountain or Desert, by day or night, in clear weather, rain or snow. Rain makes the road slippery; nothing else about the look changes how the cars handle.</p>`+
     (TOUCH.on?`<p><b>Touch:</b> tap <b>Tap to join</b> on an empty card. Your left thumb steers: put it down anywhere on the left half and push toward where you want to go. On the right, <b>Drift</b> and <b>Item</b>; with classic steering you also get <b>Gas</b> and <b>Brake</b>. <b>☰</b> top left, tapped twice, goes back to the lobby. Turn the phone sideways.</p>`:'')+
     `<p><b>Weapons:</b> each floating badge holds the weapon or gadget its icon shows. Grab one, then press your item key. A red ring on the road is a mortar about to land: get out of it. A laser sight turns red when it has locked on to you: swerve out of it.</p>`+
     `<p><b>Airstrike:</b> knocked out of a round? A moment later you get a crosshair. Steer it over a car that is still racing and press your item key to drop a bomb there. It reloads in ${STRIKE.reload} seconds.</p>`;
@@ -226,7 +160,6 @@ function slotAction(k,a){
   renderSlots();
 }
 $('slots').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;if(b.dataset.a==='touch')touchJoin();else slotAction(+b.dataset.k,b.dataset.a)};
-$('arenaBtns').onclick=e=>{const b=e.target.closest('button[data-arena]');if(!b||net.role==='guest')return;setTheme(b.dataset.arena);renderSlots()};
 $('nopen').onclick=()=>{const b=$('nopen'),on=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',on);$('netbox').hidden=!on};
 $('start').onclick=()=>quickStart();
 $('gmode').onclick=()=>{do gameMode=MODES[(MODES.indexOf(gameMode)+1)%MODES.length];while(net.role&&gameMode==='trial');store.set('lr2-mode',gameMode);renderSlots()};

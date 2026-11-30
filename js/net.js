@@ -453,7 +453,7 @@ function netLeave(why){
   setTimeout(()=>{for(const s of sigs)if(s)s.close();for(const pc of pcs)try{pc.close()}catch(e){}},300);
   if(role==='guest'){ // back to this device's own lobby and settings
     slots=[];gameMode=savedMode();cupId=store.get('lr2-cup','meadow');if(!CUPS.some(k=>k.id===cupId))cupId='meadow';battleWin=store.get('lr2-battle','lives');if(!WINS.includes(battleWin))battleWin='lives';trackMode=savedTrack();
-    applyTheme(store.get('lr2-theme','playroom'));
+    applyTheme(store.get('lr2-theme','day'));
     if(state!=='lobby')toLobby();
     rollTrack();
   }else if(role==='host'){

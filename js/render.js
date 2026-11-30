@@ -75,7 +75,7 @@ function drawView(dt,v,multi){
   const ct=state==='lobby'?origin:v?v.t:camT;
   // the shadow box covers what the view shows, in steps of 10 so it does not breathe with every bit of zoom, and it
   // moves in whole shadow-map pixels, so shadow edges do not crawl as the camera follows the cars
-  const sa=TH.sunAt||SUN_AT,sc=sun.shadow.camera,e=state==='lobby'?170:Math.ceil((v&&v.over?Math.min(280,v.H*1.3):Math.min(280,Math.max(60,viewReach*1.05)))/10)*10;
+  const sa=SUN_AT,sc=sun.shadow.camera,e=state==='lobby'?170:Math.ceil((v&&v.over?Math.min(280,v.H*1.3):Math.min(280,Math.max(60,viewReach*1.05)))/10)*10;
   if(sc.right!==e){sc.left=-e;sc.right=e;sc.top=e;sc.bottom=-e;sc.updateProjectionMatrix()}
   {const px=2*e/sun.shadow.mapSize.x,L=Math.hypot(sa[0],sa[2])||1,rx=sa[2]/L,rz=-sa[0]/L, // rx,rz: across the light, on the ground
       D=Math.hypot(sa[0],sa[1],sa[2]),ux=-sa[0]*sa[1]/(L*D),uy=L/D,uz=-sa[2]*sa[1]/(L*D),            // u: up the light's picture
@@ -201,7 +201,6 @@ function sync(dt){
   arsenalSync(dt); // laser sights, flames, mine lights, barrels, airstrike crosshairs and the flash (js/arsenal.js)
   ghostSync();trialHud();
   waterTex.offset.y=(waterTex.offset.y-dt*.03)%1;
-  if(TH.toy&&toyTrackGroup.userData.river){const t=toyTrackGroup.userData.river;t.offset.y=(t.offset.y-dt*.05)%1}
   cloudGroup.rotation.y+=dt*.004;
   themeTick(dt);
   updateFx(dt);
