@@ -32,7 +32,7 @@ function battleRules(dt){
       c.scored=true;c.crashes++;c.score--;
       const by=c.fellBy;c.fellBy=c.hitBy=null;
       if(by&&by!==c){by.kos++;by.score++;emit('ko',by.slot,c.slot)}else emit('fell',c.slot);
-      if(battleWin==='lives'&&c.crashes>=LIVES){eliminate(c,false,true);continue}
+      if(battleWin==='lives'&&c.crashes>=LIVES){eliminate(c,false,true,2);continue}
       renderChips();
     }
     if(c.crashT>.85)respawn(c);

@@ -117,6 +117,13 @@ function ride(m,c,dt,jw){
     wh.rotation.x+=clamp((c.vf+(rear?spin:0))/wh.userData.r,-28,28)*dt}
 }
 const TEETER_LEAN=.5; // radians a car leans over the edge when it has tipped all the way
+// the world's own motion (SWAY and SHADE in js/scene.js): the wind in the trees and the shade of the clouds; still with reduced motion
+function worldTick(dt){
+  if(calmView)return;
+  swayU.value.x+=dt*SWAY.rate*(TH.rain?SWAY.rain:1);
+  if(shadeGroup.visible)for(const m of shadeGroup.children){const p=m.position,B=SHADE.box;
+    p.x+=SHADE.wind[0]*dt;p.z+=SHADE.wind[1]*dt;if(p.x>B)p.x-=B*2;if(p.z>B)p.z-=B*2}
+}
 function sync(dt){
   fenceSync(dt);
   for(const c of cars.concat(crates)){
@@ -209,10 +216,11 @@ function sync(dt){
   arsenalSync(dt); // laser sights, flames, mine lights, barrels, airstrike crosshairs and the flash (js/arsenal.js)
   ghostSync();trialHud();
   waterTex.offset.y=(waterTex.offset.y-dt*.03)%1;
-  cloudGroup.rotation.y+=dt*.004;
+  cloudGroup.rotation.y+=dt*.004;worldTick(dt);
   themeTick(dt);
   updateFx(dt);
   if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity=0}
+  if(koT>0&&(koT-=dt)<=0)$('ko').classList.remove('on');
   if(state!=='lobby'&&views.length){
     layoutViews();const multi=views.length>1;
     if(multi)for(const c of cars)if(!c.mine){show(c.tag,false);show(c.warn,false);show(c.edge,false);show(c.pin,false)} // in split screen only your own car carries tags

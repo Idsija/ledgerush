@@ -61,6 +61,20 @@ function glossCoat(m){
   const clone=m.clone;m.clone=function(){const c=clone.call(this);c.onBeforeCompile=this.onBeforeCompile;c.customProgramCacheKey=this.customProgramCacheKey;c.clone=this.clone;return c};
   return m;
 }
+// The world moves a little. SWAY: the crowns of the trees lean to and fro in the wind, each tree in its own time and
+// more the higher up (amp x height squared: about 0.3 m at the top of a pine), a good deal more in the rain.
+// SHADE: wide soft patches of shade drift over the land as clouds pass the sun (below, by the clouds).
+// Both stand still with the system's reduced motion setting (worldTick in js/render.js).
+const SWAY={amp:.0034,rate:1,rain:1.7},swayU={value:new THREE.Vector2(0,SWAY.amp)}; // x: the time of the wind, y: how far
+const swayMat=c=>{const k='sw'+c;if(mats[k])return mats[k];
+  const m=woodMat(c,.36).clone();
+  m.onBeforeCompile=sh=>{sh.uniforms.uSway=swayU;
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform vec2 uSway;').replace('#include <begin_vertex>',`#include <begin_vertex>
+#ifdef USE_INSTANCING
+  {float ph=instanceMatrix[3].x*.21+instanceMatrix[3].z*.17,far=transformed.y*transformed.y*uSway.y;
+   transformed.x+=sin(uSway.x*1.1+ph)*far;transformed.z+=cos(uSway.x*.83+ph*1.3)*far*.7;}
+#endif`)};
+  m.customProgramCacheKey=()=>'sway';return mats[k]=m};
 const carPaint=c=>{const k='cp'+c;return mats[k]||(mats[k]=glossCoat(new THREE.MeshPhongMaterial({color:srgb(c),map:paperTex,shininess:70,specular:srgb(0x8f8a82)})))};
 const brassMat=new THREE.MeshPhongMaterial({color:srgb(0xe2b14a),shininess:95,specular:srgb(0xfff1c4)});
 function bx(w,h,d,color,x,y,z,parent,mat){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat||lam(color));m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m}
@@ -280,11 +294,11 @@ function buildScenery(T){
   }
   const nT=treeCoords.length,c0=Math.ceil(nT/3),c1=Math.ceil((nT-c0)/2),c2=nT-c0-c1;
   // pines everywhere; a forest mixes in round-crowned trees, a desert grows cactus instead
-  const crownG=dress.cactus?cactusG:turnedPineG;
+  const crownG=dress.cactus?cactusG:turnedPineG,crownMat=c=>dress.cactus?woodMat(c,.36):swayMat(c); // a cactus stands stiff
   const crowns=[
-    new THREE.InstancedMesh(crownG,woodMat(TH.pine[0],.36),c0),
-    new THREE.InstancedMesh(crownG,woodMat(TH.pine[1],.36),c1),
-    new THREE.InstancedMesh(dress.leafy?roundTreeG:crownG,woodMat(TH.pine[2],.36),c2)];
+    new THREE.InstancedMesh(crownG,crownMat(TH.pine[0]),c0),
+    new THREE.InstancedMesh(crownG,crownMat(TH.pine[1]),c1),
+    new THREE.InstancedMesh(dress.leafy?roundTreeG:crownG,crownMat(TH.pine[2]),c2)];
   const trunks=new THREE.InstancedMesh(trunkG,woodMat(TH.trunk,.4),dress.cactus?0:nT);
   const ci=[0,0,0];
   treeCoords.forEach(([x,gy,z],k)=>{
@@ -410,3 +424,18 @@ const cloudMat=new THREE.MeshBasicMaterial({color:srgb(0xfaf2e2),transparent:tru
     cloudGroup.add(cg);
   }
 }
+// Cloud shade (SHADE): `n` wide soft patches, `size` metres across (least and most), that darken what lies under them
+// by `dark` at their middle (`snow` of that on snow, which is bright enough) and drift with the `wind` (m/s, x and z)
+// inside a square `box` metres each way from the middle of the world. A patch is a flat sheet low over the valley floor,
+// drawn over everything it covers on the screen, so the road, the cars and the land go dim together; seen from above,
+// as the game always is, that reads as a shadow passing. None at night and none under rain clouds.
+const SHADE={n:7,size:[80,160],dark:.42,snow:.6,wind:[5.5,2.4],box:460,y:FLOOR+2};
+const shadeGroup=new THREE.Group();scene.add(shadeGroup);
+const shadeMat=new THREE.MeshBasicMaterial({transparent:true,opacity:SHADE.dark,depthTest:false,depthWrite:false,fog:false,
+  blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,blendSrc:THREE.ZeroFactor,blendDst:THREE.OneMinusSrcAlphaFactor, // what is there, times (1 - how thick the patch is)
+  map:canvasTex(256,(g,S)=>{const r=mulberry(4421); // a ragged soft blob: a few round puffs of thickness run into each other
+    for(let k=0;k<7;k++){const x=S*(.5+(r()-.5)*.36),y=S*(.5+(r()-.5)*.36),R=S*(.2+r()*.1),q=g.createRadialGradient(x,y,0,x,y,R);
+      q.addColorStop(0,'rgba(255,255,255,.8)');q.addColorStop(.72,'rgba(255,255,255,.7)');q.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=q;g.fillRect(0,0,S,S)}},false,true)});
+{const r=mulberry(4423),flat=new THREE.PlaneGeometry(1,1);flat.rotateX(-Math.PI/2);
+  for(let k=0;k<SHADE.n;k++){const m=new THREE.Mesh(flat,shadeMat),w=SHADE.size[0]+r()*(SHADE.size[1]-SHADE.size[0]);
+    m.position.set((r()*2-1)*SHADE.box,SHADE.y,(r()*2-1)*SHADE.box);m.rotation.y=r()*Math.PI;m.scale.set(w,1,w*(.6+r()*.3));m.renderOrder=40;shadeGroup.add(m)}}

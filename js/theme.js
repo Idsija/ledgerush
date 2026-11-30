@@ -205,6 +205,7 @@ function applyTheme(id){
   paintSky(...TH.sky);if(typeof curTrack!=='undefined')shapeGround(curTrack);paintGround(...TH.ground);
   waterMat.color=srgb(TH.water[0]);waterMat.specular=srgb(TH.water[1]);waterMat.shininess=TH.water[2];placeWater();
   cloudMat.color=srgb(TH.cloud[0]);cloudMat.opacity=TH.cloud[1];
+  shadeGroup.visible=!TH.lights&&!TH.rain;shadeMat.opacity=SHADE.dark*(TH.snow?SHADE.snow:1);swayU.value.y=SWAY.amp*(TH.rain?SWAY.rain:1); // cloud shade by day in dry weather; more wind in the rain
   TH.windowM=TH.glowWindows?glowWindowM:lam(TH.window);
   stars.visible=moon.visible=!!TH.stars;snow.visible=!!TH.snow;rain.visible=!!TH.rain;
   for(const s of spots){s.visible=!!TH.lights;s.intensity=0}

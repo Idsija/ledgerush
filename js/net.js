@@ -16,7 +16,7 @@ const NETCFG={
   lost:5000,                                     // a guest that hears nothing from the host this long (ms) starts getting back in
   drop:10000,                                    // the host hands the cars of a device it has not heard from this long to CPU drivers
   retry:30000};                                  // how long a guest keeps trying to get back into the game
-const NETV=16,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
+const NETV=17,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
 const LOBBYKINDS=['open','password','local'];
 const net={role:null,kind:'',sig:null,pending:null,pick:null,form:false,code:'',name:'',lk:'open',pw:'',status:'',warn:false,busy:false,peers:new Map(),host:null,
   me:0,mid:0,seq:0,lastSeq:0,sendT:0,snapT:0,fxq:[],fresh:false,lobbyOk:false,joinT:0,ui:['','',''],
@@ -58,7 +58,7 @@ const FX={
   cable:(x1,z1,x2,z2)=>cable(x1,fxY(x1,z1,1),z1,x2,fxY(x2,z2,1),z2),
   hop:(x,z,y=.3)=>{y=fxY(x,z,y);ring(x,z,5,0x2ec49c,y);burst(x,z,0x2ec49c,8,9,y+.4)},
   tink:(x,z)=>{const y=fxY(x,z,1);for(let k=0;k<3;k++)puff(x,y,z,k?0xffd75e:0xffffff,(Math.random()-.5)*10,3+Math.random()*4,(Math.random()-.5)*10,.25,.18,25)},
-  out:slot=>{if(NAMES[slot])toast(NAMES[slot]+' is out!',CSS[slot])},
+  out:(slot,why,by)=>koCall(slot,why,by),                            // out of the round: the big call-out (js/game.js)
   ko:(a,b)=>{if(NAMES[a]&&NAMES[b])toast(NAMES[a]+' knocked '+NAMES[b]+' off!',CSS[a])},
   fell:slot=>{if(NAMES[slot])toast(NAMES[slot]+' fell off',CSS[slot])},
   saved:slot=>{if(NAMES[slot])toast(NAMES[slot]+' saved it!',CSS[slot])},

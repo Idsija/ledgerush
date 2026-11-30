@@ -1,6 +1,9 @@
 // Ledge Rush · Constants, the car table (SPECS), shared feel (FEEL) and camera (CAM) settings, and small helpers.
 // Touches no page or WebGL state when it loads, so the tests can load it in Node.
 const $=id=>document.getElementById(id);
+// the one typeface of the game, for text drawn on a canvas (numbers on the cars, call-outs over them, the podium);
+// the page itself takes it from --face in style.css
+const FACE='Barlow, system-ui, sans-serif';
 const COLORS=[0xe23b2e,0x2f6fe0,0xf7d21c,0x2fae4a],CSS=['#e23b2e','#2f6fe0','#f7d21c','#2fae4a'],NAMES=['Red','Blue','Yellow','Green'];
 // each seat also has a shape, so players who cannot tell the colours apart can still find their car and their score
 const SHAPES=['<path d="M12 3 22 20H2z"/>','<circle cx="12" cy="12" r="9"/>','<rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/>','<path d="M12 1.5 22.5 12 12 22.5 1.5 12z"/>'];

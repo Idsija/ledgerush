@@ -79,8 +79,11 @@ function frameCamera(dt){
   camD=zoomDist(z);
 }
 const ndc=new THREE.Vector3(),ray=new THREE.Raycaster(),ground0=new THREE.Plane(new THREE.Vector3(0,1,0),0),hit=new THREE.Vector3();
-function eliminate(c,showBurst,keepWreck){
-  c.alive=false;c.item=null;renderChips();emit('out',c.slot);rumble(c,1,500);
+// why: what the call-out says (KOCALL.why in js/game.js): left behind, off the edge (with the car that knocked it off,
+// as the records count a knock-off), or what the caller names
+function eliminate(c,showBurst,keepWreck,why){
+  const fell=c.crashed||c.falling,by=fell&&c.fellBy&&c.fellBy!==c&&!c.fellBy.crate?c.fellBy.slot:-1;
+  c.alive=false;c.item=null;renderChips();emit('out',c.slot,why===undefined?fell?1:0:why,by);rumble(c,1,500);
   if(showBurst){
     ray.setFromCamera({x:clamp(ndc.x,-.92,.92),y:clamp(ndc.y,-.88,.88)},camera);ground0.constant=-camT.y;
     if(ray.ray.intersectPlane(ground0,hit))emit('burst',hit.x,hit.z,COLORS[c.slot],26,22);

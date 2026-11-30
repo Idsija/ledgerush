@@ -262,7 +262,7 @@ const numTex={};
 function numberTex(n){
   return numTex[n]||(numTex[n]=canvasTex(128,(g,S)=>{g.fillStyle='#fbf8f0';g.fillRect(0,0,S,S);g.strokeStyle='#1c1d20';g.lineWidth=9;
     g.beginPath();g.arc(S/2,S/2,S/2-10,0,Math.PI*2);g.stroke();
-    if(n){g.fillStyle='#1c1d20';g.font='italic 800 78px Rubik, "Chakra Petch", Arial, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(n,S/2+2,S/2+5)}}))}
+    if(n){g.fillStyle='#1c1d20';g.font='italic 800 78px '+FACE;g.textAlign='center';g.textBaseline='middle';g.fillText(n,S/2+2,S/2+5)}}))}
 function carMats(color){
   const cache={},slot=COLORS.indexOf(color);
   return name=>cache[name]||(cache[name]=name==='number'?new THREE.MeshLambertMaterial({map:numberTex(slot+1)}):name==='paint'?carPaint(color):name==='tail'?tailIdleM:(PAPER_CAR[name]||PAPER_CAR.trim)());
