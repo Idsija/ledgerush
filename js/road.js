@@ -22,7 +22,6 @@ function buildTrack(T){
   N=T.n;PX=T.px;PZ=T.pz;PY=T.py;TX=T.tx;TZ=T.tz;NX=T.nx;NZ=T.nz;HW=T.hw;RAIL=T.rail;
   EL=T.el?T.el.slice():Uint8Array.from(RAIL);ER=T.er?T.er.slice():Uint8Array.from(RAIL);SAFE=new Uint8Array(N);
   SOLID=!!trackMeta(T).solid;
-  if(shapeGround(T))paintGround(...TH.ground); // the land makes room for this track (js/scene.js)
   const info=analyzeLoop(T,true);CROSSINGS=info.crossings;
   CROSS=new Uint8Array(N);BRIDGE=new Uint8Array(N);const yDeck=new Float32Array(N);
   for(const cx of CROSSINGS){
@@ -40,6 +39,7 @@ function buildTrack(T){
     }
   }
   for(let i=0;i<N;i++){RAIL[i]=EL[i]===1&&ER[i]===1?1:0;SAFE[i]=EL[i]&&ER[i]?1:0}
+  if(shapeGround(T))paintGround(...TH.ground); // the land comes up to this track, and falls away at its open edges (js/scene.js)
   // True if world point (x,z) sits inside a non-adjacent arm of the track (used to suppress edges inside crossings)
   const insideOther=(x,z,i)=>{
     if(!CROSS[i])return false;
@@ -151,7 +151,7 @@ function buildTrack(T){
     const dx=x-PX[j],dz=z-PZ[j];if(dx*dx+dz*dz<(HW[j]+2.5)**2)return true}return false};
   const bLegM=woodMat(0xdcb47e,.36),wTieM=woodMat(0x8e6438,.42),woodTr=[];
   for(let i=0;i<N;i+=18){
-    if(CROSS[i]||SOLID&&!BRIDGE[i])continue; // a solid track stands on its quay, but a bridge still needs legs
+    if(CROSS[i]||!BRIDGE[i])continue; // the road lies on the ground: only a bridge stands on legs
     const span=HW[i]*.56;
     if([-1,1].some(s=>onLower(PX[i]+NX[i]*s*span,PZ[i]+NZ[i]*s*span,i)))continue;
     const g=groundAt(PX[i],PZ[i]),gyRel=g.y-PY[i],h=Math.max(4,PY[i]-g.y-2),rot=Math.atan2(TX[i],TZ[i])+Math.PI/2;
@@ -277,7 +277,7 @@ function buildEdges(){
           quad(pt(i,s*r1,H),pt(j,s*r2,H),pt(j,s*hj,H),pt(i,s*hi,H),WALL_TOP,UP);
           quad(pt(i,s*hi),pt(j,s*hj),pt(j,s*hj,H),pt(i,s*hi,H),WALL,out);
         }
-        if(SOLID&&!BRIDGE[i])quad(pt(i,s*hi,-2.05),pt(j,s*hj,-2.05),foot(j,s*hj),foot(i,s*hi),Math.floor(i/6)%2?QUAY:QUAY2,out); // the quay wall
+        if(!BRIDGE[i])quad(pt(i,s*hi,-2.05),pt(j,s*hj,-2.05),foot(j,s*hj),foot(i,s*hi),Math.floor(i/6)%2?QUAY:QUAY2,out); // the face of the cliff or the quay under the edge, down to the ground
       }
     }
     // where land starts or stops, close the end of the strip
