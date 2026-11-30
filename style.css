@@ -46,12 +46,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1c2026;color:var(--pa
 .pip.on{background:var(--c);box-shadow:0 0 8px var(--c)}
 .chip .pips.many{gap:2px}.pips.many .pip{width:7px}
 .chip .pts{font:800 12px var(--mono);color:var(--c)}
-.chip .itm{
-  width:22px;height:22px;border-radius:4px;
-  background:rgba(255,255,255,.94);border:1.5px solid rgba(0,0,0,.35);
-  display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.35);
-  animation:pop .26s ease-out;flex:none;
+.chip .itm{display:grid;place-items:center;animation:pop .26s ease-out;flex:none}
+svg.ic{
+  display:block;flex:none;border-radius:50%;
+  background:radial-gradient(circle at 50% 36%,#fffdf8 0%,#f7efe0 78%,#e8dcc8 100%);
+  border:2px solid var(--ic,#1e1b18);padding:2px;
+  box-shadow:inset 0 1px 2px rgba(20,23,29,.22),0 1px 4px rgba(0,0,0,.45);
 }
+.chip .itm svg.ic,.tag.warn svg.ic{border-width:1.75px;padding:1.5px}
 @keyframes pop{from{transform:scale(.35)}}
 .chip.out{opacity:.44;filter:saturate(.45)}
 .chip.clock{border-left-color:var(--amber);padding:6px 14px;min-width:4.4em;justify-content:center}
@@ -333,7 +335,7 @@ kbd{font:700 11px var(--mono);background:rgba(255,255,255,.14);border:1px solid 
 .inner .row{margin-top:14px}
 h2{margin:0 0 8px;font:italic 700 26px/1.1 var(--disp);letter-spacing:.05em;text-transform:uppercase;color:#fff}
 .legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:6px 14px;margin-top:12px;font-size:13px;color:var(--soft)}
-.legend div{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.04);padding:5px 8px;border-radius:4px}.legend svg{flex:none;background:#fff;border-radius:4px;padding:2px}.legend b{color:#fff}
+.legend div{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.04);padding:5px 8px;border-radius:4px}.legend svg{flex:none}.legend b{color:#fff}
 .legend h3,.howto h3{margin:12px 0 4px;font:700 14px var(--disp);letter-spacing:.08em;text-transform:uppercase;color:#fff}
 .howto p{margin:5px 0;font-size:13.5px;line-height:1.55;color:var(--soft)}.howto b{color:#fff}
 .note{font-size:12.5px;color:var(--soft);margin:10px 0 0;line-height:1.55}
