@@ -110,14 +110,16 @@ test.describe('browser', { skip }, () => {
         place(c, 100, 0); const h = c.h, x0 = c.x, z0 = c.z; c.vx = Math.sin(h) * 20 - Math.cos(h) * 9; c.vz = Math.cos(h) * 20 + Math.sin(h) * 9;
         for (let t = 0; t < 2; t += STEP) { drive(c, { thr: 0, steer: 0, hb: false }, STEP); c.x += c.vx * STEP; c.z += c.vz * STEP; }
         const slide = Math.abs(-(c.x - x0) * Math.cos(h) + (c.z - z0) * Math.sin(h));
-        // rolling at 30 off the gas for 2 s, and on the gas for 1 s at 20 while sliding at 30 degrees
+        // rolling at 30 off the gas for 2 s
         place(c, 100, 0); c.vx = Math.sin(h) * 30; c.vz = Math.cos(h) * 30;
         for (let t = 0; t < 2; t += STEP) drive(c, { thr: 0, steer: 0, hb: false }, STEP);
         const coast = Math.hypot(c.vx, c.vz);
-        place(c, 100, 0); c.vx = Math.sin(h + .5236) * 20; c.vz = Math.cos(h + .5236) * 20;
-        for (let t = 0; t < 1; t += STEP) drive(c, { thr: 1, steer: 0, hb: false }, STEP);
+        // on the gas for 0.3 s at 20, sliding at 30 degrees and going straight: the speed gained along the nose
+        const gain = ang => { place(c, 100, 0); c.vx = Math.sin(h + ang) * 20; c.vz = Math.cos(h + ang) * 20; const v0 = c.vx * Math.sin(h) + c.vz * Math.cos(h);
+          for (let t = 0; t < .3; t += STEP) drive(c, { thr: 1, steer: 0, hb: false }, STEP); return c.vx * Math.sin(h) + c.vz * Math.cos(h) - v0; };
+        const pull = gain(.5236) / gain(0);
         c.bot = false;
-        return { top: top / c.spec.maxV, t60, stop, slide, coast, pull: Math.hypot(c.vx, c.vz) - 20 };
+        return { top: top / c.spec.maxV, t60, stop, slide, coast, pull };
       };
       for (const id of ['dry', 'wet', 'snow', 'ice']) out[id] = run(false, id);
       out.iceCpu = run(true, 'ice');
@@ -134,7 +136,7 @@ test.describe('browser', { skip }, () => {
     assert.ok(dry.stop < wet.stop && wet.stop < ice.stop && ice.stop > dry.stop * 1.5, `stopping takes ${f(dry.stop)} ${f(wet.stop)} ${f(ice.stop)} s`);
     assert.ok(ice.coast > dry.coast * 3 && snow.coast > dry.coast, `coasting keeps ${f(dry.coast)} ${f(snow.coast)} ${f(ice.coast)} m/s`);
     assert.ok(wet.slide > dry.slide * 1.25 && ice.slide > dry.slide * 2.5 && snow.slide > dry.slide && ice.slide > snow.slide, `a shove slides ${f(dry.slide)} ${f(wet.slide)} ${f(snow.slide)} ${f(ice.slide)} m`);
-    assert.ok(ice.pull < dry.pull * .85, `sliding at 30 degrees ice pulls ${f(ice.pull)} against ${f(dry.pull)} m/s on dry`);
+    assert.ok(ice.pull < .8 && dry.pull > .9, `sliding at 30 degrees a car pulls ${f(ice.pull)} of its straight-line pull on ice, ${f(dry.pull)} on dry`);
     assert.ok(iceCpu.slide < ice.slide * .8, `CPU cars get milder ice: ${f(iceCpu.slide)} against ${f(ice.slide)} m`);
     assert.ok(r.never && r.plan < .9, `CPU drivers plan ${(r.plan * 100).toFixed(0)}% of their dry speeds on ice`);
     await page.close();
@@ -147,7 +149,7 @@ test.describe('browser', { skip }, () => {
     let page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'valley/day/ice', 'lr2-track': 'classic' } });
     assert.equal(await page.evaluate(() => surfId + ' ' + (SURFAT === null)), 'ice true');
     const r = await page.evaluate(() => {
-      const cp = TRACKS.classic.map((p, k) => k === 3 ? [...p.slice(0, 6), p[6] || 0, 'snow'] : p.slice());
+      const cp = TRACKS.classic.map((p, k) => k === 3 ? [p[0], p[1], p[2], p[3], p[4] || 0, p[5] || 0, p[6] || 0, 'snow'] : p.slice());
       const T = sampleLoop(cp); setTrack(T);
       const icy = surfAt(0).id, snowy = Array.from(T.sf).filter(k => k).length;
       applyTheme('day'); const dry = [surfAt(0).id, surfAt(Array.from(T.sf).findIndex(k => k)).id];
