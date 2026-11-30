@@ -45,7 +45,8 @@ function wreckLook(b){
   const m=b.mesh,wet=groundAt(b.x,b.z).water;b.inWater=wet;
   if(m.rig){m.rig.rotation.set(0,0,0);m.contact.visible=false;m.spring.visible=false;m.scorch.visible=!wet;m.flames.group.visible=!wet;m.ripple.visible=wet}
 }
-// crates and pickups are laid out again whenever the track changes (kept clear of crossings)
+// crates, tyre stacks and pickups are laid out again whenever the track changes (kept clear of crossings)
+const CLUTTER={gap:30,first:6,last:8,in:1.7,max:16}; // tyre stacks along the open edges: metres apart, into and before the end of a stretch, in from the edge
 const nearCrossing=(x,z,r=14)=>CROSSINGS.some(cx=>Math.hypot(x-cx.x,z-cx.z)<r);
 function setupProps(){
   for(const b of crates)scene.remove(b.mesh.root);for(const p of pickups)scene.remove(p.mesh);
@@ -55,6 +56,19 @@ function setupProps(){
     if(nearCrossing(x,z,16))continue;
     crates.push(newBody({crate:true,m:.5,I:.6,circles:[0],cr:1.25,reach:1.25,rr:1.05,mesh:crateMesh(),home:[idx,f]}));
   }
+  // Tyre stacks stand along the open outside of the bends, as the kerbs and barrels of the Mashed tracks do:
+  // something to bounce off where the road has no rail, and a mark that shows where the edge is. One stands a
+  // little way into every open stretch and then one every CLUTTER.gap metres (further apart on a track with a lot
+  // of open edge, so there are about CLUTTER.max at most). Shoved off the road, a stack is gone until the next
+  // round. None stand on an edge a recipe opens by hand (a drop that is a short cut, a pinch point, the jetties of
+  // Frost Pier), by a crossing or on a bridge. Worked out from the track alone, so every device in a network game
+  // has the same ones.
+  {const bare=(i,s)=>openEdge(i,s?1:-1)&&edgesOf(curTrack.cp[curTrack.seg[i]])[s]<0&&!nearCrossing(PX[i],PZ[i],HW[i]+12),runs=[];let total=0;
+    for(const s of[0,1]){let i0=0;while(i0<N&&bare(i0,s)===bare(wrapI(i0-1),s))i0++;if(i0===N)continue; // this side is all one kind
+      for(let c=0,i=i0;c<N;){let len=0;const v=bare(i,s);while(c+len<N&&bare(wrapI(i+len),s)===v)len++;if(v){runs.push([i,len,s]);total+=len*SPACING}i=wrapI(i+len);c+=len}}
+    const gap=Math.max(CLUTTER.gap,total/CLUTTER.max);
+    for(const[i,len,s]of runs)for(let d=CLUTTER.first;d<=len*SPACING-CLUTTER.last;d+=gap){const k=wrapI(i+Math.round(d/SPACING));
+      crates.push(newBody({crate:true,tyre:true,m:.7,I:.7,circles:[0],cr:1.05,reach:1.05,rr:.9,mesh:tyreMesh(),home:[k,(s?1:-1)*(HW[k]-CLUTTER.in)/HW[k]]}))}}
   // pickups: three or four rows of four across the road, spread evenly round the lap. A row that would sit on or
   // beside a crossing moves along the road to the nearest clear spot. No random numbers here: every device in a
   // network game works out the same spots.
@@ -133,6 +147,7 @@ function renderSlots(){
     `<p><b>Start:</b> `+(guest?'the host starts the race and picks the mode and the track.':'<kbd>Enter</kbd> or <kbd>Space</kbd> starts, <kbd>C</kbd> adds a CPU car, <kbd>Esc</kbd> comes back to the lobby.')+`</p>`+
     `<p><b>Modes:</b> Classic is one shared screen: fall off the road or drop ${10/CAM.gap} car lengths behind the leader and you are out; a badge on your car shows the metres you have left. Points are a tug of war: with four cars everyone starts on ${TUG.start[4]}, the last car left takes 2 points and the one that went out just before it 1, the first car out loses 2 and the second 1, and the first to ${TUG.win[4]} wins (with two or three cars: start on ${TUG.start[2]}, plus 1 for the last car left and minus 1 for the first out, first to ${TUG.win[2]}). After ${TUG.end/60} minutes the end game starts and nobody loses points any more. Battle gives everyone their own view: knock the others off the road, `+(battleWin==='lives'?LIVES+' crashes and you are out.':'and when the clock runs out the best score wins (+1 for a knock-off, −1 each time you fall).')+` Grand Prix is a cup of three or four tracks with ${GP_ROUNDS} classic knockout rounds on each: every round you score a point for each car you outlast, and the most points after the last track wins the cup. Time trial is you alone against the clock and a ghost of your best lap in that car on that track; your item key starts the lap again. Practice has no eliminations.</p>`+
     `<p><b>Driving:</b> Put your foot down just before GO for a turbo start; about a third of a second early is the best one. Hold the gas for longer than that on the grid and the engine bogs down. Straight behind another car its slipstream pulls you along. With classic steering the wheel turns further the longer you hold it, and at once with the brake down; gas and brake together are the handbrake, like your drift key: the tail steps out and the car turns sharply. In classic, grand prix and practice every car drives the same. The Extras button gives each car its own handling and a boost out of a drift, as battle and time trial always have.</p>`+
+    `<p><b>Edges:</b> The road has a rail along it, except on the outside of the bends: that is where a slide or a shove ends in a fall. The tyre stacks that stand there catch a car once, then they are gone until the next round. Some tracks open more: the drop off Ridge and the terraces of Switchback are short cuts, and the jetties of Frost Pier have no rails at all.</p>`+
     `<p><b>Scenery:</b> The Scenery, Time and Weather buttons in Race Control pick where and when you race: Valley, Forest, Mountain or Desert, by day or night, in clear weather, rain, snow or ice. Rain makes the road slippery. Ice freezes it: the cars keep their speed, but once one slides it hardly grips, and it cannot pull itself straight with the throttle. Frost Pier is always icy. Nothing else about the look changes how the cars handle.</p>`+
     (TOUCH.on?`<p><b>Touch:</b> tap <b>Tap to join</b> on an empty card. Your left thumb steers: put it down anywhere on the left half and push toward where you want to go. On the right, <b>Drift</b> and <b>Item</b>; with classic steering you also get <b>Gas</b> and <b>Brake</b>. <b>☰</b> top left, tapped twice, goes back to the lobby. Turn the phone sideways.</p>`:'')+
     `<p><b>Weapons:</b> each floating badge holds the weapon or gadget its icon shows. Grab one, then press your item key. A red ring on the road is a mortar about to land: get out of it. A laser sight turns red when it has locked on to you: swerve out of it.</p>`+

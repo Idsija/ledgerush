@@ -72,6 +72,14 @@ const grain=canvasTex(128,(g,S)=>{
   for(let k=0;k<720;k++){const v=rnd()<.5?25:255;g.fillStyle=`rgba(${v},${v},${v},${.016+rnd()*.02})`;g.fillRect(rnd()*S|0,rnd()*S|0,1+(rnd()*3|0),1)}
 });
 grain.anisotropy=4;
+// a stack of three tyres, the top two painted: what stands along an open edge of the road (setupProps in js/game.js)
+const TYRE_G=new THREE.CylinderGeometry(1.02,1.02,.52,12),TYRE_HOLE_G=new THREE.CylinderGeometry(.52,.52,.06,10);
+function tyreMesh(){
+  const root=new THREE.Group();
+  [0x2a2a2e,0xf2ede2,0xd8402f].forEach((col,k)=>{const m=new THREE.Mesh(TYRE_G,lam(col));m.position.y=.26+k*.52;m.castShadow=true;root.add(m)});
+  const hole=new THREE.Mesh(TYRE_HOLE_G,lam(0x1c1c1f));hole.position.y=1.56;root.add(hole);
+  scene.add(root);return{root};
+}
 function crateMesh(s=1,parent=scene){
   const root=new THREE.Group(),w=2*s,h=1.7*s;
   bx(w,h,w,0xdcb47e,0,h/2,0,root,woodMat(0xdcb47e,.38));

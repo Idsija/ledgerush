@@ -35,16 +35,16 @@ function renderCpuLevel(guest){
 let botPlan=null;
 const planNow=()=>botPlan&&botPlan.px===PX?botPlan:(botPlan=makePlan());
 function makePlan(){
-  const n=N,w=i=>(i%n+n)%n,off=new Float32Array(n),lim=new Float32Array(n);
-  // how far from the middle the line may go: closer to a wall than to an open drop
-  for(let i=0;i<n;i++)lim[i]=Math.max(0,HW[i]-(SAFE[i]?2:2.9));
-  for(let i=0;i<n;i++)if(CROSS[i])lim[i]=Math.min(lim[i],HW[i]-3.2);
+  const n=N,w=i=>(i%n+n)%n,off=new Float32Array(n),lo=new Float32Array(n),hi=new Float32Array(n);
+  // how far from the middle the line may go, to the left (lo, below 0) and to the right (hi): closer to a wall or
+  // land than to an open drop. Most bends have a rail on the inside and a drop on the outside
+  for(let i=0;i<n;i++){const x=CROSS[i]?3.2:0;lo[i]=-Math.max(0,HW[i]-Math.max(x,EL[i]?2:2.9));hi[i]=Math.max(0,HW[i]-Math.max(x,ER[i]?2:2.9))}
   // minimum-curvature line: pull each point toward the middle of its neighbours, a few samples apart
   const lx=i=>PX[i]+NX[i]*off[i],lz=i=>PZ[i]+NZ[i]*off[i];
   for(const[K,it]of[[9,120],[5,120],[3,80]])for(let r=0;r<it;r++)for(let i=0;i<n;i++){
     const a=w(i-K),b=w(i+K),mx=(lx(a)+lx(b))/2,mz=(lz(a)+lz(b))/2;
     const want=(mx-PX[i])*NX[i]+(mz-PZ[i])*NZ[i];
-    off[i]=clamp(off[i]+(want-off[i])*.6,-lim[i],lim[i]);
+    off[i]=clamp(off[i]+(want-off[i])*.6,lo[i],hi[i]);
   }
   // curvature of the line (1/radius), and how far each sample is from the next along it
   const kap=new Float32Array(n),ds=new Float32Array(n);
@@ -70,7 +70,7 @@ function makePlan(){
         if(y>PY[j]+.15){air=true;continue}
         if(!air){if(t>.2)return true;continue} // never left the road
         const lt=(x-PX[j])*NX[j]+(z-PZ[j])*NZ[j];
-        return Math.abs(lt)<HW[j]-(SAFE[j]?1.2:2.4)&&Math.abs(lt-off[j])<4&&hx*TX[j]+hz*TZ[j]>.93;
+        return Math.abs(lt)<HW[j]-(edgeOf(j,lt)?1.2:2.4)&&Math.abs(lt-off[j])<4&&hx*TX[j]+hz*TZ[j]>.93;
       }
       return false;
     };
@@ -83,7 +83,7 @@ function makePlan(){
     if(ks[i]<1/30)continue;
     let tot=0,k=0;while(k<60&&ks[w(i+k)]>1/45){tot+=ks[w(i+k)]*ds[w(i+k)];k++}
     const sg=Math.sign(TX[i]*TZ[w(i+6)]-TZ[i]*TX[w(i+6)]); // +1: the bend turns toward +N, so the outside is -N
-    let safe=true;for(let j=-4;j<k+8;j++){const q=w(i+j);if(!SAFE[q]&&HW[q]+sg*off[q]<10||ks[q]>1/12){safe=false;break}}
+    let safe=true;for(let j=-4;j<k+8;j++){const q=w(i+j);if(!edgeOf(q,-sg)&&HW[q]+sg*off[q]<10||ks[q]>1/12){safe=false;break}}
     if(tot>.6&&safe)drift[i]=1;
   }
   // drops off an open edge that cut a corner: a lower road beside the edge, landing far enough ahead to be worth it and
@@ -92,7 +92,7 @@ function makePlan(){
   const cuts=[];
   for(const[u,l]of analyzeLoop({n,px:PX,pz:PZ,py:PY,tx:TX,tz:TZ,hw:HW}).ledges){
     const gain=w(l-u),side=Math.sign((PX[l]-PX[u])*NX[u]+(PZ[l]-PZ[u])*NZ[u]),dot=TX[u]*TX[l]+TZ[u]*TZ[l],flip=dot<-.7;
-    if(SAFE[u]||gain<(flip?50:30)||gain>n*SKIP-25||!flip&&dot<.7||PY[u]-PY[l]>CLEAR+5)continue;
+    if(edgeOf(u,side)||gain<(flip?50:30)||gain>n*SKIP-25||!flip&&dot<.7||PY[u]-PY[l]>CLEAR+5)continue;
     const d=Math.abs((PX[l]-PX[u])*NX[u]+(PZ[l]-PZ[u])*NZ[u]),dy=PY[u]-PY[l];
     let c=cuts.find(q=>q.side===side&&q.flip===flip&&circDist(n,q.u1,u)<=6&&circDist(n,q.l,l)<n*.1);
     if(c){if(u!==c.u1){c.u1=u;c.l=l;c.d=d;c.dy=dy}c.gain=Math.max(c.gain,gain)}else cuts.push({u0:u,u1:u,l,side,gain,d,dy,flip});
@@ -123,7 +123,7 @@ function makePlan(){
     // the landing: on a road far enough round, heading roughly its way, with room to slide sideways on landing
     const leapAt=(v,turn)=>{const r=fly(w(i-25),i,v,turn);if(r.k<0)return null;
       const k=r.k,gain=w(k-i),lt=(r.x-PX[k])*NX[k]+(r.z-PZ[k])*NZ[k],dot=r.hx*TX[k]+r.hz*TZ[k],vl=(r.hx*NX[k]+r.hz*NZ[k])*v*.88;
-      const room=HW[k]-lt*Math.sign(vl)-(SAFE[k]?0:1.2);
+      const room=HW[k]-lt*Math.sign(vl)-(edgeOf(k,vl)?0:1.2);
       return gain>40&&gain<n*SKIP-25&&dot>-.3&&Math.abs(lt)<HW[k]-1&&room>8.5?{k,gain,dot,turn,room}:null};
     // of the ways off the edge that work at top speed, take the one that still works the slowest (the most forgiving)
     let top=null;
@@ -135,7 +135,7 @@ function makePlan(){
     const vmin=top.vmin;
     leaps.push({at:i,k:top.k,gain:top.gain,vmin,turn:top.turn,h:0});
   }
-  return{px:PX,n,off,lim,kap:ks,ds,lift,drift,cuts:cuts.filter(c=>w(c.u1-c.u0)>=(c.flip?8:14)),leaps,speed:{}};
+  return{px:PX,n,off,lo,hi,kap:ks,ds,lift,drift,cuts:cuts.filter(c=>w(c.u1-c.u0)>=(c.flip?8:14)),leaps,speed:{}};
 }
 // target speed at every sample for one car type at one difficulty: as fast as it can turn through each bend,
 // braking early enough for the next one (a backward pass at the braking it plans with, helped or hurt by the hill)
@@ -189,7 +189,7 @@ function botDrive(c){
     if(toU<80&&toU>50&&ai.cutLap!==c.lap){ai.cutLap=c.lap;ai.cutGo=Math.random()<L.cut}
     if(!ai.cutGo||ai.cutLap!==c.lap)continue;
     if(into<=span){cutting=cut;break}
-    if(toU<45){cutSet=true;want=-cut.side*P.lim[i]*.5;if(cut.flip)pace=Math.min(pace,clamp(23/Math.max(1,V[i]),.2,1))}
+    if(toU<45){cutSet=true;want=(cut.side>0?P.lo[i]:P.hi[i])*.5;if(cut.flip)pace=Math.min(pace,clamp(23/Math.max(1,V[i]),.2,1))}
   }
   // ---- a jump that cuts a corner: decided once a lap; flat out to the crest, then wheel straight off the edge ----
   let leaping=null,leapRun=false;
@@ -258,11 +258,11 @@ function botDrive(c){
     if(L.smart>.3)for(const m of mortars)if(m.owner!==c&&Math.abs(m.ty-c.gy)<3)look(m.tx,m.tz,MORTAR_R*.75); // get out of a landing ring
     for(const b of crates)if(b.alive&&!b.falling)look(b.x,b.z,1.2);
     if(blocks.length){
-      const j0=w(i+Math.round(Math.min(range,30)/SPACING)),mx=HW[j0]-(SAFE[j0]?1.5:2.2),lane=clamp(P.off[j0]+ai.pers,-mx,mx);
+      const j0=w(i+Math.round(Math.min(range,30)/SPACING)),mL=HW[j0]-(EL[j0]?1.5:2.2),mR=HW[j0]-(ER[j0]?1.5:2.2),lane=clamp(P.off[j0]+ai.pers,-mL,mR);
       const free=v=>blocks.every(b=>v<=b[0]||v>=b[1]);
       if(!free(lane)){
         let best=null;
-        for(const b of blocks)for(const v of[b[0],b[1]])if(v>=-mx&&v<=mx&&free(v)&&(best===null||Math.abs(v-lane)<Math.abs(best-lane)))best=v;
+        for(const b of blocks)for(const v of[b[0],b[1]])if(v>=-mL&&v<=mR&&free(v)&&(best===null||Math.abs(v-lane)<Math.abs(best-lane)))best=v;
         let near=1e9;for(const b of blocks)if(lane>b[0]&&lane<b[1])near=Math.min(near,b[2]);
         if(best===null)pace=Math.min(pace,.75);else{dodge=best;dodgeAl=near}
       }
@@ -272,12 +272,12 @@ function botDrive(c){
   if(dodge===null&&!c.item&&!ramming&&!cutting&&!cutSet&&!leaping&&state==='race'){
     let best=null,bd=1e9;
     for(const p of pickups){if(p.t>0||Math.abs(p.y-c.gy)>2)continue;
-      const g=w(p.i-i);if(g<3||g>35||Math.abs(p.lat)>P.lim[p.i])continue; // 4 to 45 m up the road, and not out by an open edge
+      const g=w(p.i-i);if(g<3||g>35||p.lat<P.lo[p.i]||p.lat>P.hi[p.i])continue; // 4 to 45 m up the road, and not out by an open edge
       const d=Math.abs(p.lat-(P.off[p.i]+ai.bias));if(d<bd){bd=d;best=p}}
     if(best){dodge=best.lat;dodgeAl=w(best.i-i)*SPACING}
   }
   if(dodge!==null)want=dodge;
-  want=clamp(want,-P.lim[i]-.6,P.lim[i]+.6);
+  want=clamp(want,P.lo[i]-.6,P.hi[i]+.6);
   ai.bias+=(want-P.off[i]-ai.bias)*Math.min(1,STEP*(dodge!==null?8:2));
 
   // ---- where to steer: a point on the line a speed-dependent distance ahead (pure pursuit) ----
@@ -290,7 +290,7 @@ function botDrive(c){
   }else if(ramming){
     const r=ai.ram,ri=r.idx,rl=(r.x-PX[ri])*NX[ri]+(r.z-PZ[ri])*NZ[ri],sg=Math.sign(rl);
     tx=r.x+r.vx*.18+NX[ri]*sg*1.2;tz=r.z+r.vz*.18+NZ[ri]*sg*1.2;
-    if(Math.abs(lat)>HW[i]-2.2&&Math.sign(lat)===sg&&!SAFE[i])ai.ramT=0; // about to follow them off: stop
+    if(Math.abs(lat)>HW[i]-2.2&&Math.sign(lat)===sg&&!edgeOf(i,lat))ai.ramT=0; // about to follow them off: stop
   }
   const dx=tx-c.x,dz=tz-c.z,dist=Math.max(2,Math.hypot(dx,dz));
   const alpha=wrapA(Math.atan2(dx,dz)-c.h);
@@ -309,7 +309,7 @@ function botDrive(c){
     if(f<1){let d=0,k=0;while(k<70&&V[w(i+k)]>=top-.5){d+=P.ds[w(i+k)];k++}
       vt=Math.min(top/Math.sqrt(f),Math.sqrt(top*top+2*S.brake*L.brake*U.brake*Math.max(0,d-6)))}}
   const edge=HW[i]-Math.abs(lat),out=(c.vx*NX[i]+c.vz*NZ[i])*Math.sign(lat);
-  if(!SAFE[i]&&edge<2.2&&out>1&&!cutting)vt=Math.min(vt,sp-4);           // sliding toward a drop: scrub speed
+  if(!edgeOf(i,lat)&&edge<2.2&&out>1&&!cutting)vt=Math.min(vt,sp-4);           // sliding toward a drop: scrub speed
   if(Math.abs(alpha)>.8)vt=Math.min(vt,Math.max(12,S.maxV*.5));
   if(cutting)vt=cutting.flip?23:Math.max(vt,S.maxV*.6);
   if(leaping)vt=leapRun?Math.min(S.maxV*1.1,leaping.vmin+4.5):S.maxV;
@@ -358,7 +358,7 @@ function botWantsItem(c,P,L,V){
   const behind=(lo,hi,wide)=>rivals.some(o=>{const q=rel(o);return q.al<-lo&&q.al>-hi&&Math.abs(q.lt)<wide});
   const ahead=(lo,hi,wide)=>rivals.some(o=>{const q=rel(o);return q.al>lo&&q.al<hi&&Math.abs(q.lt)<wide});
   const hunted=missiles.some(p=>p.t===c&&!p.missed)||mortars.some(m=>m.owner!==c&&Math.hypot(m.tx-c.x,m.tz-c.z)<MORTAR_R+3);
-  const open=k=>{const o=cars[k];if(!o)return false;const i=o.idx,l=(o.x-PX[i])*NX[i]+(o.z-PZ[i])*NZ[i];return!SAFE[i]&&HW[i]-Math.abs(l)<3.5};
+  const open=k=>{const o=cars[k];if(!o)return false;const i=o.idx,l=(o.x-PX[i])*NX[i]+(o.z-PZ[i])*NZ[i];return!edgeOf(i,l)&&HW[i]-Math.abs(l)<3.5};
   // nothing to brake for over the next stretch: a boost is not wasted
   let clear=true;for(let k=0;k<45;k+=3)if(V[w(c.idx+k)]<c.spec.maxV*.9){clear=false;break}
   // a bend is coming, or the car is in one: where what is dropped behind does most harm
