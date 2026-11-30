@@ -94,15 +94,15 @@ function makePlan(){
   // edge onto a road further round. The flight follows the physics: on the road the car rides the surface until it
   // drops away faster than the car falls; off it, the car falls until it comes down on a deck or the ground.
   const fly=(i0,crest,v,turn)=>{ // turn: how far the car turns away from the line at the crest, then holds
-    let j=i0,x=lx(j),z=lz(j),y=PY[j],vy=0,air=false,hx=TX[j],hz=TZ[j],held=false;const dt=1/120;
+    let j=i0,x=lx(j),z=lz(j),y=PY[j],vy=0,air=false,hx=TX[j],hz=TZ[j],held=false;const dt=1/120,g=airG();
     for(let t=0;t<4;t+=dt){
       if(w(j-i0)<w(crest-i0)){const a=w(j+2),dx=lx(a)-x,dz=lz(a)-z,L=Math.hypot(dx,dz)||1;hx=dx/L;hz=dz/L}
       else if(!held){held=true;const hd=Math.atan2(hx,hz)+turn;hx=Math.sin(hd);hz=Math.cos(hd)}
       const y0=y;x+=hx*v*dt;z+=hz*v*dt;j=nearest(x,z,j,6);
       const over=Math.abs((x-PX[j])*NX[j]+(z-PZ[j])*NZ[j])<=HW[j]+.2,sy=surfY(j,x,z);
-      if(over&&!air){const vr=(sy-y)/dt;if(sy<y-1e-4&&vr<vy-G*dt){air=true;vy-=G*dt;y+=vy*dt}else{vy=vr;y=sy}continue}
+      if(over&&!air){const vr=(sy-y)/dt;if(sy<y-1e-4&&vr<vy-g*dt){air=true;vy-=g*dt;y+=vy*dt}else{vy=vr;y=sy}continue}
       if(!air&&!over){air=true;vy=Math.max(vy,0)+2} // off the edge (track() gives the same little hop)
-      vy-=G*dt;y+=vy*dt;
+      vy-=g*dt;y+=vy*dt;
       if(over&&y<=sy){y=sy;vy=0;air=false;continue} // back down on the road it left: roll on
       if(!over&&vy<0){const k=deckAt(x,z,y-.05,y0+.05);if(k>=0)return{k,x,z,hx,hz}}
       if(y<FLOOR)return{k:-1};
@@ -134,7 +134,7 @@ function makePlan(){
 // braking early enough for the next one (a backward pass at the braking it plans with, helped or hurt by the hill)
 const BOT_SLIP=.45;
 function speedsFor(P,S,L){
-  const key=S.id+'/'+cpuLevel+'/'+surfId;if(P.speed[key])return P.speed[key];
+  const key=S.id+'/'+cpuLevel+'/'+surfId+'/'+SURF.grip;if(P.speed[key])return P.speed[key];
   const n=P.n,v=new Float32Array(n),top=S.maxV*L.top*SURF.top;
   for(let i=0;i<n;i++){
     const turn=S.turn*1.02; // yaw rate it can hold, less a little at speed (FEEL.speedSteer)

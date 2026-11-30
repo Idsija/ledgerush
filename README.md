@@ -64,6 +64,15 @@ Ghosts are saved in the browser (`localStorage`, key `lr2-ghosts`), one per trac
 
 A car that falls off the road lands on the cardboard terrace below as a flattened, flaming wreck — or splashes into the turquoise river with a floating ripple. In classic it stays there for the rest of the round. In battle and practice the car is put back on the road a moment later. A battle car that falls again within a few seconds of being put back, at about the same place, starts further back each time (up to about 150 m), so it gets a run-up instead of dropping into the same gap over and over.
 
+## House rules
+
+Two more lobby buttons change how the cars drive for everyone in the game. They are kept between visits, the host's choice goes to guests, and a time trial ignores both so its records stay comparable.
+
+- **Handling**: **Grip** is the standard game. **Loose** is a rally feel: a sideways slide dies at 45% of the usual rate on any surface, so cars drift through every bend and a shove carries further, but a car pointing nearly the way it is going gets most of its grip back, so it still tracks straight. CPU drivers plan their bends for it the way they do for a wet road.
+- **Jumps**: **Normal**, or **Floaty**: gravity on a car in the air off a hump or a ledge is 70% of normal, so jumps hang longer and carry further. A car that has gone over the edge still falls at full speed. CPU drivers work out their leaps with the gravity in force.
+
+The numbers are in `HANDLINGS` and `JUMPSETS` in `js/core.js`.
+
 ## Network play
 
 The lobby has two buttons: **Host network game** and **Join network game**. One device hosts and runs the race; up to three other devices join it. Each device can seat more than one player, up to 4 cars in total, and the host can fill empty seats with CPU cars. Both classic and battle work over the network. In classic every device shows the same shared camera. In battle every device shows a view for each of its own players.
