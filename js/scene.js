@@ -75,6 +75,8 @@ const swayMat=c=>{const k='sw'+c;if(mats[k])return mats[k];
    transformed.x+=sin(uSway.x*1.1+ph)*far;transformed.z+=cos(uSway.x*.83+ph*1.3)*far*.7;}
 #endif`)};
   m.customProgramCacheKey=()=>'sway';return mats[k]=m};
+// a boulder: rock all over (js/detail.js); without WebGL 2 the lacquered look it had
+const rockMat=c=>{if(!detailOK())return woodMat(c,.45);const k='rk'+c;return mats[k]||(mats[k]=detailCoat(new THREE.MeshPhongMaterial({color:srgb(c),specular:srgb(0xffffff),shininess:14}),rockU,'rock'))};
 const carPaint=c=>{const k='cp'+c;return mats[k]||(mats[k]=glossCoat(new THREE.MeshPhongMaterial({color:srgb(c),map:paperTex,shininess:70,specular:srgb(0x8f8a82)})))};
 const brassMat=new THREE.MeshPhongMaterial({color:srgb(0xe2b14a),shininess:95,specular:srgb(0xfff1c4)});
 function bx(w,h,d,color,x,y,z,parent,mat){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat||lam(color));m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m}
@@ -316,7 +318,7 @@ function buildScenery(T){
     if(rockCoords.some(([rx,,rz])=>Math.hypot(x-rx,z-rz)<(dress.rocks>30?9:14)))continue;
     rockCoords.push([x,g.y,z]);
   }
-  const rockIM=new THREE.InstancedMesh(rockG,woodMat(TH.rock,.45),rockCoords.length);
+  const rockIM=new THREE.InstancedMesh(rockG,rockMat(TH.rock),rockCoords.length);
   rockIM.receiveShadow=true;
   rockCoords.forEach(([x,gy,z],k)=>{
     const S=dress.rockSize,sx=(.85+r()*1.1)*S,sy=(.5+r()*.45)*S,sz=(.85+r()*1.1)*S;
@@ -373,7 +375,10 @@ function shapeGround(T){
   return true;
 }
 function placeWater(){water.position.y=waterLevel();water.visible=water.position.y>-900}
-const ground=new THREE.Mesh(groundGeo,new THREE.MeshLambertMaterial({vertexColors:true,map:grassTex}));
+// The land, and everything else that shows bare ground or rock, carries the surface detail of js/detail.js: landU is
+// grass, sand or snow by the look (applyTheme in js/theme.js) on what faces up, and rock on what is steep.
+const landU=detailUniforms('grass'),rockU=detailUniforms('rock');
+const ground=new THREE.Mesh(groundGeo,detailCoat(new THREE.MeshPhongMaterial({vertexColors:true,map:grassTex,specular:srgb(0xffffff),shininess:14}),landU,'land'));
 ground.receiveShadow=true;scene.add(ground);
 // shore, valley floor, mid slopes and hill tops (with warm birch-plywood edge strata on vertical contour steps)
 function paintGround(shore,valley,mid,hill){
