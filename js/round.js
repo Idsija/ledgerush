@@ -109,7 +109,9 @@ function update(dt){
   if(net.role==='guest'){netGuestUpdate(dt);return} // another device runs the race; this one only draws it
   if(state==='cuptable'||state==='podium')return; // a grand prix between tracks, or at its end: everything holds still
   const live=state==='race'||state==='roundover';
-  if(state==='countdown'){timer-=dt;say(String(Math.ceil(timer)),cars.filter(c=>c.mine).map(c=>NAMES[c.slot]+': '+ctl(c)).join('   '));if(timer<=0){state='race';say('GO!','');timer=.8}}
+  if(state==='countdown'){timer-=dt;say(String(Math.ceil(timer)),cars.filter(c=>c.mine).map(c=>NAMES[c.slot]+': '+ctl(c)).join('   '));
+    if(!trial)for(const c of cars)c.wind=clamp((c.wind||0)+(gridGas(c)?dt:-dt),0,1); // gas on the grid winds the car up (TURBO in js/core.js)
+    if(timer<=0){state='race';say('GO!','');timer=.8;if(!trial)for(const c of cars)launch(c)}}
   else if(state==='race'){roundTime+=dt;matchT+=dt;if(timer>0){timer-=dt;if(timer<=0)say('','')}}
   else if(state==='roundover'){roundTime+=dt;timer-=dt;if(timer<=0)endRound()}
   for(const c of cars){
@@ -145,9 +147,10 @@ function update(dt){
     ndc.set(c.x,c.y+.6,c.z).project(camera);c.edgeX=ndc.x;c.edgeY=ndc.y;
     // falling behind: a car that drops too far behind the leader, as the crow flies, is out on the spot (Mashed's rule:
     // no clock, and being off the side of the screen costs nothing). Its badge shows what it has left from CAM.warn on.
-    // While the start fence stands nobody goes out this way: the start is for getting away, not for dropping out
+    // While the start fence stands nobody goes out this way: the start is for getting away, not for dropping out.
+    // The badge warns all the same, and a car that is warned early in a round has less drag (dragOf in js/physics.js)
     const lim=outAt(c),gap=leader&&leader!==c?Math.hypot(c.x-leader.x,c.z-leader.z):0,was=c.off,out=gap>=lim&&!fenceUp();
-    c.left=lim-gap;c.off=gap>lim*CAM.warn&&!fenceUp();if(c.off&&!was)c.offAt=roundTime;
+    c.left=lim-gap;c.off=gap>lim*CAM.warn;if(c.off&&!was)c.offAt=roundTime;
     if(practice){
       if(c.crashed){if(c.crashT>.85)respawn(c)}
       else if(out&&!c.falling){statsDeath(c,'offscreen');respawn(c)}
@@ -165,6 +168,14 @@ function update(dt){
     }else if(w){tugAward(w,cars.length-1);renderChips();say(NAMES[w.slot]+' scores!',tugLine());$('big').style.color=CSS[w.slot]}
     else{renderChips();say('Nobody survived',tugLine())}
   }
+}
+// the gas on the grid: a CPU driver goes for the moment it picked when the round was set up (botStart in js/bots.js)
+const gridGas=c=>c.bot?c.botGas>0&&timer<=c.botGas:readInput(c).thr>TURBO.gas;
+// GO: a car wound up for a moment gets a turbo start, one wound up for too long bogs down (TURBO in js/core.js)
+function launch(c){
+  const w=c.wind||0;c.wind=0;if(!w)return;
+  const good=w<=TURBO.window;c.kickT=good?(w+TURBO.window)*TURBO.len:-w*TURBO.len;c.kickRear=good&&cars.length>3&&c.grid>1;
+  emit('start',c.slot,good?1:0);if(good)rumble(c,.5,200);
 }
 // classic: the points for going out after `before` other cars (TUG), kept between 0 and the top of the bar. A car
 // that did not win the round cannot take the point that wins the match: it stays one short

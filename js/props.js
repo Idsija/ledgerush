@@ -100,21 +100,22 @@ function speedLine(c){
 function burst(x,z,color,n,speed,y=1){for(let k=0;k<n;k++)puff(x,y,z,k%3?color:0xffffff,(Math.random()-.5)*speed,5+Math.random()*speed*.5,(Math.random()-.5)*speed,.5+Math.random()*.6,.25+Math.random()*.3,30)}
 // The call-out when a car takes a pickup: the item's name in big letters in its colour, right there on the road for a
 // moment, so everyone on the screen sees who got what. A few sprites are reused; each name is drawn once.
-const callTex={},calls=[];
+// Two call-outs are not items: what a car made of the start (TURBO in js/core.js). They are smaller, as the view sits close on the grid, and ride along over the car.
+const callTex={},calls=[],CALLS={turbo:{name:'Turbo start',col:'#ffb020'},bog:{name:'Bogged down',col:'#c3c8cf'}};
 function callName(k){
   if(callTex[k])return callTex[k];
-  const it=ITEMS[k],W=512,H=128,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
+  const it=ITEMS[k]||CALLS[k],W=512,H=128,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
   g.font='900 76px Rubik, "Chakra Petch", Arial, sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
   const t=it.name.toUpperCase(),w=Math.min(W-28,g.measureText(t).width);
   g.lineWidth=16;g.strokeStyle='#1c1d20';g.strokeText(t,W/2,H/2+4,w);g.lineWidth=7;g.strokeStyle='#fffaf0';g.strokeText(t,W/2,H/2+4,w); // a cream edge on a dark one: the Oil slick's own colour is near black
   g.fillStyle=it.col;g.fillText(t,W/2,H/2+4,w);
   const tex=new THREE.CanvasTexture(cv);tex.encoding=THREE.sRGBEncoding;return callTex[k]=tex;
 }
-function callOut(x,y,z,k){
-  if(!ITEMS[k])return;
+function callOut(x,y,z,k,size=1,car=null){
+  if(!ITEMS[k]&&!CALLS[k])return;
   let c=calls.find(c=>c.t<=0);
   if(!c){if(calls.length>=6)c=calls.reduce((a,b)=>a.t<b.t?a:b);else{const m=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthTest:false,depthWrite:false}));m.renderOrder=6;scene.add(m);calls.push(c={m,t:0})}}
-  c.m.material.map=callName(k);c.m.material.needsUpdate=true;c.m.position.set(x,y+3,z);c.t=GEM.call;c.y=y+3;c.m.visible=true;
+  c.m.material.map=callName(k);c.m.material.needsUpdate=true;c.m.position.set(x,y+3,z);c.t=GEM.call;c.y=y+3;c.s=size;c.car=car;c.m.visible=true;
 }
 // Grapple cable: a few stretched dark boxes, each drawn for a moment between two points (the host sends one every few steps)
 const cableG=new THREE.BoxGeometry(.3,.3,1),cableM=new THREE.MeshBasicMaterial({color:srgb(0xff9a2e)}),
@@ -125,7 +126,7 @@ function cable(x1,y1,z1,x2,y2,z2){
 }
 function updateFx(dt){
   for(const c of calls){if(c.t<=0)continue;c.t-=dt;if(c.t<=0){c.m.visible=false;continue}
-    const k=1-c.t/GEM.call,s=14+6*Math.min(1,k*5);c.m.scale.set(s,s/4,1);c.m.position.y=c.y+k*2.5;c.m.material.opacity=Math.min(1,(1-k)*2.5)} // pops up, rises and fades
+    const k=1-c.t/GEM.call,s=(14+6*Math.min(1,k*5))*c.s;c.m.scale.set(s,s/4,1);c.m.position.y=c.y+k*2.5;if(c.car){c.m.position.x=c.car.x;c.m.position.z=c.car.z}c.m.material.opacity=Math.min(1,(1-k)*2.5)} // pops up, rises and fades
   for(const c of cables)if(c.t>0&&(c.t-=dt)<=0)c.m.visible=false;
   for(const p of puffs){if(p.life<=0)continue;p.life-=dt;
     if(p.life<=0){p.m.visible=false;continue}

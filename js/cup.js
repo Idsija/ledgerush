@@ -37,7 +37,7 @@ function cupRoundDone(){
 function cupData(order,last){
   const n=cup.def.tracks.length;
   return{name:cup.def.name,race:cup.race,of:n,last,track:TRACKNAME[trackId]||'',next:last?'':TRACKNAME[cup.def.tracks[cup.race+1]]||'',
-    rows:order.map(c=>[c.slot,c.racePts,c.score,SPECS.indexOf(c.spec)])};
+    rows:order.map(c=>[c.slot,c.racePts,c.score,SPECS.findIndex(S=>S.id===c.spec.id)])};
 }
 // host: on to the next track (Enter, Start or the button)
 function cupNext(){

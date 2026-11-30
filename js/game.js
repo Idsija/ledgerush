@@ -26,7 +26,7 @@ function newBody(o){return Object.assign({x:0,z:0,y:0,gy:0,vx:0,vz:0,vy:0,h:0,w:
 function place(b,i,f,lap){
   i=((i%N)+N)%N;
   Object.assign(b,{x:PX[i]+NX[i]*f*HW[i],z:PZ[i]+NZ[i]*f*HW[i],y:PY[i],gy:PY[i],vx:0,vz:0,vy:0,w:0,yr:0,load:0,h:Math.atan2(TX[i],TZ[i]),idx:i,safe:i,falling:false,fallT:0,crashed:false,crashT:0,scored:false,alive:true,overRoad:true,
-    steer:0,slip:0,vf:0,vr:0,stuck:0,rev:0,charge:0,chargeHold:0,boostT:0,slickT:0,shieldT:0,springT:0,trig:false,cock:false,gunT:0,hookT:0,hook:null,knockT:0,skL:null,skR:null,left:0,off:false,tip:0,tipV:0,tipMax:0,leanR:0,leanF:0,hitBy:null,hitAt:0,fellBy:null,wpnAt:-9,wpnK:null,wpnBy:null,offAt:null,blindAt:null,blindBy:null});
+    steer:0,slip:0,vf:0,vr:0,stuck:0,rev:0,charge:0,chargeHold:0,boostT:0,slickT:0,shieldT:0,springT:0,trig:false,cock:false,gunT:0,hookT:0,hook:null,knockT:0,skL:null,skR:null,left:0,off:false,tip:0,tipV:0,tipMax:0,leanR:0,leanF:0,kickT:0,kickRear:false,wind:0,holdT:0,holdS:0,hitBy:null,hitAt:0,fellBy:null,wpnAt:-9,wpnK:null,wpnBy:null,offAt:null,blindAt:null,blindBy:null});
   b.rel=((i-lastBase)%N+N)%N;b.lap=lap!==undefined?lap:(b.rel>N/2?-1:0);b.prog=b.lap*N+b.rel;
   b.mesh.root.visible=true;b.mesh.root.rotation.set(0,b.h,0);resetLook(b);
 }
@@ -84,6 +84,7 @@ function rollTrack(){
 const STEERICON={turn:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3.5 10h17M12 12v9"/></svg>',
   point:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3m3-3 3 3M21 12l-3-3m3 3-3 3"/></svg>'};
 // card stats, from the car table: each bar is 1 to 5 relative to the other cars
+const EVENTIP='Classic, grand prix and practice put everyone in the same car, as a Mashed match does: the car you pick is a look. Extras gives each car its own handling back';
 const ASSISTTIP='For new players: eases your car away from open edges, and bounces you back onto the road if you slide off anyway';
 const STATROWS=[['SPD','Top speed','maxV'],['PKP','Pickup','accel'],['TRN','Turning','turn'],['WGT','Weight','mass'],['DRF','Drift boost','boost']];
 const statPips=(key,v)=>{const vs=SPECS.map(S=>S[key]),lo=Math.min(...vs),hi=Math.max(...vs);return 1+Math.round((v-lo)/((hi-lo)||1)*4)};
@@ -91,17 +92,17 @@ const whoTag=src=>isCpu(src)?'CPU':src[0]==='k'?kbShort(KB[+src[2]]):src[0]==='g
 function renderSlots(){
   const guest=net.role==='guest';
   if(net.role&&gameMode==='trial')gameMode='race'; // a time trial is for one device
-  const solo=gameMode==='trial',gp=gameMode==='cup',tjoin=TOUCH.on&&!slots.some(s=>s.src==='tc0'&&(!guest||s.own));let tfirst=tjoin;
+  const solo=gameMode==='trial',gp=gameMode==='cup',even=!solo&&gameMode!=='battle'&&extraId==='off',tjoin=TOUCH.on&&!slots.some(s=>s.src==='tc0'&&(!guest||s.own));let tfirst=tjoin;
   $('slots').innerHTML=[0,1,2,3].map(k=>{const s=slots[k];
     if(!s){const tb=tfirst?`<button class="go tjoin" data-a="touch" data-k="${k}">Tap to join</button>`:'';tfirst=false;
       return`<div class="slot empty" style="--c:${CSS[k]}"><span class="bay-num">BAY 0${k+1}</span><b>${NAMES[k]}</b>${tb}${TOUCH.on?'':'<span>Press any key or <kbd>A</kbd> on pad</span>'}${guest||solo?'':`<button class="addcpu" data-a="cpu" data-k="${k}">+ Add CPU</button>`}</div>`}
     // a guest device only edits its own seats; the host edits local seats and can remove anyone
-    const S=SPECS[s.car],cpu=isCpu(s.src),mine=guest?!!s.own:!isNet(s.src),pt=s.mode==='point',
+    const S=SPECS[s.car],cpu=isCpu(s.src),mine=guest?!!s.own:!isNet(s.src),pt=s.mode==='point',tip=even?S.name+'. '+EVENTIP:S.blurb,
       steer=STEERICON[pt?'point':'turn']+(pt?'Point the way':'Classic steering'),stTip=pt?'Hold the direction on screen you want to go':'Turn from the car’s own point of view';
     return`<div class="slot" style="--c:${CSS[k]}"><div class="top"><span class="bay-num">0${k+1}</span><b>${shapeIcon(k,14)}${NAMES[k]}</b><span class="who">${whoTag(s.src)}</span>${mine||!guest?`<button class="x" data-a="leave" data-k="${k}" aria-label="Remove ${NAMES[k]}">×</button>`:''}</div>
-      <div class="mid"><canvas data-k="${k}" width="192" height="120" role="img" aria-label="${NAMES[k]} ${S.name}" title="${S.blurb}"></canvas>
-      <div class="info"><div class="pick">${mine?`<button class="mini" data-a="prev" data-k="${k}" aria-label="Previous car">◀</button>`:''}<strong title="${S.blurb}">${S.name}</strong>${mine?`<button class="mini" data-a="next" data-k="${k}" aria-label="Next car">▶</button>`:''}</div>
-      <div class="stats">${STATROWS.map(([short,full,key])=>{const v=statPips(key,S[key]);return`<span title="${full}">${short}</span><span class="bar" aria-label="${full} ${v} of 5">${[1,2,3,4,5].map(i=>`<i${i<=v?' class="on"':''}></i>`).join('')}</span>`}).join('')}</div></div></div>
+      <div class="mid"><canvas data-k="${k}" width="192" height="120" role="img" aria-label="${NAMES[k]} ${S.name}" title="${tip}"></canvas>
+      <div class="info"><div class="pick">${mine?`<button class="mini" data-a="prev" data-k="${k}" aria-label="Previous car">◀</button>`:''}<strong title="${tip}">${S.name}</strong>${mine?`<button class="mini" data-a="next" data-k="${k}" aria-label="Next car">▶</button>`:''}</div>
+      ${even?`<div class="stats even" title="${EVENTIP}">Same car for everyone</div>`:`<div class="stats">${STATROWS.map(([short,full,key])=>{const v=statPips(key,S[key]);return`<span title="${full}">${short}</span><span class="bar" aria-label="${full} ${v} of 5">${[1,2,3,4,5].map(i=>`<i${i<=v?' class="on"':''}></i>`).join('')}</span>`}).join('')}</div>`}</div></div>
       ${cpu?'':`<div class="opts">${mine?`<button class="mini steer" data-a="mode" data-k="${k}" title="${stTip}">${steer}</button>`:`<span class="steer mini" title="${stTip}">${steer}</span>`}${mine?`<button class="mini assist${s.assist?' on':''}" data-a="assist" data-k="${k}" aria-pressed="${!!s.assist}" aria-label="Assist ${s.assist?'on':'off'}" title="${ASSISTTIP}">Assist</button>`:s.assist?`<span class="assist mini on" title="${ASSISTTIP}">Assist</span>`:''}</div>`}</div>`}).join('');
   $('gmode').innerHTML='<small>Mode</small><span>'+MODENAME[gameMode]+'</span>';
   $('bwin').innerHTML='<small>Win by</small><span>'+winName(battleWin)+'</span>';$('bwin').hidden=gameMode!=='battle';
@@ -110,8 +111,8 @@ function renderSlots(){
     $('handb').title='Grip: cars hold the road. Loose: rally handling, cars slide through every bend and shoves carry further';
     $('jumpb').innerHTML='<small>Jumps</small><span>'+JUMPSETS[jumpId].name+'</span>';$('jumpb').hidden=tt;
     $('jumpb').title='Normal, or Floaty: cars hang in the air longer and fly further off humps and ledges';
-    $('extrab').innerHTML='<small>Extras</small><span>'+EXTRASETS[extraId].name+'</span>';$('extrab').hidden=tt||gameMode==='battle'||gameMode==='practice';
-    $('extrab').title='Off: classic rules as in the Mashed games. On: late in a round the view closes in, so somebody has to drop out'}
+    $('extrab').innerHTML='<small>Extras</small><span>'+EXTRASETS[extraId].name+'</span>';$('extrab').hidden=tt||gameMode==='battle';
+    $('extrab').title='Off: the rules of the Mashed games. On: what Ledge Rush adds to them. Each car handles its own way, a drift earns a boost, the Shield and the Grapple are among the pickups, and late in a round the view closes in'}
   $('tmode').innerHTML='<small>Track</small><span>'+TRACKNAME[trackMode]+(trackMode==='random'&&trackSeed?' #'+trackSeed:'')+'</span>';$('tmode').hidden=gp;
   $('cupb').innerHTML='<small>Cup</small><span>'+cupDef().name+'</span>';$('cupb').hidden=!gp;$('cupb').title=cupTrackNames(cupDef());
   $('theme').innerHTML='<small>Scenery</small><span>'+SCENERY[sceneryId].name+'</span>';
@@ -131,6 +132,7 @@ function renderSlots(){
   $('howto').innerHTML=`<p><b>Join:</b> press any of your keys (${layouts}) or <kbd>A</kbd> on a gamepad. On your card, left and right pick a car, down switches steering, up turns Assist on or off (it bounces new players back onto the road when they slide off an edge) and your drift key leaves.</p>`+
     `<p><b>Start:</b> `+(guest?'the host starts the race and picks the mode and the track.':'<kbd>Enter</kbd> or <kbd>Space</kbd> starts, <kbd>C</kbd> adds a CPU car, <kbd>Esc</kbd> comes back to the lobby.')+`</p>`+
     `<p><b>Modes:</b> Classic is one shared screen: fall off the road or drop ${10/CAM.gap} car lengths behind the leader and you are out; a badge on your car shows the metres you have left. Points are a tug of war: with four cars everyone starts on ${TUG.start[4]}, the last car left takes 2 points and the one that went out just before it 1, the first car out loses 2 and the second 1, and the first to ${TUG.win[4]} wins (with two or three cars: start on ${TUG.start[2]}, plus 1 for the last car left and minus 1 for the first out, first to ${TUG.win[2]}). After ${TUG.end/60} minutes the end game starts and nobody loses points any more. Battle gives everyone their own view: knock the others off the road, `+(battleWin==='lives'?LIVES+' crashes and you are out.':'and when the clock runs out the best score wins (+1 for a knock-off, −1 each time you fall).')+` Grand Prix is a cup of three or four tracks with ${GP_ROUNDS} classic knockout rounds on each: every round you score a point for each car you outlast, and the most points after the last track wins the cup. Time trial is you alone against the clock and a ghost of your best lap in that car on that track; your item key starts the lap again. Practice has no eliminations.</p>`+
+    `<p><b>Driving:</b> Put your foot down just before GO for a turbo start; about a third of a second early is the best one. Hold the gas for longer than that on the grid and the engine bogs down. Straight behind another car its slipstream pulls you along. With classic steering the wheel turns further the longer you hold it, and at once with the brake down; gas and brake together are the handbrake, like your drift key: the tail steps out and the car turns sharply. In classic, grand prix and practice every car drives the same. The Extras button gives each car its own handling and a boost out of a drift, as battle and time trial always have.</p>`+
     `<p><b>Scenery:</b> The Scenery, Time and Weather buttons in Race Control pick where and when you race: Valley, Forest, Mountain or Desert, by day or night, in clear weather, rain or snow. Rain makes the road slippery; nothing else about the look changes how the cars handle.</p>`+
     (TOUCH.on?`<p><b>Touch:</b> tap <b>Tap to join</b> on an empty card. Your left thumb steers: put it down anywhere on the left half and push toward where you want to go. On the right, <b>Drift</b> and <b>Item</b>; with classic steering you also get <b>Gas</b> and <b>Brake</b>. <b>☰</b> top left, tapped twice, goes back to the lobby. Turn the phone sideways.</p>`:'')+
     `<p><b>Weapons:</b> each floating badge holds the weapon or gadget its icon shows. Grab one, then press your item key. A red ring on the road is a mortar about to land: get out of it. A laser sight turns red when it has locked on to you: swerve out of it.</p>`+
@@ -234,7 +236,7 @@ function makeCars(keepStats){
   // a time trial seats only the first person in the lobby
   const solo=trial?slots.find(s=>!isCpu(s.src)&&!isNet(s.src)):null;
   // mine: driven from this device, so it gets the on-screen help; net: driven from another device (host side)
-  cars=slots.map((s,k)=>{if(solo&&s!==solo)return null;const S=SPECS[s.car];
+  cars=slots.map((s,k)=>{if(solo&&s!==solo)return null;const S=specOf(s.car); // its own row of the car table, or the one car everybody drives
     return newBody({spec:S,m:S.mass,I:S.mass*1.6,circles:[-S.len,S.len],cr:S.rad,reach:S.len+S.rad,rr:S.rad+.2,
       src:s.src,bot:isCpu(s.src),assist:!isCpu(s.src)&&!!s.assist,assistT:0,net:netNo(s.src),mine:net.role==='guest'?!!s.own:!isCpu(s.src)&&!isNet(s.src),mode:s.mode,slot:k,points:0,crashes:0,kos:0,score:0,item:null,itemPrev:false,botItemT:0,mesh:carMesh(S.id,COLORS[k]),lane:0,care:16+Math.random()*6})}).filter(Boolean);
   clearSkids();makeTags();setViews();
@@ -282,7 +284,7 @@ function startRound(base){
   for(let k=0;k<40&&[0,5,10,15].some(d=>CROSS[wrapI(base-d*(START.row*(START.stagger?1.5:1))/15)]);k++)base=wrapI(base+2);
   lastBase=base;const r=START.row,st=START.stagger?r/2:0,spots=[[base,-.4],[base-st,.4],[base-r,-.4],[base-r-st,.4]];
   const order=[0,1,2,3].sort(()=>Math.random()-.5);
-  cars.forEach((c,k)=>{if(trial)place(c,base,0,0);else place(c,spots[order[k]][0],spots[order[k]][1]);c.gridH=c.h;c.assistT=0;c.item=null;c.itemPrev=false;c.cupOut=false;c.tugDone=false;c.tugD=0});
+  cars.forEach((c,k)=>{if(trial)place(c,base,0,0);else place(c,spots[order[k]][0],spots[order[k]][1]);c.grid=order[k];c.botGas=c.bot?botStart():0;c.gridH=c.h;c.assistT=0;c.item=null;c.itemPrev=false;c.cupOut=false;c.tugDone=false;c.tugD=0});
   roundTime=0;for(const c of cars)runReset(c);
   for(const b of crates){const d=((b.home[0]-base)%N+N)%N;place(b,b.home[0],b.home[1]);b.h=0;b.mesh.root.rotation.set(0,0,0);
     if(d>N-20||d<40||trial){b.alive=false;b.mesh.root.visible=false}} // a time trial has the road to itself

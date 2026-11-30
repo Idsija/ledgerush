@@ -52,6 +52,14 @@ let padList=[];
 const pollPadList=()=>{try{padList=navigator.getGamepads?[...navigator.getGamepads()]:[]}catch(e){padList=[]}};
 const padPrev={};
 const NOINPUT={thr:0,steer:0,hb:false,item:false,drop:false};
+// classic steering builds up while it is held to one side, and the brake turns the car in (STEER in js/core.js).
+// Called once a step for each car driven from this device, so the hold is counted in steps of the game clock
+function heldSteer(c,x,brake){
+  const sg=Math.sign(x);c.holdT=sg&&sg===c.holdS?c.holdT+STEP:0;c.holdS=sg;
+  return x*STEER.from*(brake?STEER.brake:1+Math.min(1,c.holdT/STEER.over));
+}
+// gas and brake together are the handbrake, as in the Mashed games: the car keeps its drive and slides like on the Drift key
+const pedals=(gas,brake,hb)=>gas>.5&&brake>.5?{thr:gas,hb:true}:{thr:gas-brake,hb};
 function readInput(c){
   if(c.bot)return botInput(c);
   if(c.net)return netInput(c);
@@ -59,14 +67,15 @@ function readInput(c){
   if(s[0]==='t')return touchInput(c);
   if(s[0]==='k'){const m=KB[+s[2]].keys,h=a=>keys.has(m[a])?1:0,x=h('right')-h('left'),y=h('down')-h('up'),hb=!!h('drift'),item=!!h('item'),drop=!!h('drop');
     if(c.mode==='point')return pointInput(c,x,y,1,hb,item,drop);
-    return{thr:-y,steer:x,hb,item,drop}}
+    return Object.assign(pedals(h('up'),h('down'),hb),{steer:heldSteer(c,x,h('down')),item,drop})}
   const g=padList[+s[2]];if(!g)return NOINPUT;
   const b=i=>g.buttons[i]||{value:0,pressed:false},hb=b(1).pressed||b(5).pressed,item=b(2).pressed||b(4).pressed,drop=b(3).pressed;
   let ax=g.axes[0]||0,ay=g.axes[1]||0;
   if(b(14).pressed)ax=-1;if(b(15).pressed)ax=1;
   if(c.mode==='point'){if(b(12).pressed)ay=-1;if(b(13).pressed)ay=1;
     const mag=Math.hypot(ax,ay);return mag<.35?{thr:-b(6).value,steer:0,hb,item,drop}:pointInput(c,ax,ay,Math.min(1,mag*1.2),hb,item,drop)}
-  return{thr:Math.max(b(7).value,b(0).pressed?1:0,b(12).pressed?1:0)-Math.max(b(6).value,b(13).pressed?1:0),steer:Math.abs(ax)<.15?0:ax,hb,item,drop};
+  const gas=Math.max(b(7).value,b(0).pressed?1:0,b(12).pressed?1:0),brake=Math.max(b(6).value,b(13).pressed?1:0);
+  return Object.assign(pedals(gas,brake,hb),{steer:heldSteer(c,Math.abs(ax)<.15?0:ax,brake>.5),item,drop});
 }
 // "point the way" steering: hold the direction on screen you want to go. The shared view turns with the road
 // (camYaw), so the stick is turned the same way; a battle view for these players always faces north (yaw PI).
@@ -98,7 +107,7 @@ function touchInput(c){
     if(b.brake.size)return{thr:-1,steer:0,hb,item,drop};
     return mag<.25?{thr:0,steer:0,hb,item,drop}:pointInput(c,x,y,Math.min(1,(mag-.15)*1.4),hb,item,drop)}
   const steer=Math.abs(x)<.12?0:clamp((x-Math.sign(x)*.12)/.75,-1,1);
-  return{thr:(b.gas.size?1:0)-(b.brake.size?1:0),steer,hb,item,drop};
+  return Object.assign(pedals(b.gas.size?1:0,b.brake.size?1:0,hb),{steer:heldSteer(c,steer,b.brake.size>0),item,drop});
 }
 function touchMode(on){
   if(on===TOUCH.on)return;TOUCH.on=on;document.body.classList.toggle('touch',on);

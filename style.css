@@ -268,6 +268,7 @@ h1{margin:0;font:italic 700 clamp(26px,3.8vw,44px)/1 var(--disp);letter-spacing:
 .pick .mini{min-width:25px;min-height:23px;padding:0 5px;font-size:11px;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.14);box-shadow:none}
 .pick .mini:hover{background:rgba(255,255,255,.22)}
 .stats{display:grid;grid-template-columns:auto 1fr;gap:2.5px 5px;font:700 9px var(--mono);color:rgba(255,255,255,.54);align-items:center;text-transform:uppercase}
+.stats.even{grid-template-columns:1fr;font-size:9.5px;line-height:1.5;letter-spacing:.04em;border-top:1px solid rgba(255,255,255,.14);padding-top:5px}
 .bar{display:flex;gap:2.5px}.bar i{flex:1;height:4.5px;border-radius:1.5px;background:rgba(255,255,255,.14)}
 .bar i.on{background:var(--c);box-shadow:0 0 6px var(--c)}
 .slot .opts{display:flex;gap:5px;margin-top:auto;width:100%}

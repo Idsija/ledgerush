@@ -16,7 +16,8 @@ const SPECS_OVERRIDE = arg('specs', ''); // JSON patch, e.g. '{"dart":{"mass":.7
 const FEEL_OVERRIDE = arg('feel', '');
 
 async function job(browser, url, track, kind, seed) {
-  const store = { 'lr2-mode': kind === 'battle' ? 'battle' : kind === 'lap' ? 'practice' : 'race', 'lr2-track': track, 'lr2-cpu': LEVEL };
+  // Extras on: each car on its own row of the table (classic and practice otherwise put everyone in the same car)
+  const store = { 'lr2-mode': kind === 'battle' ? 'battle' : kind === 'lap' ? 'practice' : 'race', 'lr2-track': track, 'lr2-cpu': LEVEL, 'lr2-extras': 'on' };
   const page = await openGame(browser, url, { store, seed });
   const out = await page.evaluate(([kind, ROUNDS, BATTLES, LAPS, so, fo]) => {
     if (so) { const p = JSON.parse(so); for (const S of SPECS) if (p[S.id]) Object.assign(S, p[S.id]); }
