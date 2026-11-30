@@ -133,9 +133,10 @@ function sync(dt){
     if(c.crashed){
       const k=Math.min(1,c.crashT/.14),sq=Math.sin(k*Math.PI*.5);
       if(m.rig){
-        r.rotation.set(0,c.h,0);m.rig.rotation.set(0,0,0);
-        // pancake-flatten the folded paper car onto the cardboard terrace or glossy river
-        m.rig.scale.set(1+.52*sq,1-.89*k,1+.42*sq);
+        r.rotation.set(0,c.h,0);
+        // the wreck: crushed where it hit, lying the way it landed (js/cars.js)
+        if(!m.wreck)wreckStart(m,c);
+        wreckPose(m,c);
         m.body.rotation.z=m.body.rotation.x=m.body.position.y=0;m.shield.visible=false;m.spring.visible=false;
         if(c.inWater){
           r.position.y=c.y+.1+Math.sin(c.crashT*5+c.slot)*.14;

@@ -110,7 +110,8 @@ function carMesh(id,color){
   const flames=flamesMesh();flames.group.position.y=.12;root.add(flames.group);
   const ripple=new THREE.Mesh(splashRingGeo,splashRingM);ripple.position.y=.06;ripple.visible=false;root.add(ripple);
   scene.add(root);
-  return{root,rig,body,wheels,front,pivots,ride:B.ride,brakes,shield,spring,contact,scorch,flames,ripple,
+  let hh=1;for(const pn of panels){pn.geometry.computeBoundingBox();hh=Math.max(hh,pn.geometry.boundingBox.max.y)} // how tall the body is
+  return{root,rig,body,wheels,front,pivots,hh,wreck:null,ride:B.ride,brakes,shield,spring,contact,scorch,flames,ripple,
     panels,pipes,size,loose,dmg:{front:0,rear:0},shed:{front:false,rear:false},hits:0,crumple:0,acc:0,pvf:0,jolt:0,puffT:0,sil,silOn:false,mats:[...own.values()],tailIdle:mine(tailIdleM),tailBrake:mine(tailBrakeM)};
 }
 function disposeCar(m){if(!m||!m.panels)return;for(const mt of m.mats)mt.dispose();for(const p of m.panels)p.geometry.dispose();m.contact.geometry.dispose()}
@@ -133,6 +134,69 @@ function dentCar(m,a,k){
 }
 function undentCar(m){if(!m.panels||!m.crumple)return;m.crumple=0;m.dmg.front=m.dmg.rear=0;m.shed.front=m.shed.rear=false;for(const p of m.loose)p.visible=true;
   for(const p of m.panels){const at=p.geometry.attributes.position;at.array.set(p.geometry.userData.rest);at.needsUpdate=true}}
+// A wreck lies the way it landed. A falling car tumbles (js/physics.js); when it hits the ground the part of it that
+// is lowest hits first: the nose, the tail, a side, a corner, the roof or the wheels. The body is crushed in there
+// (WRECK.crush metres deep at the point of the hit, fading out over WRECK.reach) and torn open (the panels within
+// WRECK.tear come away as WRECK.chunks chunks), the loose parts at that end and the wheels at that corner break off
+// and tumble away, and the rest of the car hops (WRECK.hop) and rolls over, in
+// WRECK.settle seconds, onto whatever is nearest: its wheels, its roof or a side. In water it then sinks WRECK.sink of
+// its height. The broken parts lie where they stop for WRECK.lie seconds (flyPart in js/props.js), WRECK.parts at most.
+// Each device works this out from its own picture of the tumble, so two screens can show the same wreck lying differently.
+const WRECK={settle:.6,hop:.75,reach:2.5,crush:.9,tear:1.05,chunks:4,dig:.16,sink:.42,lie:16,parts:36,splay:.55};
+const wreckV=new THREE.Vector3(),wreckDown=new THREE.Vector3(0,-1,0);
+function wreckStart(m,c){
+  const q0=m.rig.quaternion.clone(),d=wreckDown.clone().applyQuaternion(q0.clone().invert()),[hw,hd]=m.size,hh=m.hh; // d: which way is down, as the car sees it
+  const sx=clamp(d.x*2.2,-1,1),sz=clamp(d.z*2.2,-1,1),p=new THREE.Vector3(hw*sx,hh*clamp(.5+d.y*1.4,0,1),hd*sz);   // the point that hits
+  const face=Math.abs(d.x)>Math.abs(d.y)?'side':d.y>.15?'roof':'wheels',a=face==='side'?new THREE.Vector3(Math.sign(d.x),0,0):new THREE.Vector3(0,face==='roof'?1:-1,0);
+  const q1=new THREE.Quaternion().setFromUnitVectors(a.clone().applyQuaternion(q0).normalize(),wreckDown).multiply(q0);
+  const W=m.wreck={q0,q1,face,p,d,hop:WRECK.hop*(.35+q0.angleTo(q1)/Math.PI*1.3),part:Math.abs(d.z)>.5?(d.z>0?'nose':'tail'):face,off:[]};
+  if(m.panels){const R=WRECK.reach;
+    for(const pn of m.panels){const at=pn.geometry.attributes.position,v=at.array,r=pn.geometry.userData.rest;
+      for(let i=0;i<v.length;i+=3){const x=r[i],y=r[i+1],z=r[i+2],dist=Math.hypot(x-p.x,y-p.y,z-p.z);if(dist>=R)continue;
+        const f=(1-dist/R)**2*WRECK.crush,n=crinkle(x,y,z),g=f*(.75+.45*n);v[i]=x-d.x*g+f*.22*crinkle(z,x,y);v[i+1]=y-d.y*g;v[i+2]=z-d.z*g+f*.22*crinkle(y,z,x)}
+      at.needsUpdate=true}
+    m.crumple=1}
+  // the body tears open where it hit: the panels within WRECK.tear of the point come away as a few chunks
+  const torn=[];
+  if(m.panels&&typeof flyPart==='function'){const by=new Map();
+    for(const pn of m.panels){const at=pn.geometry.attributes.position,v=at.array,r=pn.geometry.userData.rest,cl=pn.geometry.attributes.color;
+      for(let i=0;i<v.length;i+=9){const cx=(r[i]+r[i+3]+r[i+6])/3,cy=(r[i+1]+r[i+4]+r[i+7])/3,cz=(r[i+2]+r[i+5]+r[i+8])/3;if(Math.hypot(cx-p.x,cy-p.y,cz-p.z)>=WRECK.tear)continue;
+        const key=Math.floor((crinkle(Math.round(cx*1.6),Math.round(cy*1.6),Math.round(cz*1.6))*.5+.5)*WRECK.chunks)%WRECK.chunks;let ch=by.get(key);if(!ch)by.set(key,ch=new Map());
+        let l=ch.get(pn.material);if(!l)ch.set(pn.material,l={pos:[],col:[]});
+        for(let q=0;q<9;q++){l.pos.push(r[i+q]);l.col.push(cl?cl.array[i+q]:1)}
+        for(let q=0;q<9;q+=3){v[i+q]=v[i];v[i+q+1]=v[i+1];v[i+q+2]=v[i+2]}} // gone from the body (undentCar puts it back)
+      at.needsUpdate=true}
+    for(const ch of by.values()){const g=new THREE.Group(),mid=new THREE.Vector3();let n=0;
+      for(const l of ch.values())for(let q=0;q<l.pos.length;q+=3){mid.x+=l.pos[q];mid.y+=l.pos[q+1];mid.z+=l.pos[q+2];n++}
+      mid.multiplyScalar(1/n);
+      for(const[mat,l]of ch){const geo=new THREE.BufferGeometry(),pos=new Float32Array(l.pos);for(let q=0;q<pos.length;q+=3){pos[q]-=mid.x;pos[q+1]-=mid.y;pos[q+2]-=mid.z}
+        geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(l.col,3));geo.computeVertexNormals();geo.userData.chunk=true;
+        const cm=new THREE.Mesh(geo,mat);cm.castShadow=true;g.add(cm)}
+      g.position.copy(mid);m.rig.add(g);torn.push(g)}}
+  // what breaks off: the loose parts at the end that hit (both ends when it lands flat) and the wheels at that corner
+  const own={m,x:c.x,z:c.z,wet:!!c.inWater},ends=d.z>.3?['front']:d.z<-.3?['rear']:['front','rear'];
+  for(const zone of ends){m.shed[zone]=true;for(const pt of m.loose)if(pt.userData.loose===zone&&pt.visible){pt.visible=false;if(typeof flyPart==='function')flyPart(pt,zone==='front'?1:-1,own)}}
+  for(const g of torn){flyPart(g,g.position.z>0?1:-1,own);m.rig.remove(g)}
+  W.torn=torn.length;
+  const flat=Math.abs(sx)<=.4&&Math.abs(sz)<=.4,nW=m.pivots.length;
+  m.pivots.forEach((pv,k)=>{const u=pv.userData,at=(Math.abs(sx)>.4?u.x*sx>0:true)&&(Math.abs(sz)>.4?u.z*sz>0:true),off=flat?(face==='roof'?k===c.slot%nW:(k+c.slot)%2===0):at;
+    if(off){pv.visible=false;W.off.push(k);if(typeof flyPart==='function')flyPart(m.wheels[k],u.z>0?1:-1,own)}
+    else pv.rotation.z=(u.x>0?-1:1)*WRECK.splay*(at?1:.35)*(.6+.4*crinkle(k,c.slot,1))}); // the ones that stay hang on bent axles
+  // the hit itself, where it lands: sparks and bits in the car's colour, and dust (or spray) thrown out along the ground
+  if(typeof puff==='function'){m.rig.updateWorldMatrix(true,false);const wp=wreckV.copy(p).applyMatrix4(m.rig.matrixWorld),wet=own.wet,dust=wet?0xd8fffe:dustHex(),rnd=Math.random;
+    burst(wp.x,wp.z,wet?0xbff6f4:0xffd27a,wet?16:10,wet?16:22,wp.y+.3);burst(wp.x,wp.z,COLORS[c.slot],8,13,wp.y+.4);
+    puff(wp.x,wp.y+.6,wp.z,wet?0xffffff:0xfff0c0,0,1,0,.14,1.5,0);
+    for(let k=0;k<14;k++){const an=k/14*Math.PI*2+rnd(),sp=7+rnd()*7;puff(c.x+Math.cos(an)*1.2,c.y+.3,c.z+Math.sin(an)*1.2,dust,Math.cos(an)*sp,wet?5+rnd()*5:.8+rnd()*1.6,Math.sin(an)*sp,.7+rnd()*.5,.6+rnd()*.5,wet?26:2)}
+    ring(c.x,c.z,wet?13:10,dust,c.y+.2)}
+}
+// the wreck this frame: from the pose it hit in to the pose it rests in, sitting on its lowest corner
+function wreckPose(m,c){
+  const W=m.wreck,k=Math.min(1,c.crashT/WRECK.settle),e=k*k*(3-2*k),[hw,hd]=m.size;
+  m.rig.quaternion.copy(W.q0).slerp(W.q1,e);
+  let lo=1e9;for(let n=0;n<8;n++){wreckV.set(n&1?hw:-hw,n&2?m.hh:0,n&4?hd:-hd).applyQuaternion(m.rig.quaternion);if(wreckV.y<lo)lo=wreckV.y}
+  m.rig.position.y=-lo-WRECK.dig+Math.sin(k*Math.PI)*W.hop-(c.inWater?WRECK.sink*m.hh*Math.min(1,c.crashT/1.6):0);
+}
+function unwreck(m){if(!m.wreck)return;m.wreck=null;m.rig.position.y=0;for(const pv of m.pivots){pv.visible=true;pv.rotation.z=0}if(typeof dropParts==='function')dropParts(m)}
 // host side: remember where a hard knock landed on a car so every device can crumple it the same way
 function bodyHit(b,px,pz,hard){
   if(b.crate||!b.mesh||!b.mesh.panels)return;

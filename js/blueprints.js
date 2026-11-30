@@ -32,15 +32,15 @@ const CAR_BLUEPRINTS={
       sill:.3,archGap:.05,round:.3,tumble:.9,crown:.05,rb:.1},
     cabin:{stations:[[-2.02,null,null],[-1.74,1.56,.74],[-.62,1.6,.79,'p'],[-.48,1.6,.79],[.26,1.57,.79],[1.06,null,null]],inset:.9,crown:.05},
     parts:[
-      {t:'box',mat:'trim',size:[1.98,.26,.24],at:[0,.44,2.26],r:.08},                    // front bumper
-      {t:'box',mat:'trim',size:[1.5,.06,.3],at:[0,.3,2.34],r:.02},                       // splitter
+      {t:'box',mat:'trim',size:[1.98,.26,.24],at:[0,.44,2.26],r:.08,loose:'front'},                    // front bumper
+      {t:'box',mat:'trim',size:[1.5,.06,.3],at:[0,.3,2.34],r:.02,loose:'front'},                       // splitter
       {t:'box',mat:'trim',size:[1.0,.14,.05],at:[0,.74,2.33],r:.03},                     // grille
       {t:'box',mat:'lamp',size:[.36,.15,.06],at:[.62,.8,2.3],r:.04,mirror:true},         // headlamps
       {t:'round',mat:'amber',rim:'chrome',r:.07,d:.04,at:[.6,.48,2.39],mirror:true},     // fog lamps
       {t:'box',mat:'trim',size:[1.16,.16,.16],at:[0,1.1,1.82],r:.05,rot:[.18,0,0]},      // light pod on the bonnet
       {t:'round',mat:'lamp',rim:'chrome',r:.1,d:.05,at:[.16,1.12,1.92],mirror:true},
       {t:'round',mat:'lamp',rim:'chrome',r:.1,d:.05,at:[.42,1.12,1.92],mirror:true},
-      {t:'box',mat:'trim',size:[1.98,.26,.22],at:[0,.46,-2.2],r:.08},                    // rear bumper
+      {t:'box',mat:'trim',size:[1.98,.26,.22],at:[0,.46,-2.2],r:.08,loose:'rear'},                    // rear bumper
       {t:'box',mat:'tail',size:[.34,.18,.06],at:[.66,.9,-2.24],r:.04,mirror:true},       // tail lamps
       {t:'box',mat:'trim',size:[.5,.07,.3],at:[0,1.64,-.2],r:.03,tz:.7},                 // roof vent
       {t:'box',mat:'paint',size:[1.56,.05,.34],at:[0,1.66,-1.86],r:.02,rot:[-.16,0,0],loose:'rear'},  // hatch spoiler
@@ -66,14 +66,14 @@ const CAR_BLUEPRINTS={
       sill:.24,archGap:.04,round:.36,tumble:.88,crown:.06,rb:.1},
     cabin:{stations:[[-1.98,null,null],[-.95,1.26,.68],[-.3,1.3,.74],[.3,1.27,.74],[1.2,null,null]],inset:.88,crown:.06,round:.2},
     parts:[
-      {t:'box',mat:'trim',size:[1.9,.05,.36],at:[0,.2,2.36],r:.02},                      // splitter
+      {t:'box',mat:'trim',size:[1.9,.05,.36],at:[0,.2,2.36],r:.02,loose:'front'},                      // splitter
       {t:'box',mat:'trim',size:[1.2,.12,.05],at:[0,.4,2.44],r:.03},                      // intake
       {t:'box',mat:'lamp',size:[.44,.07,.06],at:[.6,.58,2.36],r:.03,mirror:true},        // slim headlamps
       {t:'box',mat:'trim',size:[.06,.08,2.0],at:[1.03,.26,0],r:.03,mirror:true},         // side skirts
       {t:'box',mat:'trim',size:[.04,.18,.5],at:[1.05,.6,-.7],r:.02,mirror:true},         // side intakes
       {t:'box',mat:'paint',size:[1.84,.06,.3],at:[0,1.02,-2.22],r:.03,rot:[-.3,0,0],loose:'rear'},    // ducktail
       {t:'box',mat:'tail',size:[1.5,.07,.05],at:[0,.84,-2.36],r:.03},                    // tail lamp bar
-      {t:'box',mat:'trim',size:[1.7,.2,.2],at:[0,.38,-2.34],r:.06},                      // diffuser
+      {t:'box',mat:'trim',size:[1.7,.2,.2],at:[0,.38,-2.34],r:.06,loose:'rear'},                      // diffuser
       {t:'box',mat:'paint',size:[.2,.1,.22],at:[1.0,1.06,.95],r:.04,mirror:true},        // mirrors
       {t:'door',z0:-.5,z1:.98,mirror:true},
       {t:'stripe',mat:'white',on:'body',x:.0,w:.34,z0:.95,z1:2.3},
@@ -102,7 +102,7 @@ const CAR_BLUEPRINTS={
       {t:'box',mat:'lamp',size:[.3,.22,.07],at:[.88,1.04,2.72],r:.04,mirror:true},       // headlamps
       {t:'box',mat:'trim',size:[2.2,.26,.26],at:[0,.62,2.72],r:.08,loose:'front'},       // front bumper
       {t:'bar',mat:'trim',r:.07,pts:[[-.8,.6,2.86],[-.8,1.12,2.98],[.8,1.12,2.98],[.8,.6,2.86]],loose:'front'},   // bull bar
-      {t:'box',mat:'trim',size:[2.2,.24,.26],at:[0,.64,-2.72],r:.08},                    // rear bumper
+      {t:'box',mat:'trim',size:[2.2,.24,.26],at:[0,.64,-2.72],r:.08,loose:'rear'},                    // rear bumper
       {t:'box',mat:'tail',size:[.16,.34,.06],at:[.98,1.22,-2.76],r:.03,mirror:true},
       {t:'box',mat:'trim',size:[1.4,.1,.16],at:[0,2.05,1.0],r:.04},                      // light bar
       {t:'round',mat:'lamp',r:.08,d:.05,at:[-.48,2.06,1.09]},{t:'round',mat:'lamp',r:.08,d:.05,at:[-.16,2.06,1.09]},

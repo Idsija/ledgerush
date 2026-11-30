@@ -36,14 +36,14 @@ function setPhased(b,on){
   m.phased=on;const gm=ghostMats[b.slot|0]||ghostMats[0];
   m.rig.traverse(o=>{if(o.isMesh&&o.userData.mat){o.material=on?gm:o.userData.mat;o.castShadow=!on}});
 }
-// the look of a car on the road (upright, full size, no scorch or flames) and of a wreck on the mat
+// the look of a car on the road (upright, whole, no scorch or flames) and of a wreck (which keeps the pose it landed in: wreckStart in js/cars.js)
 function resetLook(b){
-  const m=b.mesh;m.root.scale.set(1,1,1);b.inWater=false;if(m.panels){undentCar(m);m.jolt=0}
+  const m=b.mesh;m.root.scale.set(1,1,1);b.inWater=false;if(m.panels){undentCar(m);m.jolt=0}if(m.wreck)unwreck(m);
   if(m.rig){m.rig.rotation.set(0,0,0);m.rig.scale.set(1,1,1);m.contact.visible=true;m.contact.position.y=.055;m.contact.scale.setScalar(1);m.scorch.visible=false;m.flames.group.visible=false;m.ripple.visible=false;m.spring.visible=false}
 }
 function wreckLook(b){
   const m=b.mesh,wet=groundAt(b.x,b.z).water;b.inWater=wet;
-  if(m.rig){m.rig.rotation.set(0,0,0);m.contact.visible=false;m.spring.visible=false;m.scorch.visible=!wet;m.flames.group.visible=!wet;m.ripple.visible=wet}
+  if(m.rig){m.contact.visible=false;m.spring.visible=false;m.scorch.visible=!wet;m.flames.group.visible=!wet;m.ripple.visible=wet}
 }
 // crates, tyre stacks and pickups are laid out again whenever the track changes (kept clear of crossings)
 const CLUTTER={gap:30,first:6,last:8,in:1.7,max:16}; // tyre stacks along the open edges: metres apart, into and before the end of a stretch, in from the edge

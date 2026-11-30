@@ -146,18 +146,30 @@ function cable(x1,y1,z1,x2,y2,z2){
 const puffM4=new THREE.Matrix4(),puffV=new THREE.Vector3(),puffQ=new THREE.Quaternion(),puffE=new THREE.Euler(),puffS=new THREE.Vector3(),puffC=new THREE.Color();
 // A part knocked off a car (dentCar in js/cars.js): a copy of it tumbles away from where it sat and is gone after a moment.
 // The part's shape is drawn about the middle of the car, so the copy hangs in a holder that sits at the part's own middle.
+// A part that breaks off a wreck (own, from wreckStart in js/cars.js) is thrown out from the middle of the wreck, bounces
+// where it comes down, lies there, and is cleared with the wreck (dropParts); in water it goes under with a splash.
 const flying=[];
-function flyPart(p,dir){
-  if(flying.length>=8)return;
-  if(!p.geometry.boundingBox)p.geometry.computeBoundingBox();const mid=p.geometry.boundingBox.getCenter(new THREE.Vector3());
-  const h=new THREE.Group(),m=new THREE.Mesh(p.geometry,p.material);m.position.copy(mid).multiplyScalar(-1);h.add(m);
-  p.updateWorldMatrix(true,false);p.matrixWorld.decompose(h.position,h.quaternion,h.scale);h.position.copy(mid).applyMatrix4(p.matrixWorld);
+function flyPart(p,dir,own){
+  if(flying.length>=(own?WRECK.parts:8))return;
+  const h=new THREE.Group();p.updateWorldMatrix(true,false);p.matrixWorld.decompose(h.position,h.quaternion,h.scale);
+  if(p.geometry){if(!p.geometry.boundingBox)p.geometry.computeBoundingBox();const mid=p.geometry.boundingBox.getCenter(new THREE.Vector3());
+    const m=new THREE.Mesh(p.geometry,p.material);m.position.copy(mid).multiplyScalar(-1);h.add(m);h.position.copy(mid).applyMatrix4(p.matrixWorld)}
+  else{const m=p.clone();m.position.set(0,0,0);m.quaternion.set(0,0,0,1);m.scale.set(1,1,1);m.traverse(o=>{if(o.userData.sil)o.visible=false});h.add(m)} // a wheel or a chunk of the body: the whole of it
   const f=new THREE.Vector3(0,0,dir).applyQuaternion(h.quaternion);scene.add(h);
-  flying.push({h,vx:f.x*7+(Math.random()-.5)*6,vy:7+Math.random()*4,vz:f.z*7+(Math.random()-.5)*6,sx:(Math.random()-.5)*10,sz:(Math.random()-.5)*10,t:1.8});
+  if(own){const ox=h.position.x-own.x,oz=h.position.z-own.z,l=Math.hypot(ox,oz)||1,sp=5+Math.random()*7;
+    flying.push({h,vx:ox/l*sp+(Math.random()-.5)*4,vy:5+Math.random()*6,vz:oz/l*sp+(Math.random()-.5)*4,sx:(Math.random()-.5)*14,sz:(Math.random()-.5)*14,t:WRECK.lie,own:own.m,wet:own.wet,r:p.geometry?.14:p.userData.r?p.userData.r*.5:.2})}
+  else flying.push({h,vx:f.x*7+(Math.random()-.5)*6,vy:7+Math.random()*4,vz:f.z*7+(Math.random()-.5)*6,sx:(Math.random()-.5)*10,sz:(Math.random()-.5)*10,t:1.8});
 }
+const partGone=f=>{scene.remove(f.h);f.h.traverse(o=>{if(o.geometry&&o.geometry.userData.chunk)o.geometry.dispose()})}; // a torn-off chunk has a shape of its own
+function dropParts(m){for(let k=flying.length-1;k>=0;k--)if(flying[k].own===m){partGone(flying[k]);flying.splice(k,1)}}
 function updateFx(dt){
-  for(let k=flying.length-1;k>=0;k--){const f=flying[k];f.t-=dt;f.vy-=G*.6*dt;f.h.position.x+=f.vx*dt;f.h.position.y+=f.vy*dt;f.h.position.z+=f.vz*dt;f.h.rotation.x+=f.sx*dt;f.h.rotation.z+=f.sz*dt;
-    if(f.t<=0){scene.remove(f.h);flying.splice(k,1)}}
+  for(let k=flying.length-1;k>=0;k--){const f=flying[k],P=f.h.position;f.t-=dt;
+    if(!f.rest){f.vy-=G*.6*dt;P.x+=f.vx*dt;P.y+=f.vy*dt;P.z+=f.vz*dt;f.h.rotation.x+=f.sx*dt;f.h.rotation.z+=f.sz*dt;
+      if(f.own&&f.vy<0){const g=groundAt(P.x,P.z); // a part of a wreck comes down on the land
+        if(P.y<g.y+f.r){
+          if(g.water){for(let n=0;n<4;n++)puff(P.x,g.y+.2,P.z,0xd8fffe,(Math.random()-.5)*4,4+Math.random()*4,(Math.random()-.5)*4,.5,.3,22);f.t=0}
+          else{P.y=g.y+f.r;if(f.vy<-4){f.vy*=-.36;f.vx*=.55;f.vz*=.55;f.sx*=.5;f.sz*=.5;puff(P.x,P.y,P.z,dustHex(),f.vx*.3,1.2,f.vz*.3,.5,.4,2)}else f.rest=true}}}}
+    if(f.t<=0){partGone(f);flying.splice(k,1)}}
   for(const c of calls){if(c.t<=0)continue;c.t-=dt;if(c.t<=0){c.m.visible=false;continue}
     const k=1-c.t/GEM.call,s=(14+6*Math.min(1,k*5))*c.s;c.m.scale.set(s,s/4,1);c.m.position.y=c.y+k*2.5;if(c.car){c.m.position.x=c.car.x;c.m.position.z=c.car.z}c.m.material.opacity=Math.min(1,(1-k)*2.5)} // pops up, rises and fades
   for(const c of cables)if(c.t>0&&(c.t-=dt)<=0)c.m.visible=false;
