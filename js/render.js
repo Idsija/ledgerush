@@ -191,6 +191,10 @@ function sync(dt){
       if(c.skL){skidQuad(c.skL[0],c.skL[1],lx,lz,c.gy+.06);skidQuad(c.skR[0],c.skR[1],qx,qz,c.gy+.06)}
       c.skL=[lx,lz];c.skR=[qx,qz];
     }else c.skL=c.skR=null;
+    // dust off loose ground: the grit strip along an open edge and the rough land beside the road, more the faster the car
+    // goes. Dry ground and snow give it off; a wet road throws spray instead (below) and ice gives off nothing
+    if((c.grit||c.rough)&&Math.abs(c.vf)>8&&!/wet|ice/.test(surfAt(c.idx).id)&&Math.random()<dt*Math.min(60,Math.abs(c.vf)*1.4)){
+      const s=Math.random()<.5?-1:1;puff(c.x-fx*bk+rx*s*sd,c.gy+.3,c.z-fz*bk+rz*s*sd,dustHex(surfAt(c.idx).id),c.vx*.25+(Math.random()-.5)*3,1.2+Math.random()*1.6,c.vz*.25+(Math.random()-.5)*3,.8+Math.random()*.5,.4+Math.random()*.25,0)}
     if(sliding&&Math.random()<dt*40){ // warm sunlit drift puffs; turning yellow, then orange, as the drift boost charges
       const s=Math.random()<.5?-1:1,col=c.slickT>0?0x1b1830:c.charge>=1.1?0xff8a1f:c.charge>=FEEL.driftMin?0xf7d21c:0xf6ead4;
       puff(c.x-fx*bk+rx*s*sd,c.gy+.4,c.z-fz*bk+rz*s*sd,col,(Math.random()-.5)*2,1.5,(Math.random()-.5)*2,.7,.7,0);
@@ -249,7 +253,11 @@ const postQuad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMat);postScene.ad
 //   vig     darker corners; lift: a touch more exposure, to make up for the contrast curve
 // Tone mapping is the same ACES curve the Clean look uses. It needs WebGL 2 with float render targets; where a
 // device has none the look is not offered. Numbers in GLOW.
-const GLOW={bloom:.5,thresh:.95,knee:.7,mist:.045,tilt:.8,vig:.16,warm:.035,sat:1.08,curve:.1,lift:1.05};
+const GLOW={bloom:.5,thresh:.95,knee:.7,mist:.045,tilt:.8,vig:.16,warm:.035,sat:1.08,curve:.1,lift:1.05,
+  grain:.03,   // film grain, strongest in the mid tones and none in black or white; it also hides banding
+  speedVig:.12,// the vignette tightens by this much at top speed
+  haze:.07,    // the far part of the picture (its top) is lifted toward the colour of the horizon
+  drops:.9};   // rain on the lens when it rains: how much each drop bends the picture (0: none)
 const glowOK=renderer.capabilities.isWebGL2&&renderer.extensions.has('EXT_color_buffer_float');
 const glowRT=glowOK?Object.assign(new THREE.WebGLMultisampleRenderTarget(4,4,{type:THREE.HalfFloatType,stencilBuffer:true}),{samples:4}):null;
 const glowBuf=()=>new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false});
@@ -265,8 +273,14 @@ const blurMat=fsMat({t:{value:null},d:{value:new THREE.Vector2()}},
    void main(){gl_FragColor=vec4(texture2D(t,v).rgb*.227027+(texture2D(t,v+d*1.384615).rgb+texture2D(t,v-d*1.384615).rgb)*.316216+(texture2D(t,v+d*3.230769).rgb+texture2D(t,v-d*3.230769).rgb)*.070270,1.);}`);
 const copyMat=fsMat({t:{value:null}},'uniform sampler2D t;varying vec2 v;void main(){gl_FragColor=vec4(texture2D(t,v).rgb,1.);}');
 const glowMat=fsMat({t:{value:null},b1:{value:null},b2:{value:null},px:{value:new THREE.Vector2()},ex:{value:1},bloom:{value:GLOW.bloom},tilt:{value:GLOW.tilt},
-    vig:{value:GLOW.vig},warm:{value:GLOW.warm},sat:{value:GLOW.sat},curve:{value:GLOW.curve}},
-  `uniform sampler2D t,b1,b2;uniform vec2 px;uniform float ex,bloom,tilt,vig,warm,sat,curve;varying vec2 v;
+    vig:{value:GLOW.vig},warm:{value:GLOW.warm},sat:{value:GLOW.sat},curve:{value:GLOW.curve},
+    time:{value:0},grain:{value:GLOW.grain},haze:{value:0},hazeC:{value:new THREE.Color()},drops:{value:0}},
+  `uniform sampler2D t,b1,b2;uniform vec2 px;uniform float ex,bloom,tilt,vig,warm,sat,curve,time,grain,haze,drops;uniform vec3 hazeC;varying vec2 v;
+   float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+   // rain on the lens: a few drops in a loose grid, each born, running down a little and drying; inside one the picture is bent
+   vec2 lens(vec2 uv){vec2 o=vec2(0.);for(int k=0;k<2;k++){float sc=k==0?7.:11.;vec2 g=uv*vec2(sc*1.78,sc),id=floor(g);float r=hash(id+float(k)*7.),ph=fract(time*(.12+.1*r)+r);
+       if(r>.3)continue;vec2 c=vec2(.25+.5*hash(id+3.1),.75-.5*ph),d=fract(g)-c;float rad=.16+.14*hash(id+9.7),a=smoothstep(rad,rad*.4,length(d))*smoothstep(1.,.75,ph);
+       o+=d*a*drops/sc;}return o;}
    vec3 rrt(vec3 c){return(c*(c+.0245786)-.000090537)/(c*(.983729*c+.432951)+.238081);}
    vec3 aces(vec3 c){
      mat3 M1=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777);
@@ -274,7 +288,8 @@ const glowMat=fsMat({t:{value:null},b1:{value:null},b2:{value:null},px:{value:ne
      return clamp(M2*rrt(M1*(c*(ex/.6))),0.,1.);
    }
    void main(){
-     vec3 c=texture2D(t,v).rgb;
+     vec2 w=drops>0.?v-lens(v):v;
+     vec3 c=texture2D(t,w).rgb;
      float f=tilt*(smoothstep(.7,1.,v.y)+.7*smoothstep(.18,0.,v.y));
      if(f>.01){vec2 r=px*f*3.2;
        c=(c*2.+texture2D(t,v+r*vec2(1.,0.)).rgb+texture2D(t,v+r*vec2(-1.,0.)).rgb+texture2D(t,v+r*vec2(.5,.866)).rgb+texture2D(t,v+r*vec2(-.5,.866)).rgb
@@ -283,9 +298,10 @@ const glowMat=fsMat({t:{value:null},b1:{value:null},b2:{value:null},px:{value:ne
      c=aces(c);c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));
      float l=dot(c,vec3(.299,.587,.114));
      c+=warm*(vec3(1.,.3,-.7)*smoothstep(.45,1.,l)+vec3(-.6,0.,.9)*(1.-smoothstep(0.,.5,l)));
-     c=clamp(c,0.,1.);c=mix(c,c*c*(3.-2.*c),curve);
+     c=clamp(c,0.,1.);c=mix(c,hazeC,haze*smoothstep(.55,1.,v.y));c=mix(c,c*c*(3.-2.*c),curve);
      c=mix(vec3(dot(c,vec3(.299,.587,.114))),c,sat);
      vec2 q=(v-.5)*vec2(1.1,1.);c*=1.-vig*smoothstep(.35,.95,length(q)*1.25);
+     float lum=dot(c,vec3(.299,.587,.114));c+=(hash(gl_FragCoord.xy+fract(time)*61.)-.5)*grain*(1.-abs(2.*lum-1.));
      c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
      gl_FragColor=vec4(c,1.);}`);
 function glowPass(mat,target){postQuad.material=mat;renderer.setRenderTarget(target);renderer.render(postScene,postCam)}
@@ -297,6 +313,11 @@ function glowDraw(multi){
     blurMat.uniforms.t.value=B[1].texture;blurMat.uniforms.d.value.set(0,k/B[0].height);glowPass(blurMat,B[0]);
   }
   const u=glowMat.uniforms;u.t.value=glowRT.texture;u.b1.value=gQ[0].texture;u.b2.value=gE[0].texture;u.ex.value=renderer.toneMappingExposure*GLOW.lift;u.tilt.value=multi?0:GLOW.tilt;
+  // the additions: grain that moves (still with reduced motion), a vignette that tightens with the leader's speed on a
+  // shared view, the far haze in the colour of the horizon, and drops on the lens when it rains
+  {const racing=state==='race'&&!multi&&typeof leader!=='undefined'&&leader&&!calmView,sp=racing?clamp(Math.hypot(leader.vx,leader.vz)/46-.55,0,.45)/.45:0;
+    u.time.value=calmView?0:performance.now()*.001%1000;u.vig.value=GLOW.vig+GLOW.speedVig*sp;u.haze.value=multi?0:GLOW.haze;u.hazeC.value.copy(scene.fog.color);
+    u.drops.value=TH.rain&&!calmView&&state!=='lobby'?GLOW.drops:0}
   renderer.setScissorTest(false);glowPass(glowMat,null);
 }
 const LOOKS=glowOK?['clean','glow','ps1']:['clean','ps1'],LOOKNAME={ps1:'Look: PS1',clean:'Look: Clean',glow:'Look: Glow'};

@@ -91,15 +91,21 @@ const ringG=new THREE.RingGeometry(.82,1,20);ringG.rotateX(-Math.PI/2);
 const rings=[];for(let k=0;k<6;k++){const m=new THREE.Mesh(ringG,new THREE.MeshBasicMaterial({color:srgb(0xffffff),side:THREE.DoubleSide}));m.visible=false;scene.add(m);rings.push({m,t:0})}
 function ring(x,z,max=14,color=0xffffff,y=.5){const r=rings.find(r=>r.t<=0)||rings[0];r.t=.4;r.max=max;r.m.material.color.setHex(color).convertSRGBToLinear();r.m.position.set(x,y,z);r.m.scale.setScalar(1);r.m.visible=true}
 
-// particles: crumpled paper balls for smoke, scraps for debris
-const puffG=new THREE.IcosahedronGeometry(.6,1),puffs=[];
-for(let k=0;k<220;k++){const m=new THREE.Mesh(puffG,new THREE.MeshLambertMaterial({color:srgb(0xffffff)}));m.visible=false;scene.add(m);puffs.push({m,life:0})}
+// particles: little balls for smoke and dust, scraps for debris. All of them are one batch (a single draw
+// call), lit by the sun and the sky like everything else and, at night, by the headlights they drift through.
+// Smoke and dust (grav 0) thin out into the haze of the look as they age; debris (grav above 0) keeps its colour.
+const PUFFS=320,puffG=new THREE.IcosahedronGeometry(.6,1),puffIM=new THREE.InstancedMesh(puffG,new THREE.MeshLambertMaterial({color:srgb(0xffffff)}),PUFFS),puffs=[];
+puffIM.frustumCulled=false;puffIM.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(puffIM);
+{const z=new THREE.Matrix4().makeScale(0,0,0),c=new THREE.Color(1,1,1);for(let k=0;k<PUFFS;k++){puffIM.setMatrixAt(k,z);puffIM.setColorAt(k,c);puffs.push({life:0,k,col:new THREE.Color(),x:0,y:0,z:0,rx:0,rz:0})}}
 let puffNext=0;
 function puff(x,y,z,color,vx,vy,vz,life,size,grav){
   const p=puffs[puffNext=(puffNext+1)%puffs.length];
-  p.m.material.color.setHex(color).convertSRGBToLinear();p.m.position.set(x,y,z);p.m.visible=true;
-  Object.assign(p,{vx,vy,vz,life,max:life,size,grav});
+  p.col.setHex(color).convertSRGBToLinear();
+  Object.assign(p,{x,y,z,vx,vy,vz,life,max:life,size,grav});
 }
+// what the wheels kick up off loose ground: the colour of the bare earth of the look (the first of its ground colours),
+// white in a snowy look and on a stretch of packed snow (su: the surface the car is on)
+const dustHex=su=>TH.snow||su==='snow'?0xf4f7fa:TH.dust||hexMix(TH.ground[0],0xd9c7a3,.35);
 // speed lines: thin white streaks that whip past a boosting car
 const lineG=new THREE.BoxGeometry(.07,.07,1),lineM=new THREE.MeshBasicMaterial({color:srgb(0xffffff),transparent:true,opacity:.75,depthWrite:false}),lines=[];
 for(let k=0;k<70;k++){const m=new THREE.Mesh(lineG,lineM);m.visible=false;m.renderOrder=2;scene.add(m);lines.push({m,life:0})}
@@ -137,6 +143,7 @@ function cable(x1,y1,z1,x2,y2,z2){
   const c=cables.find(c=>c.t<=0)||cables[0],len=Math.hypot(x2-x1,y2-y1,z2-z1);c.t=.09;
   c.m.position.set((x1+x2)/2,(y1+y2)/2,(z1+z2)/2);c.m.lookAt(x2,y2,z2);c.m.scale.set(1,1,Math.max(.1,len));c.m.visible=true;
 }
+const puffM4=new THREE.Matrix4(),puffV=new THREE.Vector3(),puffQ=new THREE.Quaternion(),puffE=new THREE.Euler(),puffS=new THREE.Vector3(),puffC=new THREE.Color();
 // A part knocked off a car (dentCar in js/cars.js): a copy of it tumbles away from where it sat and is gone after a moment.
 // The part's shape is drawn about the middle of the car, so the copy hangs in a holder that sits at the part's own middle.
 const flying=[];
@@ -154,11 +161,15 @@ function updateFx(dt){
   for(const c of calls){if(c.t<=0)continue;c.t-=dt;if(c.t<=0){c.m.visible=false;continue}
     const k=1-c.t/GEM.call,s=(14+6*Math.min(1,k*5))*c.s;c.m.scale.set(s,s/4,1);c.m.position.y=c.y+k*2.5;if(c.car){c.m.position.x=c.car.x;c.m.position.z=c.car.z}c.m.material.opacity=Math.min(1,(1-k)*2.5)} // pops up, rises and fades
   for(const c of cables)if(c.t>0&&(c.t-=dt)<=0)c.m.visible=false;
-  for(const p of puffs){if(p.life<=0)continue;p.life-=dt;
-    if(p.life<=0){p.m.visible=false;continue}
-    p.vy-=p.grav*dt;p.m.position.x+=p.vx*dt;p.m.position.y+=p.vy*dt;p.m.position.z+=p.vz*dt;
-    const k=p.life/p.max;p.m.scale.setScalar(p.size*(p.grav?Math.min(1,k*3):Math.min(1,k*2.5)*(1.5-.5*k)));p.m.rotation.x+=dt*3;p.m.rotation.z+=dt*2;
-  }
+  {let any=false;const haze=scene.fog.color;
+    for(const p of puffs){if(p.life<=0)continue;p.life-=dt;any=true;
+      if(p.life<=0){puffIM.setMatrixAt(p.k,puffM4.makeScale(0,0,0));continue}
+      p.vy-=p.grav*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.rx+=dt*3;p.rz+=dt*2;
+      const k=p.life/p.max,s=p.size*(p.grav?Math.min(1,k*3):Math.min(1,k*2.5)*(1.5-.5*k));
+      puffIM.setMatrixAt(p.k,puffM4.compose(puffV.set(p.x,p.y,p.z),puffQ.setFromEuler(puffE.set(p.rx,0,p.rz)),puffS.set(s,s,s)));
+      puffIM.setColorAt(p.k,p.grav?p.col:puffC.copy(p.col).lerp(haze,(1-k)*.65));
+    }
+    if(any){puffIM.instanceMatrix.needsUpdate=true;puffIM.instanceColor.needsUpdate=true}}
   for(const l of lines){if(l.life<=0)continue;l.life-=dt;if(l.life<=0){l.m.visible=false;continue}
     const k=l.life/l.max;l.m.position.x+=l.vx*dt;l.m.position.z+=l.vz*dt;l.m.scale.set(1,1,l.len*Math.sin(k*Math.PI))}
   for(const r of rings){if(r.t<=0)continue;r.t-=dt;if(r.t<=0){r.m.visible=false;continue}r.m.scale.setScalar(1+(1-r.t/.4)*r.max)}

@@ -321,6 +321,59 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('smoke, dust and debris are one lit batch: a puff swells, drifts and thins out into the haze of the look, debris keeps its colour, and both are gone when their time is up', async () => {
+    const page = await race('classic', [0]);
+    const r = await page.evaluate(() => {
+      const size = k => { const e = puffIM.instanceMatrix.array, i = k * 16; return Math.hypot(e[i], e[i + 1], e[i + 2]); };
+      const col = k => Array.from(puffIM.instanceColor.array.slice(k * 3, k * 3 + 3)), fog = scene.fog.color, far = c => Math.hypot(c[0] - fog.r, c[1] - fog.g, c[2] - fog.b);
+      for (const p of puffs) if (p.life > 0) p.life = 1e-6; updateFx(1 / 60); // whatever the start left in the air is gone
+      const out = { batch: puffIM.isInstancedMesh && puffIM.count === PUFFS && puffs.length === PUFFS, lit: puffIM.material.isMeshLambertMaterial, shown: puffs.filter(p => size(p.k) > 0).length };
+      puff(0, 5, 0, 0x808080, 2, 0, 0, 1, .8, 0); const s = puffs[puffNext];   // smoke: no weight, one second
+      puff(0, 5, 0, 0xff0000, 0, 4, 0, 1, .8, 20); const d = puffs[puffNext];  // debris: it falls
+      updateFx(.1); out.young = { size: size(s.k), x: s.x, far: far(col(s.k)), d: col(d.k), dsize: size(d.k) };
+      for (let k = 0; k < 7; k++) updateFx(.1); out.old = { size: size(s.k), x: s.x, far: far(col(s.k)), d: col(d.k), dy: d.y };
+      for (let k = 0; k < 4; k++) updateFx(.1); out.gone = size(s.k) + size(d.k);
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.equal(r.batch, true, 'one instanced mesh holds every puff'); assert.equal(r.lit, true, 'and the light of the scene falls on it');
+    assert.equal(r.shown, 0, 'a puff that is over takes no room');
+    assert.ok(r.young.size > .6 && r.young.dsize > 0 && r.old.size > 0 && r.old.size < r.young.size, `the smoke swells and then shrinks (${r.young.size} to ${r.old.size})`);
+    assert.ok(r.old.x > r.young.x + 1 && r.old.dy < 3, 'the smoke drifts and the debris falls');
+    assert.ok(r.old.far < r.young.far * .7, `old smoke is closer to the colour of the haze (${r.young.far} to ${r.old.far})`);
+    assert.deepEqual(r.old.d, r.young.d, 'debris keeps its colour'); assert.deepEqual(r.young.d, [1, 0, 0]);
+    assert.equal(r.gone, 0);
+    await page.close();
+  });
+
+  test('wheels kick dust off the grit along an open edge, in the colour of the land and white in the snow; none on the road, at a crawl, in the wet or on ice', async () => {
+    const page = await race('classic', [0]);
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const c = cars[0]; c.mesh.pipes = null; // no exhaust puffs
+      const pick = ok => { for (let k = 60; k < N; k++) { let all = true; for (let d = -6; d <= 6; d++) if (!ok((k + d + N) % N)) all = false; if (all) return k; } return -1; };
+      const i = pick(j => !fenceAt(j) && !ER[j] && !CROSS[j] && !BRIDGE[j] && Math.abs(slopeAt(j)) < .02), edge = 1 - (RIM.band - .4) / HW[i];
+      // eight frames of a quarter second each: a frame makes one puff at the most, and a drawn frame is slow in a test browser
+      const dust = (lat, v) => { place(c, i, lat); c.vx = TX[i] * v; c.vz = TZ[i] * v; drive(c, { thr: 0, steer: 0, hb: false, item: false }, STEP);
+        let n = 0; const was = puff, hex = dustHex(); puff = (...a) => { if (a[3] === hex) n++; return was(...a); }; for (let k = 0; k < 8; k++) sync(.25); puff = was; return { n, grit: c.grit, hex }; };
+      const out = { i, land: TH.ground[0], edge: dust(edge, 30), road: dust(0, 30), crawl: dust(edge, 4) };
+      setLook(2, 'snow'); out.snow = dust(edge, 30); setLook(2, 'rain'); out.wet = dust(edge, 30); out.wetIs = surfAt(c.idx).id;
+      setLook(2, 'ice'); out.ice = dust(edge, 30); out.iceIs = surfAt(c.idx).id; out.packed = dustHex('snow');
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.i > 0 && r.edge.grit && !r.road.grit);
+    assert.ok(r.edge.n >= 6, `a car at speed on the grit trails dust (${r.edge.n} puffs in 8 frames)`);
+    const rgb = h => [h >> 16 & 255, h >> 8 & 255, h & 255], d = rgb(r.edge.hex), l = rgb(r.land);
+    assert.ok(d.every((v, k) => Math.abs(v - l[k]) < 40) && r.edge.hex !== 0xffffff, `the dust has the colour of the land (${r.edge.hex.toString(16)} on ${r.land.toString(16)})`);
+    assert.equal(r.road.n, 0, 'none in the middle of the road'); assert.equal(r.crawl.n, 0, 'none at a crawl');
+    assert.ok(r.snow.n >= 6 && rgb(r.snow.hex).every(v => v > 235), `in the snow it is white (${r.snow.hex.toString(16)})`);
+    assert.equal(r.wetIs, 'wet'); assert.equal(r.wet.n, 0, 'a wet road throws spray, not dust');
+    assert.equal(r.iceIs, 'ice'); assert.equal(r.ice.n, 0, 'ice gives off none');
+    assert.equal(r.packed, r.snow.hex, 'a stretch of packed snow gives white dust in any look');
+    await page.close();
+  });
+
   test('the start: gas pressed just before GO is a turbo start, held too long the engine bogs down, the back of a four-car grid is shoved harder, and a time trial has neither', async () => {
     const page = await race('classic', [0]);
     const r = await page.evaluate(() => {
@@ -992,6 +1045,32 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('the Glow look adds grain, a far haze in the colour of the horizon, a vignette that tightens with speed and drops on the lens in the rain; reduced motion keeps it still', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const u = glowMat.uniforms, c = cars[0], fog = scene.fog.color, out = { look, G: GLOW };
+      const at = v => { c.vx = TX[c.idx] * v; c.vz = TZ[c.idx] * v; sync(1 / 60); return u.vig.value; };
+      out.still = at(0); out.cruise = at(20); out.flat = at(46);
+      out.clear = { drops: u.drops.value, haze: u.haze.value, grain: u.grain.value, moves: u.time.value > 0, tint: Math.hypot(u.hazeC.value.r - fog.r, u.hazeC.value.g - fog.g, u.hazeC.value.b - fog.b) };
+      setLook(2, 'rain'); sync(1 / 60); out.rain = u.drops.value;
+      calmView = true; out.calm = { vig: at(46), drops: u.drops.value, time: u.time.value }; calmView = false;
+      state = 'lobby'; sync(1 / 60); out.lobby = u.drops.value;
+      return out;
+    });
+    assert.deepEqual(page.errors, [], 'the grading shader compiles and draws');
+    assert.equal(r.look, 'glow');
+    assert.ok(r.clear.grain === r.G.grain && r.G.grain > 0 && r.G.grain <= .05, 'a little grain');
+    assert.ok(r.clear.haze === r.G.haze && r.clear.tint < 1e-6, 'the far haze has the colour of the horizon of the look');
+    assert.equal(r.clear.moves, true, 'the grain and the drops move');
+    assert.ok(Math.abs(r.still - r.G.vig) < 1e-6 && Math.abs(r.cruise - r.G.vig) < 1e-6, 'the corners are as they were up to cruising speed');
+    assert.ok(Math.abs(r.flat - r.G.vig - r.G.speedVig) < .02, `and darker flat out (${r.still} to ${r.flat})`);
+    assert.equal(r.clear.drops, 0, 'a dry lens in dry weather'); assert.equal(r.rain, r.G.drops, 'drops on the lens in the rain');
+    assert.deepEqual(r.calm, { vig: r.G.vig, drops: 0, time: 0 }, 'with reduced motion nothing on the lens moves and the corners stay put');
+    assert.equal(r.lobby, 0, 'no drops over the lobby');
+    await page.close();
+  });
+
   test('an open edge has a glowing rim and a strip of grit that slows a car; walls, land edges and crossroads have neither', async () => {
     const page = await race('classic', [0]);
     const r = await page.evaluate(() => {
@@ -1226,19 +1305,24 @@ test.describe('browser', { skip }, () => {
     });
   }
   test('in battle, CPU cars hunt each other down instead of spreading out round the track', async () => {
-    const page = await race('classic', [0, 1, 2, 3], 'battle', { 'lr2-battle': 120 });
-    const r = await page.evaluate(() => {
-      __game.sim(4); let near = 0, n = 0;
-      // 90 seconds: blasts throw cars apart now and then, so a shorter sample swings too much from seed to seed
-      for (let t = 0; t < 90; t += .5) { __game.sim(.5); n++;
-        // how often each car has a rival close by (the roads are a fifth bigger than when this was 12)
-        for (const c of cars) if (cars.some(o => o !== c && o.alive && Math.hypot(o.x - c.x, o.z - c.z) < 14.4)) near++; }
-      return { near: near / n / cars.length, kos: cars.reduce((s, c) => s + c.kos, 0) };
-    });
-    assert.deepEqual(page.errors, []);
-    assert.ok(r.near > .42, `cars spend ${Math.round(r.near * 100)}% of the time near a rival`);
-    assert.ok(r.kos >= 2, `${r.kos} knock-offs in a minute and a half`); // 2 to 9 from draw to draw, about 6 on average
-    await page.close();
+    // two draws: a minute and a half gives 1 to 16 knock-offs from draw to draw (about 7 on average), so one draw alone says little
+    let near = 0, kos = 0;
+    for (const seed of [12345, 1]) {
+      const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'battle', 'lr2-track': 'classic', 'lr2-battle': 120 }, seed });
+      const r = await page.evaluate(() => {
+        slots = [0, 1, 2, 3].map((car, k) => ({ src: 'cpu' + k, car, mode: 'turn' })); startMatch(); __game.sim(4); let near = 0, n = 0;
+        // 90 seconds: blasts throw cars apart now and then, so a shorter sample swings too much from seed to seed
+        for (let t = 0; t < 90; t += .5) { __game.sim(.5); n++;
+          // how often each car has a rival close by (the roads are a fifth bigger than when this was 12)
+          for (const c of cars) if (cars.some(o => o !== c && o.alive && Math.hypot(o.x - c.x, o.z - c.z) < 14.4)) near++; }
+        return { near: near / n / cars.length, kos: cars.reduce((s, c) => s + c.kos, 0) };
+      });
+      assert.deepEqual(page.errors, []);
+      near += r.near / 2; kos += r.kos;
+      await page.close();
+    }
+    assert.ok(near > .42, `cars spend ${Math.round(near * 100)}% of the time near a rival`);
+    assert.ok(kos >= 4, `${kos} knock-offs in two battles of a minute and a half`);
   });
 
   test('in battle, a car that falls again right after a respawn starts further back each time', async () => {
@@ -2194,9 +2278,11 @@ test.describe('browser', { skip }, () => {
     assert.equal(before.ctx, false, 'no AudioContext before a user gesture');
     await page.keyboard.press('Shift');
     const r = await page.evaluate(() => {
-      let t = 0, kick = 0; while (t < 900 && __game.state !== 'matchover') { __game.sim(1 / 30); __audio.tick(1 / 30); t += 1 / 30; if (!kick && __game.state === 'race') { const c = __game.cars.find(c => c.alive && !c.falling); if (c) { c.boostT = 1; kick = 1; } } } // a drift boost, which CPUs rarely build up
+      let t = 0, kick = 0, rounds = 0, was = __game.state;
+      while (t < 900 && __game.state !== 'matchover') { __game.sim(1 / 30); __audio.tick(1 / 30); t += 1 / 30; if (__game.state === 'roundover' && was === 'race') rounds++; was = __game.state;
+        if (!kick && __game.state === 'race') { const c = __game.cars.find(c => c.alive && !c.falling); if (c) { c.boostT = 1; kick = 1; } } } // a drift boost, which CPUs rarely build up
       __audio.tick(1 / 30);
-      return { state: __game.state, ctx: __audio.ctx.state, voices: __audio.voices, counts: __audio.counts };
+      return { state: __game.state, ctx: __audio.ctx.state, voices: __audio.voices, counts: __audio.counts, rounds };
     });
     assert.deepEqual(page.errors, []);
     assert.equal(r.state, 'matchover');
@@ -2204,7 +2290,8 @@ test.describe('browser', { skip }, () => {
     assert.equal(r.voices, 4, 'one engine voice per car');
     const c = r.counts, uses = Object.keys(c).filter(k => k.startsWith('use:'));
     assert.ok(c.count >= 4, 'countdown beeps and GO');
-    assert.ok((c.win || 0) + (c.nobody || 0) >= 5, 'a sting for every round');
+    // a four-car match takes three rounds at the least (6 points to 12, two at a time) and about eight on average
+    assert.ok(r.rounds >= 3 && (c.win || 0) + (c.nobody || 0) === r.rounds, `a sting for every round (${(c.win || 0) + (c.nobody || 0)} in ${r.rounds} rounds)`);
     assert.equal(c.match, 1, 'one fanfare for the match');
     for (const k of ['pickup', 'hit', 'boost', 'out']) assert.ok(c[k] > 0, `${k} played (${JSON.stringify(c)})`);
     assert.ok(uses.length >= 3, 'item sounds: ' + uses.join(', '));
