@@ -182,7 +182,7 @@ test.describe('browser', { skip }, () => {
     const r = await page.evaluate(() => {
       const [a, b] = cars, i = 100;
       place(a, i, 0); place(b, i, 0);
-      a.x = PX[i] - TX[i] * 1.5; a.z = PZ[i] - TZ[i] * 1.5; b.x = PX[i] + TX[i] * 1.5; b.z = PZ[i] + TZ[i] * 1.5;
+      a.x = PX[i] - TX[i] * 2.5; a.z = PZ[i] - TZ[i] * 2.5; b.x = PX[i] + TX[i] * 2.5; b.z = PZ[i] + TZ[i] * 2.5; // nose to nose, just touching
       a.vx = TX[i] * 20; a.vz = TZ[i] * 20; b.vx = -TX[i] * 20; b.vz = -TZ[i] * 20;
       const p = () => [a.m * a.vx + b.m * b.vx, a.m * a.vz + b.m * b.vz], before = p();
       collide(a, b);
@@ -200,7 +200,7 @@ test.describe('browser', { skip }, () => {
     const r = await page.evaluate(() => {
       const [a, b] = cars, i = 100;
       place(a, i, 0); place(b, i, 0);
-      a.x = PX[i] - TX[i] * 1.5; a.z = PZ[i] - TZ[i] * 1.5; b.x = PX[i] + TX[i] * 1.5; b.z = PZ[i] + TZ[i] * 1.5;
+      a.x = PX[i] - TX[i] * 2.4; a.z = PZ[i] - TZ[i] * 2.4; b.x = PX[i] + TX[i] * 2.4; b.z = PZ[i] + TZ[i] * 2.4; // nose to nose, just touching
       a.vx = TX[i] * 20; a.vz = TZ[i] * 20; b.vx = -TX[i] * 20; b.vz = -TZ[i] * 20;
       collide(a, b);
       return { apart: (b.vx - a.vx) * TX[i] + (b.vz - a.vz) * TZ[i], dA: Math.hypot(a.vx - TX[i] * 20, a.vz - TZ[i] * 20), dB: Math.hypot(b.vx + TX[i] * 20, b.vz + TZ[i] * 20), ma: a.m, mb: b.m, F: FEEL };
@@ -244,11 +244,12 @@ test.describe('browser', { skip }, () => {
     for (const k of ['race off', 'cup off', 'practice off']) {
       assert.deepEqual([...new Set(r[k].drive)], [r.even], `${k}: every car drives on the one row`);
       assert.equal(r[k].ids, 'rally dart hauler slider', `${k}: the looks stay`);
-      assert.equal(new Set(r[k].size).size, 4, `${k}: each car keeps the size of its own body`);
+      assert.equal(new Set(r[k].size).size, 1, `${k}: and has the one collider, whatever its body`);
       assert.equal(r[k].boost, false, `${k}: a drift earns no boost`);
     }
     for (const k of ['race on', 'practice on', 'battle off']) {
       assert.equal(new Set(r[k].drive).size, 4, `${k}: each car has its own row`);
+      assert.equal(new Set(r[k].size).size, 4, `${k}: and the collider of its own body`);
       assert.equal(r[k].boost, true, `${k}: a drift earns a boost`);
     }
     assert.equal(r['trial off'].ids, 'hauler'); assert.notEqual(r['trial off'].drive[0], r.even, 'a time trial runs the car on its own row');
@@ -257,6 +258,65 @@ test.describe('browser', { skip }, () => {
     assert.match(r.cardEven, /Same car for everyone/); assert.equal(r.barsEven, 0);
     assert.equal(r.barsOwn, 5, 'with Extras the card shows the five bars'); assert.equal(r.barsBattle, 5, 'battle always does');
     assert.ok(r.extrasInPractice && !r.extrasInBattle, 'the Extras button shows in practice, not in battle');
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('the four cars have the proportions of real cars, a collider that fits the body, and paint that mirrors the sky of the look', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-track': 'classic', 'lr2-extras': 'on' } });
+    const r = await page.evaluate(() => {
+      const out = { cars: SPECS.map(S => { const B = CAR_BLUEPRINTS[S.id], C = B.chassis, z0 = C.top[0][0], z1 = C.top[C.top.length - 1][0], hw = Math.max(...C.width.map(w => w[1]));
+        return { id: S.id, L: z1 - z0, W: 2 * hw, H: Math.max(...B.cabin.stations.map(q => q[1] || 0)), wheel: Math.max(...B.wheels.map(w => w[2])), inside: B.wheels.every(w => Math.abs(w[0]) + w[3] / 2 <= hw + (C.flare || 0) + .08),
+          fitL: Math.abs(S.len + S.rad - (z1 - z0) / 2), fitW: Math.abs(S.rad - hw), mid: -(z0 + z1) / 2, loose: [...new Set(B.parts.filter(p => p.loose).map(p => p.loose))].sort().join() }; }) };
+      slots = [0, 1, 2, 3].map((car, k) => ({ src: 'cpu' + k, car, mode: 'turn' })); gameMode = 'race'; startMatch();
+      out.circles = cars.map(c => c.circles.join()); out.own = cars.map(c => [c.spec.len, c.cr].join());
+      toLobby(); extraId = 'off'; startMatch(); out.even = [...new Set(cars.map(c => [c.spec.len, c.cr, c.circles.length].join()))]; out.EVEN = [EVEN.len, EVEN.rad, 3].join();
+      // the paint: its three sky tones are the look's own, by day and by night, and a car's own copy of the material keeps the coat
+      const tones = () => ['uSkyH', 'uSkyM', 'uSkyZ'].map(k => paintU[k].value.getHex());
+      setTheme('valley/day/clear'); const day = tones(), want = TH.sky.map(c => srgb(c).getHex()); setTheme('valley/night/clear'); const night = tones();
+      const m = cars[0].mesh.mats.find(q => q.onBeforeCompile && q.customProgramCacheKey && q.customProgramCacheKey() === 'gloss');
+      out.paint = { day: day.join() === want.join(), differs: day.join() !== night.join(), darker: new THREE.Color(night[2]).r + new THREE.Color(night[2]).g + new THREE.Color(night[2]).b < new THREE.Color(day[2]).r + new THREE.Color(day[2]).g + new THREE.Color(day[2]).b, coat: !!m };
+      setTheme('day'); let now = performance.now(); frame(now); frame(now + 16);
+      return out;
+    });
+    for (const c of r.cars) {
+      assert.ok(c.L > 4.4 && c.L < 5.7 && c.W > 1.9 && c.W < 2.3, `${c.id} is ${c.L.toFixed(1)} long and ${c.W.toFixed(1)} wide`);
+      assert.ok(c.L / c.W > 2.1 && c.L / c.W < 2.8, `${c.id}: ${(c.L / c.W).toFixed(2)} times as long as wide, like a real car`);
+      assert.ok(c.H > 1.2 && c.H < 2.1 && c.H < c.W, `${c.id} is ${c.H.toFixed(2)} tall, lower than it is wide`);
+      assert.ok(c.wheel < .55 && c.wheel > .3 && c.inside, `${c.id}: wheels of ${c.wheel} inside the arches`);
+      assert.ok(c.fitL < .35 && c.fitW < .15 && Math.abs(c.mid) < .12, `${c.id}: its collider is within ${c.fitL.toFixed(2)} of the body's length and ${c.fitW.toFixed(2)} of its width`);
+      assert.ok(c.loose.length > 0, `${c.id} has parts that can come off (${c.loose})`);
+    }
+    assert.ok(r.circles.every(q => q.split(',').length === 3 && +q.split(',')[1] === 0), 'three circles along each car, so nothing slips in between the ends');
+    assert.equal(new Set(r.own).size, 4, 'with Extras each car has the collider of its own body'); assert.deepEqual(r.even, [r.EVEN], 'without, all four share one');
+    assert.deepEqual(r.paint, { day: true, differs: true, darker: true, coat: true }, 'the paint mirrors the sky of the look, and each car keeps the coat');
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('damage shows: a battered engine smokes, the parts at the end that was hit come off and tumble away, and a fresh round puts them back', async () => {
+    const page = await race('classic', [3, 0]);
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const c = cars[0], m = c.mesh, out = { D: DMG }, hit = (dir, hard) => { bodyHit(c, c.x + Math.sin(c.h) * 2.4 * dir, c.z + Math.cos(c.h) * 2.4 * dir, hard); sync(1 / 60); };
+      const smoke = () => { let n = 0; const was = puff; puff = (...a) => { n++; return was(...a); }; for (let k = 0; k < 24; k++) sync(1 / 60); puff = was; return n; }; // puffs made in 0.4 s (a few come from tyres and the other car)
+      const gone = () => m.loose.filter(p => !p.visible).map(p => p.userData.loose).sort().join();
+      c.vx = c.vz = 0; m.pipes = null; cars[1].mesh.pipes = null; // no exhaust puffs
+      out.fresh = { loose: m.loose.map(p => p.userData.loose).sort().join(), gone: gone(), smoke: smoke() };
+      hit(-1, 10); out.tap = { crumple: m.crumple, gone: gone(), smoke: smoke() };                 // a light knock on the tail
+      hit(-1, 30); out.rear = { crumple: m.crumple, rear: m.dmg.rear, front: m.dmg.front, gone: gone(), flying: flying.length, smoke: smoke() };
+      hit(1, 30); out.front = { crumple: m.crumple, gone: gone(), flying: flying.length };
+      for (let k = 0; k < 140; k++) updateFx(1 / 60); out.landed = flying.length;
+      resetLook(c); out.reset = { crumple: m.crumple, gone: gone(), dmg: m.dmg.front + m.dmg.rear };
+      return out;
+    });
+    assert.equal(r.fresh.loose, 'front,rear'); assert.equal(r.fresh.gone, '', 'a whole car has all its parts');
+    assert.ok(r.tap.crumple < r.D.smoke && r.tap.gone === '' && r.tap.smoke <= r.fresh.smoke + 1, `a light knock dents and nothing more (${r.fresh.smoke} puffs before, ${r.tap.smoke} after)`);
+    assert.ok(r.rear.rear >= r.D.off && r.rear.front === 0 && r.rear.gone === 'rear' && r.rear.flying >= 1, 'a hard hit on the tail knocks the rear part off, and only that');
+    assert.ok(r.rear.crumple >= r.D.smoke && r.rear.smoke > r.fresh.smoke + 3, `and the engine smokes (${r.rear.smoke} puffs)`);
+    assert.ok(r.front.gone === 'front,rear' && r.front.flying >= 2, 'a hard hit on the nose takes the front part too');
+    assert.equal(r.landed, 0, 'the parts that flew off are gone after a moment');
+    assert.deepEqual(r.reset, { crumple: 0, gone: '', dmg: 0 }, 'a fresh car is whole again');
     assert.deepEqual(page.errors, []);
     await page.close();
   });

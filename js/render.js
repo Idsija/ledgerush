@@ -178,6 +178,8 @@ function sync(dt){
     if(m.spring){m.spring.visible=c.springT>0;if(c.springT>0){const p=1-c.springT/.38;m.spring.scale.set(1,.4+Math.sin(p*Math.PI)*1.5,1)}}
     if(!c.alive||c.falling||c.y-c.gy>.15){c.skL=c.skR=null;continue}
     const fx=Math.sin(c.h),fz=Math.cos(c.h),rx=-fz,rz=fx,S=c.spec,bk=S.len+.45,sd=S.rad-.05;
+    if(m.crumple>=DMG.smoke&&!m.phased&&state!=='lobby'&&!c.crashed&&Math.random()<dt*(5+20*m.crumple)){ // a damaged engine smokes, more and darker the worse it is
+      const z=m.size[1]*.6;puff(c.x+fx*z+(Math.random()-.5)*.7,c.gy+1.2,c.z+fz*z+(Math.random()-.5)*.7,m.crumple>=DMG.black?0x2b2622:0x9a958c,c.vx*.3+(Math.random()-.5)*1.5,2.4+Math.random()*1.6,c.vz*.3+(Math.random()-.5)*1.5,.8+m.crumple*.6,.5+Math.random()*.4,0)}
     if(m.pipes&&!m.phased&&state!=='lobby'){ // exhaust: lazy puffs at idle, a dark stream on the throttle
       const hot=m.acc>12;m.puffT-=dt*(hot?15:Math.abs(c.vf)<3?3.5:1.2);
       if(m.puffT<=0){m.puffT=.7+Math.random()*.6;const p=m.pipes[Math.random()*m.pipes.length|0];

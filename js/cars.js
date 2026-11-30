@@ -88,8 +88,8 @@ function foldBody(body,keep){
 function carMesh(id,color){
   const root=new THREE.Group(),rig=new THREE.Group(),body=new THREE.Group();root.add(rig);rig.add(body);
   // the car is built from its blueprint (js/blueprints.js) by js/carbuild.js; the theme picks the materials
-  const{B,brakes,M}=buildCar(id,color,body),wheels=[],front=[],pivots=[];
-  const keep=brakes.slice(),panels=foldBody(body,keep);
+  const{B,brakes,loose,M}=buildCar(id,color,body),wheels=[],front=[],pivots=[];
+  const keep=brakes.concat(loose),panels=foldBody(body,keep);
   for(const[x,z,r,wd]of B.wheels){
     const piv=new THREE.Group();piv.position.set(x,r,z);rig.add(piv);
     const{w,brake}=buildWheel(B,M);w.scale.set(wd,r,r);brake.scale.set(wd,r,r);piv.add(w,brake);
@@ -111,13 +111,19 @@ function carMesh(id,color){
   const ripple=new THREE.Mesh(splashRingGeo,splashRingM);ripple.position.y=.06;ripple.visible=false;root.add(ripple);
   scene.add(root);
   return{root,rig,body,wheels,front,pivots,ride:B.ride,brakes,shield,spring,contact,scorch,flames,ripple,
-    panels,pipes,size,hits:0,crumple:0,acc:0,pvf:0,jolt:0,puffT:0,sil,silOn:false,mats:[...own.values()],tailIdle:mine(tailIdleM),tailBrake:mine(tailBrakeM)};
+    panels,pipes,size,loose,dmg:{front:0,rear:0},shed:{front:false,rear:false},hits:0,crumple:0,acc:0,pvf:0,jolt:0,puffT:0,sil,silOn:false,mats:[...own.values()],tailIdle:mine(tailIdleM),tailBrake:mine(tailBrakeM)};
 }
 function disposeCar(m){if(!m||!m.panels)return;for(const mt of m.mats)mt.dispose();for(const p of m.panels)p.geometry.dispose();m.contact.geometry.dispose()}
 // crumple the folded paper body in toward a hit that came from local direction angle a (0 = nose), strength k 0..1
 const crinkle=(x,y,z)=>{const h=Math.sin(x*12.9898+y*78.233+z*37.719)*43758.5453;return(h-Math.floor(h))*2-1};
+// Damage shows. DMG.smoke: from this much crumple (of 1) the engine smokes, more and darker the worse it is. DMG.off:
+// when the knocks an end of the car has taken add up to this, the parts marked loose there (a bumper, a wing, a
+// tailgate; js/blueprints.js) come off and tumble away. Each end counts its own knocks, by where they landed.
+const DMG={smoke:.2,black:.6,off:.35};
 function dentCar(m,a,k){
   if(!m.panels||m.crumple>=1||k<=0)return;k=Math.min(k,1-m.crumple);m.crumple+=k;
+  {const zone=Math.cos(a)>0?'front':'rear';m.dmg[zone]+=k;if(m.dmg[zone]>=DMG.off&&!m.shed[zone]){m.shed[zone]=true;
+    for(const p of m.loose)if(p.userData.loose===zone&&p.visible){p.visible=false;if(typeof flyPart==='function')flyPart(p,zone==='front'?1:-1)}}}
   const lx=Math.sin(a),lz=Math.cos(a),[hw,hd]=m.size,px=lx*hw,pz=lz*hd,R=1.5,amt=.7*k;
   for(const p of m.panels){const at=p.geometry.attributes.position,v=at.array,r=p.geometry.userData.rest;
     for(let i=0;i<v.length;i+=3){const x=r[i],y=r[i+1],z=r[i+2],d=Math.hypot(x-px,z-pz);if(d>=R)continue;
@@ -125,7 +131,7 @@ function dentCar(m,a,k){
     at.needsUpdate=true}
   m.jolt=Math.max(m.jolt,.15+k*.5);
 }
-function undentCar(m){if(!m.panels||!m.crumple)return;m.crumple=0;
+function undentCar(m){if(!m.panels||!m.crumple)return;m.crumple=0;m.dmg.front=m.dmg.rear=0;m.shed.front=m.shed.rear=false;for(const p of m.loose)p.visible=true;
   for(const p of m.panels){const at=p.geometry.attributes.position;at.array.set(p.geometry.userData.rest);at.needsUpdate=true}}
 // host side: remember where a hard knock landed on a car so every device can crumple it the same way
 function bodyHit(b,px,pz,hard){
