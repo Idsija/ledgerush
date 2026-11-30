@@ -66,7 +66,7 @@ function buildTrack(T){
   const pt=(i,o,y=0)=>[PX[i]+NX[i]*o,y+PY[i]+yDeck[i],PZ[i]+NZ[i]*o];
   const UP=[0,1,0],DOWN=[0,-1,0];
   // the deck's two bands and its centre dashes, by what the road is made of at each sample (surfAt in js/core.js)
-  const DECK={dry:[0x343a41,0x2e343b,0xf0e9d8],wet:[0x252a30,0x1f2429,0xf0e9d8],snow:[0xe3e9ee,0xd6dee5,0x8aa1b4],ice:[0xb4d2e4,0xa3c5da,0x4f86ad]},deck=i=>DECK[surfAt(i).id]||DECK.dry;
+  const DECK={dry:[0x343a41,0x2e343b,0xf0e9d8],wet:[0x252a30,0x1f2429,0xf0e9d8],snow:[0xe3e9ee,0xd6dee5,0x8aa1b4],ice:[0x9fc6de,0x92bbd5,0x3f78a3]},deck=i=>DECK[surfAt(i).id]||DECK.dry;
   const TRIM_TOP=0xdcb47e,TRIM_SIDE=0xc79960,TRIM_BOT=0x966d3d,RAIL_SIDE=0xc89b62,RAIL_TOP=0xe4c28f,CURB_R=0xd93c2e,CURB_W=0xf6efe0;
   for(let i=0;i<N;i++){
     const j=(i+1)%N,hi=HW[i],hj=HW[j];
