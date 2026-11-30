@@ -259,6 +259,14 @@ function botDrive(c){
       }
     }
   }
+  // ---- a row of pickups ahead and nothing in hand: move over for the one that takes the least change of line ----
+  if(dodge===null&&!c.item&&!ramming&&!cutting&&!cutSet&&!leaping&&state==='race'){
+    let best=null,bd=1e9;
+    for(const p of pickups){if(p.t>0||Math.abs(p.y-c.gy)>2)continue;
+      const g=w(p.i-i);if(g<3||g>35||Math.abs(p.lat)>P.lim[p.i])continue; // 4 to 45 m up the road, and not out by an open edge
+      const d=Math.abs(p.lat-(P.off[p.i]+ai.bias));if(d<bd){bd=d;best=p}}
+    if(best){dodge=best.lat;dodgeAl=w(best.i-i)*SPACING}
+  }
   if(dodge!==null)want=dodge;
   want=clamp(want,-P.lim[i]-.6,P.lim[i]+.6);
   ai.bias+=(want-P.off[i]-ai.bias)*Math.min(1,STEP*(dodge!==null?8:2));
@@ -339,6 +347,8 @@ function botWantsItem(c,P,L,V){
   const open=k=>{const o=cars[k];if(!o)return false;const i=o.idx,l=(o.x-PX[i])*NX[i]+(o.z-PZ[i])*NZ[i];return!SAFE[i]&&HW[i]-Math.abs(l)<3.5};
   // nothing to brake for over the next stretch: a boost is not wasted
   let clear=true;for(let k=0;k<45;k+=3)if(V[w(c.idx+k)]<c.spec.maxV*.9){clear=false;break}
+  // a bend is coming, or the car is in one: where what is dropped behind does most harm
+  let corner=false;for(let k=0;k<14;k+=2)if(V[w(c.idx+k)]<c.spec.maxV*SURF.top*.92){corner=true;break}
   const inLane=(x,z,r)=>{const dx=x-c.x,dz=z-c.z,al=dx*fx+dz*fz,lt=Math.abs(-dx*fz+dz*fx);return al>2&&al<12&&lt<r+1.5};
   const blocked=hazards.some(h=>!h.dead&&inLane(h.x,h.z,h.r))||crates.some(b=>b.alive&&!b.falling&&inLane(b.x,b.z,1.2));
   // scattergun: a rival right beside you, best when it is near an open edge
@@ -350,14 +360,15 @@ function botWantsItem(c,P,L,V){
     case'hook':{let t=null;for(const o of rivals){const g=w(o.idx-c.idx);if(g>12&&g*SPACING<HOOK.reach*.9&&Math.abs(o.y-c.y)<4&&!(o.shieldT>0))t=o}
       return(!!t&&(clear||battle||leader!==c))||held>10}
     case'scatter':return beside()||held>9;
-    case'oil':return behind(2,24,4.5)||held>7;
-    case'mine':return behind(2,30,5)||held>7;
+    // what goes out of the back waits for a rival close behind and a bend to catch it in
+    case'oil':return(corner&&behind(2,24,4.5))||held>9;
+    case'mine':return(corner&&behind(2,30,5))||held>9;
     // the guns wait for their laser sight to lock on
     case'gun':return!!lockOn(c,'gun')||held>8;
     case'missile':{const t=lockOn(c,'missile')||(held>4&&pickRival(c));return!!t&&!(t.shieldT>0)}
     case'mortar':return!!rivalAhead(c,20,80)||held>(battle?5:9);
     case'flame':return behind(1,FLAME.range*.85,3.5)||held>8;
-    case'drum':return behind(8,28,7)||held>7;
+    case'drum':return(corner&&behind(8,28,7))||held>9;
     // a flash: with rivals close, best when one of them is near an open edge
     case'flash':return rivals.some(o=>rel(o).d<45&&(battle||open(cars.indexOf(o))))||held>6;
     case'strike':return false; // only knocked-out cars get one (updateStrikes)

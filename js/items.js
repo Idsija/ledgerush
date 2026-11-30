@@ -62,7 +62,7 @@ function detonateMine(h){
 // the chances of each power-up from a pickup. race: classic and grand prix. battle and solo (a car alone) are their own
 // tables; lead and chase are what helps a leader or a chaser most (rollItem), and race is those two together.
 const ROLL={
-  solo:  {hook:2,gun:3,mortar:2,mine:2,oil:1,shield:1,scatter:2},
+  solo:  {hook:2,gun:3,mortar:2,shield:1,scatter:2}, // nothing that is left lying on the road: alone, it only catches the car that laid it
   battle:{gun:3,mine:2,scatter:3,mortar:2,missile:2,oil:2,hook:1,shield:2,flame:2,drum:2,flash:1},
   lead:  {oil:3,mine:3,drum:3,flame:2,shield:2,gun:1,scatter:2,flash:2},
   chase: {hook:2,missile:3,gun:3,mortar:3,scatter:2,shield:1,flash:2,flame:1,mine:1,oil:1}};

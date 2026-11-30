@@ -1771,6 +1771,37 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('a CPU driver with empty hands moves over for a pickup in the row ahead, one that holds something drives on, and what goes out of the back waits for a bend with a rival close behind', async () => {
+    const page = await race('pier', [0, 0], 'race', { 'lr2-cpu': 'hard', 'lr2-theme': 'day' });
+    const r = await page.evaluate(() => {
+      __game.sim(3.2); const [a, b] = cars, out = {};
+      // a row with straight road before it
+      const row = pickups.filter(p => p.row === pickups.find(q => { for (let d = -60; d <= 5; d++) if (Math.abs(TX[wrapI(q.i + d)] - TX[q.i]) > .01) return false; return true; }).row), i = row[0].i;
+      const run = held => { for (const p of pickups) { p.t = 0; p.bumpT = 0; } place(a, i - 45, .1, 0); a.vx = TX[a.idx] * 30; a.vz = TZ[a.idx] * 30; a.item = null; if (held) giveItem(a, held); a.botItemT = 99; place(b, i + 60, 0, 0);
+        let lat = 0; for (let t = 0; t < 2.2 && a.idx !== i; t += STEP) { update(STEP); if (wrapI(i - a.idx) < 4) lat = (a.x - PX[a.idx]) * NX[a.idx] + (a.z - PZ[a.idx]) * NZ[a.idx]; }
+        for (let t = 0; t < .4; t += STEP) update(STEP);
+        return { lat, item: a.item, taken: row.filter(p => p.t > 0).map(p => +p.lat.toFixed(1)) }; };
+      out.lats = row.map(p => +p.lat.toFixed(1)); out.empty = run(null); out.full = run('mine');
+      // mines in hand, a rival ten metres behind: on a straight it waits, before a bend it drops one
+      const P = planNow(), L = BOTLEVEL.hard, V = speedsFor(P, a.spec, L), fast = k => V[wrapI(k)] >= a.spec.maxV * SURF.top * .92;
+      let st = -1, bend = -1; for (let k = 0; k < N && (st < 0 || bend < 0); k++) { let all = true; for (let d = 0; d < 30; d += 2) if (!fast(k + d)) all = false; if (all && st < 0) st = k; if (fast(k) && fast(k + 2) && !fast(k + 10) && bend < 0) bend = k; }
+      const rnd = Math.random; Math.random = () => 0;
+      const wants = (k, item, held) => { place(a, k, 0, 0); place(b, k - Math.round(10 / SPACING), 0, 0); a.item = item; a.ammo = 2; a.used = false; a.botItemT = -held; return botWantsItem(a, P, L, V); };
+      out.rear = { found: st >= 0 && bend >= 0, straight: ['mine', 'oil', 'drum'].map(k => wants(st, k, 1)), bend: ['mine', 'oil', 'drum'].map(k => wants(bend, k, 1)), late: wants(st, 'mine', 9.5) };
+      Math.random = rnd;
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.empty.item && r.empty.taken.length === 1, `with empty hands it takes one of the row (${JSON.stringify(r.empty)}, row at ${r.lats})`);
+    assert.ok(Math.abs(r.empty.lat - r.empty.taken[0]) < 1.6, `it drove across to the one it took (${JSON.stringify(r.empty)}, row at ${r.lats})`);
+    assert.ok(r.full.item === 'mine' && r.full.taken.length === 0, 'with its hands full it takes none');
+    assert.ok(r.rear.found, 'the pier has a straight and a bend');
+    assert.deepEqual(r.rear.straight, [false, false, false], 'on a straight, mines, oil and barrels wait');
+    assert.deepEqual(r.rear.bend, [true, true, true], 'before a bend, with a rival close behind, they go');
+    assert.equal(r.rear.late, true, 'and after long enough they go anyway');
+    await page.close();
+  });
+
   test('CPU drivers use every weapon in a battle, and nothing breaks', async () => {
     const page = await race('switchback', [0, 1, 2, 3], 'battle', { 'lr2-battle': 120, 'lr2-cpu': 'hard' });
     const r = await page.evaluate(() => {
