@@ -1511,6 +1511,71 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('pickups stand in rows of four across the road, three or four rows a lap, each of the four a different item, clear of crossings, and the same on every device', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'race', 'lr2-theme': 'day' } });
+    const r = await page.evaluate(() => {
+      const out = {};
+      for (const id of [...Object.keys(TRACKS), 'random']) {
+        trackMode = id; rollTrack();
+        const rows = {}; for (const p of pickups) (rows[p.row] = rows[p.row] || []).push(p);
+        const spots = pickups.map(p => [p.x, p.z].map(v => v.toFixed(3)).join()).join(';'); setupProps();
+        const R = Object.values(rows), at = R.map(q => q[0].i).sort((a, b) => a - b), gaps = at.map((i, k) => ((at[(k + 1) % at.length] - i + N) % N || N) * SPACING);
+        out[id] = { lap: Math.round(N * SPACING), n: pickups.length, rows: R.length,
+          four: R.every(q => q.length === 4 && q.every(p => p.i === q[0].i) && new Set(q.map(p => p.k)).size === 4),
+          across: Math.min(...R.map(q => (q[3].lat - q[0].lat) / (2 * HW[q[0].i]))), // share of the road's width a row spans
+          edge: Math.min(...R.map(q => Math.min(HW[q[0].i] + q[0].lat, HW[q[0].i] - q[3].lat))), // metres from the outer ones to the edge
+          apart: Math.min(...R.map(q => q[1].lat - q[0].lat)), gap: Math.min(...gaps),
+          clear: pickups.every(p => !CROSS[p.i] && !nearCrossing(p.x, p.z, 14)), same: spots === pickups.map(p => [p.x, p.z].map(v => v.toFixed(3)).join()).join(';') };
+      }
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    for (const [id, v] of Object.entries(r)) {
+      assert.ok(v.rows >= 3 && v.rows <= 4 && v.n === v.rows * 4, `${id}: ${v.rows} rows on a ${v.lap} m lap`);
+      assert.ok(v.four, `${id}: every row is four different items side by side`);
+      assert.ok(v.across > .55 && v.edge >= 1.39 && v.edge < 2.6 && v.apart > 2.5, `${id}: a row spans ${(v.across * 100).toFixed(0)}% of the road, ${v.edge.toFixed(1)} m in from the edge, ${v.apart.toFixed(1)} m apart`);
+      assert.ok(v.gap > 150, `${id}: rows are at least ${v.gap.toFixed(0)} m apart`);
+      assert.ok(v.clear && v.same, `${id}: clear of crossings, and placed the same way every time`);
+    }
+    await page.close();
+  });
+
+  test('a pickup goes to the empty-handed car that drives through it and is back 20 seconds later; a car that already holds something only knocks it; its name shows for everyone; no Oil while a slick lies, and no Shield or Grapple without Extras', async () => {
+    const page = await race('classic', [0, 1], 'race', { 'lr2-theme': 'day' });
+    const r = await page.evaluate(() => {
+      __game.sim(3.5); readInput = () => ({ thr: 0, steer: 0, hb: false, item: false });
+      const [a, b] = cars, stepItems = sec => { for (let t = 0; t < sec; t += STEP) updateItems(STEP); }, on = (c, p) => { place(c, p.i, p.lat / HW[p.i]); c.vx = c.vz = 0; };
+      // a row that stands on the starting grid is not there when the round starts
+      const onGrid = o => { const d = ((o.i - lastBase) % N + N) % N; return d > N - 15 || d < 22; }, out = { grid: 0, gridOk: true };
+      for (const k of [0, 4, 8]) { startRound(pickups[k].i + 8); out.grid = Math.max(out.grid, pickups.filter(onGrid).length); out.gridOk = out.gridOk && pickups.every(o => onGrid(o) === o.t > 0); }
+      startRound(0); __game.sim(3.5);
+      const row = pickups.filter(p => p.t <= 0 && p.row === pickups.find(q => q.t <= 0).row), [p, q] = row; out.rowLive = row.length;
+      place(b, p.i + 150, 0); giveItem(b, 'mine'); const want = p.k;
+      on(a, p); stepItems(STEP);
+      out.take = { got: a.item === want, ammo: a.ammo === ammoOf(want), gone: p.t > 19.9 && !p.mesh.visible, call: calls.some(c => c.t > 0 && c.m.visible && c.m.material.map === callTex[want]) };
+      on(b, q); stepItems(STEP); out.bump = { kept: b.item, there: q.t <= 0, hop: q.bumpT > 0 }; stepItems(.2); out.hopped = q.mesh.position.y - (q.y + 1.6) > .5;
+      on(a, q); stepItems(STEP); out.full = { item: a.item === want, there: q.t <= 0 }; // hands full: the second one stays
+      place(a, p.i + 150, .3); place(b, p.i + 150, -.3); stepItems(GEM.call); updateFx(GEM.call * .8); const fading = calls.some(c => c.t > 0 && c.m.material.opacity < 1); updateFx(GEM.call * .3); out.callGone = fading && calls.every(c => c.t <= 0 && !c.m.visible);
+      stepItems(19.5 - GEM.call); out.notYet = p.t > 0; stepItems(.5); out.back = p.t <= 0 && p.mesh.visible && row.filter(o => o !== p && o.t <= 0).every(o => o.k !== p.k);
+      const roll = () => { const seen = new Set(); for (let n = 0; n < 500; n++) seen.add(rollPickup(null)); return [...seen].sort().join(); };
+      out.plain = roll(); hazards.push({ k: 0, dead: false, life: 9, hits: 0, arm: 0, x: 1e4, z: 1e4, y: 0, r: 1, mesh: oilMesh() }); out.slick = roll(); clearItems();
+      EXTRA = EXTRASETS.on; out.extras = roll(); EXTRA = EXTRASETS.off; battle = true; out.battle = roll(); battle = false;
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.gridOk && r.grid === 4 && r.rowLive === 4, `a row on the starting grid is not there at the start of a round, the others are (${r.grid} held back)`);
+    assert.deepEqual(r.take, { got: true, ammo: true, gone: true, call: true }, 'the car gets what the pickup showed, with its ammo, and the name shows over the spot');
+    assert.deepEqual(r.bump, { kept: 'mine', there: true, hop: true }, 'a car that holds something cannot take another'); assert.ok(r.hopped, 'the pickup it ran into hops');
+    assert.deepEqual(r.full, { item: true, there: true });
+    assert.ok(r.callGone, 'the name is gone after a second');
+    assert.ok(r.notYet && r.back, 'back after 20 seconds, with an item none of its row has');
+    assert.equal(r.plain, 'drum,flame,flash,gun,mine,missile,mortar,oil,scatter', 'classic offers the nine Mashed weapons');
+    assert.equal(r.slick, 'drum,flame,flash,gun,mine,missile,mortar,scatter', 'no Oil while a slick lies on the road');
+    assert.equal(r.extras, 'drum,flame,flash,gun,hook,mine,missile,mortar,oil,scatter,shield', 'the Shield and the Grapple come with Extras');
+    assert.equal(r.battle, 'drum,flame,flash,gun,hook,mine,missile,mortar,oil,scatter,shield', 'and battle keeps them');
+    await page.close();
+  });
+
   test('the Drop key throws away what a car holds, unused; every keyboard layout has one, a guest can send it, and a saved key that clashes leaves it unset', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'practice', 'lr2-track': 'classic' } });
     const r = await page.evaluate(() => {

@@ -57,21 +57,25 @@ function blast(x,y,z,R,pow,owner,kind){
 }
 function detonateMine(h){
   if(h.dead)return;
-  h.dead=true;scene.remove(h.mesh);emit('mine',h.x,h.z);blast(h.x,h.y,h.z,MINE.R,1,h.owner,'mine');
+  h.dead=true;scene.remove(h.mesh);emit('mine',h.x,h.z,MINE.R);blast(h.x,h.y,h.z,MINE.R,1,h.owner,'mine');
 }
-// the chances of each power-up from a gem: what helps depends on where you are
+// the chances of each power-up from a pickup. race: classic and grand prix. battle and solo (a car alone) are their own
+// tables; lead and chase are what helps a leader or a chaser most (rollItem), and race is those two together.
 const ROLL={
   solo:  {hook:2,gun:3,mortar:2,mine:2,oil:1,shield:1,scatter:2},
   battle:{gun:3,mine:2,scatter:3,mortar:2,missile:2,oil:2,hook:1,shield:2,flame:2,drum:2,flash:1},
   lead:  {oil:3,mine:3,drum:3,flame:2,shield:2,gun:1,scatter:2,flash:2},
   chase: {hook:2,missile:3,gun:3,mortar:3,scatter:2,shield:1,flash:2,flame:1,mine:1,oil:1}};
-// what a pickup on the road holds is settled when it appears, so you can see it and choose: in battle the battle odds,
-// in a race the leader's and the chasers' odds together (anyone may reach it first). Of a pair side by side, the two differ.
+ROLL.race={};for(const t of[ROLL.lead,ROLL.chase])for(const k in t)ROLL.race[k]=(ROLL.race[k]||0)+t[k];
+// What a pickup holds is settled when it appears, so you can see it and choose. The four of a row always differ.
+// No Oil while a slick still lies on the road. The Shield and the Grapple are Ledge Rush's own: in classic and grand
+// prix they only turn up with the Extras house rule on.
 function rollPickup(p){
-  const live=cars.filter(k=>k.alive&&!k.falling),w=live.length<2&&cars.length<2?ROLL.solo:battle?ROLL.battle:{};
-  if(!battle&&!(live.length<2&&cars.length<2))for(const t of[ROLL.lead,ROLL.chase])for(const k in t)w[k]=(w[k]||0)+t[k];
-  const other=p&&p.twin&&p.twin.k;let tot=0;for(const k in w)if(k!==other&&ITEMS[k])tot+=w[k];let r=Math.random()*tot;
-  for(const k in w){if(k===other||!ITEMS[k])continue;r-=w[k];if(r<=0)return k}return Object.keys(w).find(k=>k!==other&&ITEMS[k])||'gun';
+  const alone=cars.length<2&&cars.filter(k=>k.alive&&!k.falling).length<2,w=alone?ROLL.solo:battle?ROLL.battle:ROLL.race;
+  const slick=hazards.some(h=>h.k===0&&!h.dead),plain=!battle&&!practice&&!alone&&!EXTRA.on;
+  const out=k=>!ITEMS[k]||(k==='oil'&&slick)||(plain&&(k==='shield'||k==='hook'))||(p&&pickups.some(q=>q!==p&&q.row===p.row&&q.t<=0&&q.k===k));
+  let tot=0;for(const k in w)if(!out(k))tot+=w[k];let r=Math.random()*tot;
+  for(const k in w){if(out(k))continue;r-=w[k];if(r<=0)return k}return Object.keys(w).find(k=>!out(k))||'gun';
 }
 // give pickup p power-up k, with that power-up's badge
 function setPickup(p,k){
@@ -290,20 +294,29 @@ function updateShot(s,dt){
   if(s.dead){scene.remove(s.mesh);return}
   s.mesh.position.set(s.x,s.y,s.z);s.mesh.rotation.y=Math.atan2(s.vx,s.vz);
 }
-// Pickups: a car with empty hands takes one within `take` metres, and one within `pull` metres drifts toward it, so
-// you need not drive right over it; a gem comes back `respawn` seconds after it is taken
-const GEM={take:3.5,pull:7,speed:16,respawn:5,every:32}; // every: road samples (SPACING m each) per gem spot
+// Pickups stand in rows of four across the road, one row every `row` metres or so, each of the four a different item, so
+// every car can have one and picks which. A car with empty hands takes the one it drives through (within `take`
+// metres); a car that already holds something only knocks it: it hops. A taken pickup is back after `respawn` seconds.
+// open, wall: how far in from an open edge, or from a wall or a land edge, the outer two stand. call: seconds the
+// item's name shows where it was taken.
+const GEM={take:2.6,respawn:20,row:300,open:2.5,wall:1.4,clear:14,bump:.35,call:1};
+// where pickup p floats: it bobs, turns, and hops when a car that cannot take it runs into it
+function pickupPose(p,dt){
+  if(p.bumpT>0)p.bumpT-=dt;
+  p.mesh.rotation.y+=dt*2.2;
+  p.mesh.position.set(p.x,p.y+1.6+Math.sin(roundTime*3+p.i+p.n)*.25+(p.bumpT>0?Math.sin(Math.PI*(1-p.bumpT/GEM.bump))*.9:0),p.z);
+}
 function updateItems(dt){
-  for(const p of pickups){ // pickups come back a few seconds after being taken, with a new power-up
-    if(p.t>0){p.t-=dt;if(p.t<=0){p.x=p.hx;p.z=p.hz;setPickup(p,rollPickup(p))}p.mesh.visible=p.t<=0;continue}
-    p.mesh.visible=true;p.mesh.rotation.y+=dt*2.2;
-    let near=null,nd=GEM.pull;
-    for(const c of cars)if(c.alive&&!c.falling&&!c.item&&c.y-p.y<2.8&&c.y-p.y>-1.5){const d=Math.hypot(c.x-p.x,c.z-p.z);if(d<nd){nd=d;near=c}}
-    if(near&&nd<GEM.take){const c=near;
-      giveItem(c,p.k);sev(c,'gem');p.t=GEM.respawn;p.mesh.visible=false;emit('burst',p.x,p.z,parseInt(ITEMS[p.k].col.slice(1),16),8,9);rumble(c,.25,90)}
-    else if(near){const k=Math.min(nd,GEM.speed*dt)/nd;p.x+=(near.x-p.x)*k;p.z+=(near.z-p.z)*k} // drawn to the car
-    else{p.x+=(p.hx-p.x)*Math.min(1,dt*2);p.z+=(p.hz-p.z)*Math.min(1,dt*2)} // and back to its spot
-    p.mesh.position.set(p.x,p.y+1.6+Math.sin(roundTime*3+p.i)*.25,p.z);
+  for(const p of pickups){
+    if(p.t>0){p.t-=dt;if(p.t<=0)setPickup(p,rollPickup(p));p.mesh.visible=p.t<=0;continue} // back, with a new power-up
+    p.mesh.visible=true;
+    for(const c of cars){if(!c.alive||c.falling||c.y-p.y>2.8||c.y-p.y<-1.5)continue;
+      const d=Math.hypot(c.x-p.x,c.z-p.z);if(d>=GEM.take)continue;
+      if(c.item){if(!(p.bumpT>0))emit('bump',p.n);continue}
+      if(pickups.some(q=>q!==p&&q.row===p.row&&q.t<=0&&Math.hypot(c.x-q.x,c.z-q.z)<d))continue; // between two: the nearer one
+      giveItem(c,p.k);sev(c,'gem');p.t=GEM.respawn;p.mesh.visible=false;emit('got',p.x,p.z,ITEMKEYS.indexOf(p.k));
+      emit('burst',p.x,p.z,parseInt(ITEMS[p.k].col.slice(1),16),8,9);rumble(c,.25,90);break}
+    if(p.t<=0)pickupPose(p,dt);
   }
   for(const c of cars)if(c.hookT>0)updateHook(c,dt);
   updateArsenal(dt);
@@ -332,7 +345,7 @@ function updateItems(dt){
     m.x=m.sx+(m.tx-m.sx)*f;m.z=m.sz+(m.tz-m.sz)*f;m.y=m.sy+(m.ty-m.sy)*f+m.H*4*f*(1-f);
     m.mesh.position.set(m.x,m.y,m.z);
     if(Math.random()<dt*30)puff(m.x,m.y,m.z,0x8f8f86,0,.4,0,.35,.3,0);
-    if(f>=1){m.dead=true;scene.remove(m.mesh);scene.remove(m.mark);emit('mine',m.tx,m.tz);
+    if(f>=1){m.dead=true;scene.remove(m.mesh);scene.remove(m.mark);emit('mine',m.tx,m.tz,MORTAR_R);
       // a direct hit: the car right under the shell takes the full force and is thrown high, which usually ends it
       let direct=false;
       for(const b of cars)if(b.alive&&!b.falling&&!(b.shieldT>0)&&Math.abs(b.y-m.ty)<3&&carDist2(b,m.tx,m.tz)<MOR.direct**2){

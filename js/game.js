@@ -55,16 +55,16 @@ function setupProps(){
     if(nearCrossing(x,z,16))continue;
     crates.push(newBody({crate:true,m:.5,I:.6,circles:[0],cr:1.25,reach:1.25,rr:1.05,mesh:crateMesh(),home:[idx,f]}));
   }
+  // pickups: three or four rows of four across the road, spread evenly round the lap. A row that would sit on or
+  // beside a crossing moves along the road to the nearest clear spot. No random numbers here: every device in a
+  // network game works out the same spots.
   pickups=[];
-  const count=Math.max(6,Math.round(N/GEM.every));
-  for(let k=0;k<count;k++){const i=Math.floor((k+.5)/count*N),two=k%3===0;let first=null;
-    for(const f of two?[-.42,.42]:[k%2?.3:-.3]){
-      const x=PX[i]+NX[i]*f*HW[i],z=PZ[i]+NZ[i]*f*HW[i];
-      if(nearCrossing(x,z,14))continue;
-      const p={i,x,y:PY[i],z,hx:x,hz:z,t:0,k:null,mesh:null,twin:first};if(first)first.twin=p;else first=p; // a pair side by side offers two different power-ups
-      setPickup(p,rollPickup(p));pickups.push(p);
-    }}
-  for(const p of pickups)p.mesh.position.set(p.x,p.y+1.6,p.z);
+  const rows=clamp(Math.round(N*SPACING/GEM.row),3,4),lats=i=>{const L=-(HW[i]-(EL[i]?GEM.wall:GEM.open)),R=HW[i]-(ER[i]?GEM.wall:GEM.open);return[0,1,2,3].map(k=>L+(R-L)*k/3)},
+    clear=i=>!CROSS[i]&&lats(i).every(l=>!nearCrossing(PX[i]+NX[i]*l,PZ[i]+NZ[i]*l,GEM.clear));
+  for(let r=0;r<rows;r++){let i=Math.floor((r+.5)/rows*N);
+    for(let d=0;d<=60;d++){if(clear(wrapI(i+d))){i=wrapI(i+d);break}if(clear(wrapI(i-d))){i=wrapI(i-d);break}}
+    for(const lat of lats(i)){const x=PX[i]+NX[i]*lat,z=PZ[i]+NZ[i]*lat,p={n:pickups.length,i,row:r,lat,x,y:PY[i],z,t:0,k:null,mesh:null,bumpT:0};
+      pickups.push(p);setPickup(p,rollPickup(p));p.mesh.position.set(x,p.y+1.6,z)}}
   for(const b of crates)place(b,b.home[0],b.home[1]);
 }
 function clearItems(){
@@ -286,8 +286,10 @@ function startRound(base){
   roundTime=0;for(const c of cars)runReset(c);
   for(const b of crates){const d=((b.home[0]-base)%N+N)%N;place(b,b.home[0],b.home[1]);b.h=0;b.mesh.root.rotation.set(0,0,0);
     if(d>N-20||d<40||trial){b.alive=false;b.mesh.root.visible=false}} // a time trial has the road to itself
-  for(const p of pickups){const d=((p.i-base)%N+N)%N;p.x=p.hx;p.z=p.hz;p.t=d>N-15||d<22?4:0;setPickup(p,rollPickup(p));if(trial){p.t=1e9;p.mesh.visible=false}}
-  clearItems();
+  clearItems(); // before the pickups are rolled: last round's oil must not keep Oil out of this one
+  // every pickup starts the round with a new item; a row right on the grid comes later, and a time trial has none
+  for(const p of pickups)p.t=1;
+  for(const p of pickups){const d=((p.i-base)%N+N)%N;p.bumpT=0;p.t=0;setPickup(p,rollPickup(p));if(d>N-15||d<22)p.t=GEM.respawn;if(trial)p.t=1e9;p.mesh.visible=p.t<=0}
   leader=cars[0];
   base=wrapI(base);camT.set(PX[base]+TX[base]*8,PY[base],PZ[base]+TZ[base]*8);camD=zoomDist(CAM.solo);camWin=0;camYaw=gridYaw(base);
   for(const v of views)if(v.car){v.t.set(v.car.x,v.car.gy,v.car.z);v.yaw=v.car.h}

@@ -51,7 +51,9 @@ const FX={
   ring:(x,z,max,col,y=.5)=>ring(x,z,max,col,fxY(x,z,y)),
   sparks:(x,z)=>{const y=fxY(x,z,1);for(let k=0;k<6;k++)puff(x,y,z,0xffd75e,(Math.random()-.5)*14,4+Math.random()*5,(Math.random()-.5)*14,.45,.25,25)},
   splat:(x,z)=>{const y=fxY(x,z,.6);for(let k=0;k<8;k++)puff(x,y,z,k%3?0x120f14:0x5b4f8a,(Math.random()-.5)*10,3+Math.random()*4,(Math.random()-.5)*10,.5,.3,25)},
-  mine:(x,z)=>{const y=fxY(x,z,0);ring(x,z,11,0xff5a22,y+.5);ring(x,z,6.5,0xffe033,y+.5);burst(x,z,0xff6a1f,18,18,y+1.2);burst(x,z,0x2b2622,10,12,y+1)},
+  mine:(x,z,R=11)=>{const y=fxY(x,z,0);ring(x,z,R,0xff5a22,y+.5);ring(x,z,R*.6,0xffe033,y+.5);burst(x,z,0xff6a1f,18,18+R*.5,y+1.2);burst(x,z,0x2b2622,10,12,y+1)}, // a blast R metres across
+  got:(x,z,ki)=>callOut(x,fxY(x,z,0),z,ITEMKEYS[ki]),             // a car took the pickup there: its name, for everyone
+  bump:n=>{if(pickups[n])pickups[n].bumpT=GEM.bump},                // a car that already holds something ran into pickup n: it hops
   cable:(x1,z1,x2,z2)=>cable(x1,fxY(x1,z1,1),z1,x2,fxY(x2,z2,1),z2),
   hop:(x,z,y=.3)=>{y=fxY(x,z,y);ring(x,z,5,0x2ec49c,y);burst(x,z,0x2ec49c,8,9,y+.4)},
   tink:(x,z)=>{const y=fxY(x,z,1);for(let k=0;k<3;k++)puff(x,y,z,k?0xffd75e:0xffffff,(Math.random()-.5)*10,3+Math.random()*4,(Math.random()-.5)*10,.25,.18,25)},
@@ -716,7 +718,7 @@ function netGuestUpdate(dt){
     c.ox*=ease;c.oz*=ease;c.oh*=ease;
     c.x+=c.ox;c.z+=c.oz;c.h+=c.oh}
   for(const b of cars.concat(crates))if(b.crashed)b.crashT+=dt; // keeps the wreck animation running
-  for(const p of pickups){p.mesh.visible=p.t<=0;if(p.t<=0){p.mesh.rotation.y+=dt*2.2;p.mesh.position.y=p.y+1.6+Math.sin(roundTime*3+p.i)*.25}}
+  for(const p of pickups){p.mesh.visible=p.t<=0;if(p.t<=0)pickupPose(p,dt)}
   for(const p of missiles)if(Math.random()<dt*45)puff(p.x-Math.sin(p.h)*1.4,p.y,p.z-Math.cos(p.h)*1.4,Math.random()<.4?0xff8a1f:0xb8bcc2,0,.5,0,.35,.3,0);
   for(const s of shots){s.x+=s.vx*dt;s.z+=s.vz*dt;s.mesh.position.set(s.x,s.y,s.z)}
   for(const q of mortars)if(Math.random()<dt*30)puff(q.x,q.y,q.z,0x8f8f86,0,.4,0,.35,.3,0);

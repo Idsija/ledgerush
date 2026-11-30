@@ -81,7 +81,7 @@ function throwBarrel(c){
   barrels.push({id:++uid,x:c.x-fx*back,y:c.gy+1.6,z:c.z-fz*back,vx:ux*DRUM.speed+c.vx*.2,vz:uz*DRUM.speed+c.vz*.2,vy:DRUM.up,owner:c,arm:DRUM.arm,rot:0,life:DRUM.life,mesh:barrelMesh()});
   emit('burst',c.x-fx*back,c.z-fz*back,0x2f8f46,6,8,1.2);rumble(c,.35,110);shake=Math.min(1,shake+.06);
 }
-function barrelBoom(b){b.dead=true;scene.remove(b.mesh);emit('mine',b.x,b.z);blast(b.x,b.y,b.z,DRUM.R,DRUM.pow,b.owner,'drum')}
+function barrelBoom(b){b.dead=true;scene.remove(b.mesh);emit('mine',b.x,b.z,DRUM.R);blast(b.x,b.y,b.z,DRUM.R,DRUM.pow,b.owner,'drum')}
 
 // ---------- the host, every step ----------
 function updateArsenal(dt){
