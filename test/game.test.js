@@ -97,37 +97,67 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('surfaces: wet and ice give less grip, pull, braking and top speed than dry, in that order, and Frost Pier is ice', async () => {
+  test('surfaces: wet is slower and slicker than dry; snow and ice keep the speed but slide, ice as in the Mashed games; Frost Pier is ice', async () => {
     const page = await race('classic', [0]);
     const r = await page.evaluate(() => {
       const hill = FEEL.hill; FEEL.hill = 0; const c = cars[0], first = surfId, out = {};
-      for (const id of ['dry', 'wet', 'ice']) {
-        setSurface(id); place(c, 100, 0);
+      const run = (bot, id) => {
+        setSurface(id); place(c, 100, 0); c.bot = bot;
         let top = 0, t60 = 0;
         for (let t = 0; t < 9; t += STEP) { drive(c, { thr: 1, steer: 0, hb: false }, STEP); top = Math.max(top, Math.hypot(c.vx, c.vz)); if (!t60 && top > c.spec.maxV * .6) t60 = t; }
         let stop = 0; while (Math.hypot(c.vx, c.vz) > 1 && stop < 9) { drive(c, { thr: -1, steer: 0, hb: false }, STEP); stop += STEP; }
         // shoved sideways at 9 a second while rolling along: how far it slides before the tyres bite
         place(c, 100, 0); const h = c.h, x0 = c.x, z0 = c.z; c.vx = Math.sin(h) * 20 - Math.cos(h) * 9; c.vz = Math.cos(h) * 20 + Math.sin(h) * 9;
         for (let t = 0; t < 2; t += STEP) { drive(c, { thr: 0, steer: 0, hb: false }, STEP); c.x += c.vx * STEP; c.z += c.vz * STEP; }
-        out[id] = { top: top / c.spec.maxV, t60, stop, slide: Math.abs(-(c.x - x0) * Math.cos(h) + (c.z - z0) * Math.sin(h)) };
-      }
+        const slide = Math.abs(-(c.x - x0) * Math.cos(h) + (c.z - z0) * Math.sin(h));
+        // rolling at 30 off the gas for 2 s, and on the gas for 1 s at 20 while sliding at 30 degrees
+        place(c, 100, 0); c.vx = Math.sin(h) * 30; c.vz = Math.cos(h) * 30;
+        for (let t = 0; t < 2; t += STEP) drive(c, { thr: 0, steer: 0, hb: false }, STEP);
+        const coast = Math.hypot(c.vx, c.vz);
+        place(c, 100, 0); c.vx = Math.sin(h + .5236) * 20; c.vz = Math.cos(h + .5236) * 20;
+        for (let t = 0; t < 1; t += STEP) drive(c, { thr: 1, steer: 0, hb: false }, STEP);
+        c.bot = false;
+        return { top: top / c.spec.maxV, t60, stop, slide, coast, pull: Math.hypot(c.vx, c.vz) - 20 };
+      };
+      for (const id of ['dry', 'wet', 'snow', 'ice']) out[id] = run(false, id);
+      out.iceCpu = run(true, 'ice');
       setSurface('dry'); const P = planNow(), L = BOTLEVEL[cpuLevel], dryV = Array.from(speedsFor(P, c.spec, L));
       setSurface('ice'); const iceV = Array.from(speedsFor(P, c.spec, L));
       setSurface(first); FEEL.hill = hill;
       const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
       return { first, out, plan: mean(iceV) / mean(dryV), never: iceV.every((v, i) => v <= dryV[i] + 1e-6) };
     });
-    const { dry, wet, ice } = r.out;
+    const { dry, wet, snow, ice, iceCpu } = r.out, f = x => x.toFixed(2);
     assert.equal(r.first, 'dry', 'classic is a dry road');
-    assert.ok(dry.top > .9 && Math.abs(wet.top - .97 * dry.top) < .03 && Math.abs(ice.top - .8 * dry.top) < .03, `top speeds ${dry.top.toFixed(2)} ${wet.top.toFixed(2)} ${ice.top.toFixed(2)}`);
-    assert.ok(dry.t60 < wet.t60 && wet.t60 < ice.t60, 'slower off the line');
-    assert.ok(dry.stop < wet.stop && wet.stop < ice.stop && ice.stop > dry.stop * 1.5, `stopping takes ${dry.stop.toFixed(2)} ${wet.stop.toFixed(2)} ${ice.stop.toFixed(2)} s`);
-    assert.ok(wet.slide > dry.slide * 1.25 && ice.slide > dry.slide * 2.5, `a shove slides ${dry.slide.toFixed(1)} ${wet.slide.toFixed(1)} ${ice.slide.toFixed(1)} m`);
+    assert.ok(dry.top > .9 && Math.abs(wet.top - .97 * dry.top) < .03 && Math.abs(ice.top - dry.top) < .03 && Math.abs(snow.top - dry.top) < .03, `top speeds ${f(dry.top)} ${f(wet.top)} ${f(snow.top)} ${f(ice.top)}`);
+    assert.ok(dry.t60 < wet.t60 && ice.t60 < dry.t60 * 1.05, `off the line ${f(dry.t60)} ${f(wet.t60)} ${f(ice.t60)} s: ice pulls as hard as dry when the car points where it goes`);
+    assert.ok(dry.stop < wet.stop && wet.stop < ice.stop && ice.stop > dry.stop * 1.5, `stopping takes ${f(dry.stop)} ${f(wet.stop)} ${f(ice.stop)} s`);
+    assert.ok(ice.coast > dry.coast * 3 && snow.coast > dry.coast, `coasting keeps ${f(dry.coast)} ${f(snow.coast)} ${f(ice.coast)} m/s`);
+    assert.ok(wet.slide > dry.slide * 1.25 && ice.slide > dry.slide * 2.5 && snow.slide > dry.slide && ice.slide > snow.slide, `a shove slides ${f(dry.slide)} ${f(wet.slide)} ${f(snow.slide)} ${f(ice.slide)} m`);
+    assert.ok(ice.pull < dry.pull * .85, `sliding at 30 degrees ice pulls ${f(ice.pull)} against ${f(dry.pull)} m/s on dry`);
+    assert.ok(iceCpu.slide < ice.slide * .8, `CPU cars get milder ice: ${f(iceCpu.slide)} against ${f(ice.slide)} m`);
     assert.ok(r.never && r.plan < .9, `CPU drivers plan ${(r.plan * 100).toFixed(0)}% of their dry speeds on ice`);
     await page.close();
     const pier = await race('pier', [0]);
     assert.equal(await pier.evaluate(() => surfId), 'ice');
     await pier.close();
+  });
+
+  test('ice is a weather on every track, and a track can name its own surface stretch by stretch', async () => {
+    let page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'valley/day/ice', 'lr2-track': 'classic' } });
+    assert.equal(await page.evaluate(() => surfId + ' ' + (SURFAT === null)), 'ice true');
+    const r = await page.evaluate(() => {
+      const cp = TRACKS.classic.map((p, k) => k === 3 ? [...p.slice(0, 6), p[6] || 0, 'snow'] : p.slice());
+      const T = sampleLoop(cp); setTrack(T);
+      const icy = surfAt(0).id, snowy = Array.from(T.sf).filter(k => k).length;
+      applyTheme('day'); const dry = [surfAt(0).id, surfAt(Array.from(T.sf).findIndex(k => k)).id];
+      return { icy, snowy, dry };
+    });
+    assert.equal(r.icy, 'ice', 'the ice weather freezes every stretch');
+    assert.ok(r.snowy > 10, 'the stretch after point 3 is snow');
+    assert.deepEqual(r.dry, ['dry', 'snow'], 'in clear weather the stretch keeps its own surface');
+    assert.deepEqual(page.errors, []);
+    await page.close();
   });
 
   test('a car coasts faster downhill than uphill', async () => {
@@ -541,16 +571,16 @@ test.describe('browser', { skip }, () => {
       const txt = id => document.getElementById(id).hidden ? '-' : document.querySelector('#' + id + ' span').textContent;
       const now = () => [txt('theme'), txt('tod'), txt('weather'), __game.theme].join(' ');
       const out = [now()], click = id => { document.getElementById(id).click(); out.push(now()); };
-      click('tod'); click('weather'); click('weather'); click('weather'); click('tod'); // night, then rain, snow and clear, then day
+      click('tod'); click('weather'); click('weather'); click('weather'); click('weather'); click('tod'); // night, then rain, snow, ice and clear, then day
       click('weather'); click('tod');                                                    // a rainy night
       click('theme'); click('theme'); click('theme'); click('weather'); click('weather'); // forest, mountain, desert, where it never snows
-      click('theme'); click('tod'); click('weather'); click('weather');                    // back to the valley, where the rain carries over, then day, snow and clear
+      click('theme'); click('tod'); click('weather'); click('weather'); click('weather');  // back to the valley, where the rain carries over, then day, snow, ice and clear
       return out;
     });
     assert.deepEqual(r, ['Valley Day Clear day', 'Valley Night Clear night', 'Valley Night Rain valley/night/rain', 'Valley Night Snow valley/night/snow',
-      'Valley Night Clear night', 'Valley Day Clear day', 'Valley Day Rain valley/day/rain', 'Valley Night Rain valley/night/rain',
+      'Valley Night Ice valley/night/ice', 'Valley Night Clear night', 'Valley Day Clear day', 'Valley Day Rain valley/day/rain', 'Valley Night Rain valley/night/rain',
       'Forest Night Rain forest/night/rain', 'Mountain Night Rain mountain/night/rain', 'Desert Night Rain desert/night/rain', 'Desert Night Clear desert/night/clear', 'Desert Night Rain desert/night/rain',
-      'Valley Night Rain valley/night/rain', 'Valley Day Rain valley/day/rain', 'Valley Day Snow winter', 'Valley Day Clear day']);
+      'Valley Night Rain valley/night/rain', 'Valley Day Rain valley/day/rain', 'Valley Day Snow winter', 'Valley Day Ice valley/day/ice', 'Valley Day Clear day']);
     assert.deepEqual(page.errors, []);
     await page.evaluate(() => { document.getElementById('weather').click(); document.getElementById('weather').click(); });
     assert.equal(await page.evaluate(() => localStorage.getItem('lr2-theme')), '"winter"'); // a snowy day in the valley keeps its old name
@@ -586,13 +616,13 @@ test.describe('browser', { skip }, () => {
     assert.deepEqual(r.over, [], 'the land stays under the road');
     assert.equal(r.valleyCap, 0, 'the valley was already clear of the classic track, so it keeps its shape');
     assert.equal(r.dry, 'false,false', 'no water in the desert'); assert.equal(r.pierSea, 'true,true', 'but Frost Pier keeps its sea');
-    assert.equal(r.looks, 6 * 3 + 4, 'every time and weather of the four outdoor sceneries');
+    assert.equal(r.looks, 6 * 4 + 4, 'every time and weather of the four outdoor sceneries');
     assert.ok(r.peak > r.hill + 25, `mountains stand taller (${r.peak.toFixed(0)}) than the valley's hills (${r.hill.toFixed(0)})`);
     assert.equal(r.desertSnow, false); assert.ok(r.cactus);
     await page.close();
   });
 
-  test('rain makes every road wet and CPU drivers slow down for it; snow, night and scenery leave the road alone; ice stays ice', async () => {
+  test('rain makes every road wet and CPU drivers slow down for it; snow, night and scenery leave the road alone; the ice weather freezes it; Frost Pier stays ice', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-track': 'classic', 'lr2-mode': 'practice' } });
     await page.keyboard.press('Shift'); // sound on
     const r = await page.evaluate(() => {
@@ -602,13 +632,13 @@ test.describe('browser', { skip }, () => {
       setTheme('valley/day/rain'); see('rain');
       const wet = Array.from(speedsFor(planNow(), cars[0].spec, BOTLEVEL.hard));
       themeTick(1 / 60); sync(1 / 60); __audio.tick(1 / 60); const hiss = !!AU.rain;
-      setTheme('valley/night/rain'); see('rainNight'); setTheme('winter'); see('snow'); setTheme('night'); see('night'); setTheme('forest/day/clear'); see('forest');
+      setTheme('valley/night/rain'); see('rainNight'); setTheme('winter'); see('snow'); setTheme('night'); see('night'); setTheme('forest/day/clear'); see('forest'); setTheme('valley/day/ice'); see('ice');
       toLobby(); trackMode = 'pier'; rollTrack(); setTheme('valley/day/rain'); see('pierRain'); setTheme('day'); see('pier');
       const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
       return { out, hiss, slower: wet.every((v, i) => v <= dry[i] + 1e-6), ratio: mean(wet) / mean(dry) };
     });
     assert.deepEqual(page.errors, []);
-    assert.deepEqual(r.out, { day: 'dry', rain: 'wet rain', rainNight: 'wet rain', snow: 'dry snow', night: 'dry', forest: 'dry', pierRain: 'ice rain', pier: 'ice' });
+    assert.deepEqual(r.out, { day: 'dry', rain: 'wet rain', rainNight: 'wet rain', snow: 'dry snow', night: 'dry', forest: 'dry', ice: 'ice snow', pierRain: 'ice rain', pier: 'ice' });
     assert.ok(r.hiss, 'rain can be heard');
     assert.ok(r.slower && r.ratio < .97, `CPU drivers plan ${(r.ratio * 100).toFixed(0)}% of their dry speeds in the rain`);
     await page.close();
@@ -718,7 +748,7 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.loose.small < .6, `a small one is still caught (${r.loose.small})`);
     assert.ok(Math.abs(r.loose.hop / r.grip.hop - 1 / .7) < .08, `a hop lasts ${r.loose.hop} against ${r.grip.hop}`);
     assert.ok(Math.abs(r.loose.drop - r.grip.drop) < 1e-9, 'falling off the road is not floaty');
-    assert.ok(Math.abs(r.wet - .315) < 1e-9); assert.equal(r.ice, .2);
+    assert.ok(Math.abs(r.wet - .315) < 1e-9); assert.ok(Math.abs(r.ice - .225) < 1e-9);
     assert.equal(r.msg, 'loose,floaty');
     assert.equal(r.hiddenInTrial, true); assert.equal(r.trial, 'true 1 1'); assert.equal(r.after, '0.45 0.7 true');
     await page.close();

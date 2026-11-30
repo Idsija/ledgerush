@@ -64,11 +64,26 @@ const TEETER={out:.9,base:2.5,over:10,self:4,drag:1.4,assist:.5,saved:.3,back:4,
 const RIM={band:2.1,drag:.45,hot:0xff5a1e,deep:0xd81a12,glow:1.9,line:.32,drip:[1.2,2.9],grit:0xcdb38a};
 // What the road is made of. Every number is a share of the car's own value on a dry road: grip (how fast a sideways
 // slide dies, which is also how far a shove carries), drive (pull under throttle), brake, and top speed.
-// A track names its surface in META (js/track.js); the CPU drivers plan their corner and braking speeds from it.
+// A track names its surface in META (js/track.js), and can name another for a stretch of its road (the eighth field of
+// a control point); the weather can make every stretch slicker (WEATHERS in js/theme.js). The CPU drivers plan their
+// corner and braking speeds from it, stretch by stretch.
+// Snow and ice play as they do in the Mashed games (car_update_drivetrain and car_apply_forces in MFL-recomp): the
+// car keeps its top speed, but the tyres hold so little that it is hard to point.
+//   roll   share of the dry slow-down a car has when it coasts (brake when not given): ice hardly slows a rolling car
+//   fall   how fast the grip gives way as a slide grows: grip x (1 - fall x sideways speed x forward speed), never
+//          under `floor` of it. Theirs gives way three times as soon on ice as on a dry road, twice on snow.
+//   mu     share of the most a tyre can pull sideways (FEEL.tyreMu), when it is not `grip`: on ice a car cannot turn
+//          hard at speed however it steers. Theirs hold 4% of dry on ice; the slide terms above do most of the holding.
+//   point  ice only: the pull under throttle is cut to cos^8 of the angle between where the nose points and where the
+//          car is going (0.89 at 10 degrees, 0.61 at 20), never below `point`, so a sliding car cannot drive out of it
+//   cpu    what CPU cars get instead. The Mashed games give theirs milder ice on purpose, so they stay on the road.
 const SURFACES={
   dry:{name:'Dry',grip:1,  drive:1,  brake:1,  top:1},
   wet:{name:'Wet',grip:.7, drive:.92,brake:.78,top:.97},
-  ice:{name:'Ice',grip:.3, drive:.62,brake:.45,top:.8}};
+  snow:{name:'Snow',grip:.8,drive:.95,brake:.8,top:1,roll:.6,fall:1/900,floor:.4,mu:.7,cpu:{fall:1/1800,mu:.8}},
+  ice:{name:'Ice',grip:.5, drive:1,  brake:.55,top:1,roll:.08,fall:1/200,floor:.15,mu:.35,point:.5,
+    cpu:{grip:.7,roll:.5,fall:1/400,floor:.3,mu:.6,point:.25}}};
+const SURFKEYS=Object.keys(SURFACES); // slickest last
 // House rules, picked in the lobby (the Handling, Jumps and Extras buttons) and sent to guests with the lobby message.
 // Handling: Grip is the game as it was. Loose is a rally feel: a sideways slide dies at `grip` of the usual rate on any
 // surface, so cars drift through every bend and a shove carries further, but a car pointing nearly the way it is
@@ -85,8 +100,16 @@ let handId=store.get('lr2-handling','grip');if(!HANDLINGS[handId])handId='grip';
 let jumpId=store.get('lr2-jumps','normal');if(!JUMPSETS[jumpId])jumpId='normal';
 let extraId=store.get('lr2-extras','off');if(!EXTRASETS[extraId])extraId='off';
 let HAND=HANDLINGS[handId],JUMP=JUMPSETS[jumpId],EXTRA=EXTRASETS[extraId]; // the ones in force
-let surfId='dry',SURF=SURFACES.dry;
-function setSurface(id){surfId=SURFACES[id]?id:'dry';const B=SURFACES[surfId];SURF=HAND.grip===1?B:Object.assign({},B,{grip:Math.max(.2,B.grip*HAND.grip)})}
+// surfId, SURF: the surface of most of the road (the track's own or the weather's, whichever is slicker).
+// SURFAT: what each road sample is made of, an index into SURFKEYS (null: all of it is SURF). surfAt(i) is the one a
+// person drives on, botSurfAt(i) the one a CPU car drives on; both carry the Loose handling's grip.
+let surfId='dry',SURF=SURFACES.dry,SURFAT=null,surfSig='';
+const SURFLIVE={},SURFBOT={};
+function surfMake(id){const B=SURFACES[id],L=Object.assign({id},B,{grip:HAND.grip===1?B.grip:Math.max(.2,B.grip*HAND.grip)});
+  SURFLIVE[id]=L;SURFBOT[id]=B.cpu?Object.assign({},L,B.cpu,{grip:HAND.grip===1?B.cpu.grip??B.grip:Math.max(.2,(B.cpu.grip??B.grip)*HAND.grip)}):L}
+function setSurface(id,at){surfId=SURFACES[id]?id:'dry';if(at!==undefined)SURFAT=at;for(const k of SURFKEYS)surfMake(k);SURF=SURFLIVE[surfId];
+  surfSig=surfId+'/'+HAND.grip+'/'+(SURFAT?SURFAT.join(''):'')}
+const surfAt=i=>SURFAT?SURFLIVE[SURFKEYS[SURFAT[i]]]:SURF,botSurfAt=i=>SURFBOT[SURFAT?SURFKEYS[SURFAT[i]]:surfId];
 // put the chosen house rules in force (std: the standard ones, for a time trial)
 function applyRules(std){HAND=HANDLINGS[std?'grip':handId];JUMP=JUMPSETS[std?'normal':jumpId];EXTRA=EXTRASETS[std?'off':extraId];setSurface(surfId);if(typeof botPlan!=='undefined')botPlan=null}
 const airG=()=>G*JUMP.g; // gravity on a car in flight

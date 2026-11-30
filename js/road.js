@@ -65,23 +65,25 @@ function buildTrack(T){
   const quad=(a,b,d,e,color,dir)=>{tri(a,b,d,color,dir);tri(a,d,e,color,dir)};
   const pt=(i,o,y=0)=>[PX[i]+NX[i]*o,y+PY[i]+yDeck[i],PZ[i]+NZ[i]*o];
   const UP=[0,1,0],DOWN=[0,-1,0];
-  const ICE=surfId==='ice',WET=surfId==='wet',DECK_A=ICE?0xb4d2e4:WET?0x252a30:0x343a41,DECK_B=ICE?0xa3c5da:WET?0x1f2429:0x2e343b,DASH=ICE?0x4f86ad:0xf0e9d8,TRIM_TOP=0xdcb47e,TRIM_SIDE=0xc79960,TRIM_BOT=0x966d3d,RAIL_SIDE=0xc89b62,RAIL_TOP=0xe4c28f,CURB_R=0xd93c2e,CURB_W=0xf6efe0;
+  // the deck's two bands and its centre dashes, by what the road is made of at each sample (surfAt in js/core.js)
+  const DECK={dry:[0x343a41,0x2e343b,0xf0e9d8],wet:[0x252a30,0x1f2429,0xf0e9d8],snow:[0xe3e9ee,0xd6dee5,0x8aa1b4],ice:[0xb4d2e4,0xa3c5da,0x4f86ad]},deck=i=>DECK[surfAt(i).id]||DECK.dry;
+  const TRIM_TOP=0xdcb47e,TRIM_SIDE=0xc79960,TRIM_BOT=0x966d3d,RAIL_SIDE=0xc89b62,RAIL_TOP=0xe4c28f,CURB_R=0xd93c2e,CURB_W=0xf6efe0;
   for(let i=0;i<N;i++){
     const j=(i+1)%N,hi=HW[i],hj=HW[j];
     if(i<3){ // crisp checkered start line
       for(let k=0;k<8;k++){const a=-1+k/4,b=-1+(k+1)/4;
         quad(pt(i,a*(hi-1.15)),pt(i,b*(hi-1.15)),pt(j,b*(hj-1.15)),pt(j,a*(hj-1.15)),(k+i)%2?0xf6f2e8:0x1e2228,UP)}
-    }else quad(pt(i,-hi+1.15),pt(i,hi-1.15),pt(j,hj-1.15),pt(j,-hj+1.15),Math.floor(i/24)%2?DECK_A:DECK_B,UP);
+    }else quad(pt(i,-hi+1.15),pt(i,hi-1.15),pt(j,hj-1.15),pt(j,-hj+1.15),deck(i)[Math.floor(i/24)%2?0:1],UP);
     // Solid underside at y=-2.05 closes the deck so it casts a solid shadow
     quad(pt(i,-hi,-2.05),pt(i,hi,-2.05),pt(j,hj,-2.05),pt(j,-hj,-2.05),TRIM_BOT,DOWN);
     // Crisp warm off-white center dashes (pause cleanly inside the crossroads)
-    if(i%10<5&&i>3&&!insideOther(PX[i],PZ[i],i))quad(pt(i,-.17,.03),pt(i,.17,.03),pt(j,.17,.03),pt(j,-.17,.03),DASH,UP);
+    if(i%10<5&&i>3&&!insideOther(PX[i],PZ[i],i))quad(pt(i,-.17,.03),pt(i,.17,.03),pt(j,.17,.03),pt(j,-.17,.03),deck(i)[2],UP);
     const cc=Math.floor(i/3)%2?CURB_R:CURB_W;
     for(const s of[-1,1]){
       const out=[NX[i]*s,0,NZ[i]*s];
       const p0=pt(i,s*hi,0),p1=pt(j,s*hj,0),inX=insideOther((p0[0]+p1[0])*.5,(p0[2]+p1[2])*.5,i);
       if(inX){
-        quad(pt(i,s*hi),pt(i,s*(hi-1.15)),pt(j,s*(hj-1.15)),pt(j,s*hj),DECK_A,UP);
+        quad(pt(i,s*hi),pt(i,s*(hi-1.15)),pt(j,s*(hj-1.15)),pt(j,s*hj),deck(i)[0],UP);
       }else if(RAIL[i]){
         quad(pt(i,s*hi),pt(i,s*(hi-1.15)),pt(j,s*(hj-1.15)),pt(j,s*hj),TRIM_TOP,UP);
       }else{

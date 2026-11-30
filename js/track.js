@@ -9,6 +9,8 @@
 // rail=1 puts cardboard walls on both edges of the stretch after the point; everywhere else is an open taped drop-off.
 // height (optional, default 0) lifts the road: the road eases smoothly from one point's height to the next.
 // hump (optional) puts a short, steep crest of that height on the point; taken fast, it throws the car into the air.
+// surface (optional, eighth) names what the stretch after the point is made of (SURFACES in js/core.js), when it is not
+// what the track's META says: a track can be ice with a bend of packed snow, or dry with a patch of ice.
 // Where the loop crosses itself the two arms either meet flat at a crossroads (heights within 2 of each other there),
 // or the higher arm becomes a railed bridge and the road is reshaped so the lower arm passes underneath (shapeHeights).
 // Where two stretches run close side by side, the higher one is a ridge: drop off its edge and you land on the lower one.
@@ -66,6 +68,8 @@ const PIER=[
 // surface: what the road is made of (SURFACES in js/core.js); dry when not given.
 const META={pier:{sea:-2.7,solid:true,surface:'ice'}};
 const VERGE=12; // metres of rough ground between a land edge and its barrier
+// a control point's own surface: 0 when it names none, else 1 + its place in SURFKEYS
+const surfOfPoint=p=>p[7]&&SURFACES[p[7]]?SURFKEYS.indexOf(p[7])+1:0;
 const EDGE={o:0,w:1,l:2},edgesOf=p=>typeof p[6]==='string'&&/^[owl]{2}$/.test(p[6])?[EDGE[p[6][0]],EDGE[p[6][1]]]:[p[3]?1:0,p[3]?1:0];
 // the Track button in the lobby steps through these in order, then Random
 // WIDE: every recipe above was drawn for a road about seven cars wide. The game now plays on roads about nine cars wide,
@@ -79,13 +83,13 @@ function sampleLoop(CP){
   const M=CP.length,curve=new THREE.CatmullRomCurve3(CP.map(p=>new THREE.Vector3(p[0],0,p[1])),true,'centripetal');
   curve.arcLengthDivisions=M*60;
   const len=curve.getLength(),n=Math.round(len/SPACING),F=()=>new Float32Array(n);
-  const T={n,len,px:F(),pz:F(),py:F(),tx:F(),tz:F(),nx:F(),nz:F(),hw:F(),rail:new Uint8Array(n),el:new Uint8Array(n),er:new Uint8Array(n),seg:new Uint16Array(n)};
+  const T={n,len,px:F(),pz:F(),py:F(),tx:F(),tz:F(),nx:F(),nz:F(),hw:F(),rail:new Uint8Array(n),el:new Uint8Array(n),er:new Uint8Array(n),seg:new Uint16Array(n),sf:new Uint8Array(n)};
   const cy=k=>+CP[((k%M)+M)%M][4]||0,hump=[];
   for(let i=0;i<n;i++){
     const t=curve.getUtoTmapping(i/n),p=curve.getPoint(t),g=curve.getTangent(t),l=Math.hypot(g.x,g.z)||1;
     T.px[i]=p.x;T.pz[i]=p.z;T.tx[i]=g.x/l;T.tz[i]=g.z/l;T.nx[i]=-T.tz[i];T.nz[i]=T.tx[i];
     const s=t*M,a=Math.floor(s)%M,b=(a+1)%M,f=s-Math.floor(s),e=f*f*(3-2*f);
-    T.hw[i]=CP[a][2]*(1-e)+CP[b][2]*e;T.rail[i]=CP[a][3];T.seg[i]=a;[T.el[i],T.er[i]]=edgesOf(CP[a]);
+    T.hw[i]=CP[a][2]*(1-e)+CP[b][2]*e;T.rail[i]=CP[a][3];T.seg[i]=a;[T.el[i],T.er[i]]=edgesOf(CP[a]);T.sf[i]=surfOfPoint(CP[a]);
     const y0=cy(a-1),y1=cy(a),y2=cy(b),y3=cy(a+2); // Catmull-Rom through the point heights
     T.py[i]=.5*(2*y1+(y2-y0)*f+(2*y0-5*y1+4*y2-y3)*f*f+(3*y1-y0-3*y2+y3)*f*f*f);
     if(+CP[a][5]&&(i===0||T.seg[i-1]!==a))hump.push([i,+CP[a][5]]);
@@ -161,7 +165,7 @@ function analyzeLoop(T,allowCross=true){
 const validLoop=(T,allowCross=true)=>analyzeLoop(T,allowCross).ok;
 function shiftLoop(T,s){
   const rot=a=>{const b=new a.constructor(a.length);for(let i=0;i<a.length;i++)b[i]=a[(i+s)%a.length];return b};
-  for(const k of['px','pz','py','tx','tz','nx','nz','hw','rail','el','er','seg'])T[k]=rot(T[k]);return T;
+  for(const k of['px','pz','py','tx','tz','nx','nz','hw','rail','el','er','seg','sf'])T[k]=rot(T[k]);return T;
 }
 // what a track needs beyond its recipe: a hand-made track's row in META, or what the generator gave a random one
 const trackMeta=T=>T&&T.meta||(typeof trackId!=='undefined'&&trackId!=='random'&&META[trackId])||{};
