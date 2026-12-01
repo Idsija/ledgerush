@@ -365,7 +365,7 @@ function buildEdges(){
 // The open edge, marked so a drop reads at a glance in every look (RIM in js/core.js): a hot band glows along the
 // rim and runs down the side of the deck in ragged drips, fading out toward the foot, and a strip of loose grit lies
 // on the road just inside it (the strip that slows a car, see drive() in js/physics.js). Not at walls, land edges,
-// bridges or inside a crossroads. Colours above 1 are meant: the Glow look blooms them (js/render.js).
+// bridges or inside a crossroads. Colours above 1 are meant.
 const rimMat=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide}),
   gritMat=new THREE.MeshLambertMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
 // how far from the middle of the road the drop is on that side of sample i: at the edge of the road, or beyond the

@@ -1102,22 +1102,23 @@ test.describe('browser', { skip }, () => {
     });
   }
 
-  test('the Glow look draws through its bloom and grading pass in every scenery, and is the look a computer starts in', async () => {
+  test('the picture has one look: drawn small and blown up with hard pixels in every scenery, with no Look button, and the Pixels slider always there', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-track': 'classic' } });
     const r = await page.evaluate(() => {
-      const out = { ok: glowOK, looks: LOOKS.join(','), first: look, label: document.getElementById('fx').textContent, slider: !document.getElementById('pxs').hidden, px: document.getElementById('stage').classList.contains('px') };
+      const out = { button: !!document.getElementById('fx'), slider: !document.getElementById('pxs').hidden, px: document.getElementById('stage').classList.contains('px'), rows: [rt.height, pxRows], names: [typeof look, typeof LOOKS, typeof glowMat] };
       slots = [0, 1].map(car => ({ src: 'cpu' + car, car, mode: 'turn' })); startMatch(); __game.sim(1);
       const lit = () => { sync(1 / 60); const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4 * 16); let sum = 0;
         for (const [x, y] of [[.5, .5], [.3, .6], [.7, .4]]) { gl.readPixels(w * x | 0, h * y | 0, 4, 4, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let k = 0; k < 64; k += 4) sum += px[k] + px[k + 1] + px[k + 2]; }
         return sum / (3 * 16 * 3 * 255); };
-      out.glow = lit(); look = 'clean'; resize(); out.clean = lit(); look = 'glow'; resize();
+      out.day = lit();
       for (const th of ['night', 'forest', 'mountain', 'desert']) { setTheme(th); out[th] = lit() > .02; }
       return out;
     });
     assert.deepEqual(page.errors, []);
-    assert.equal(r.ok, true); assert.equal(r.looks, 'clean,glow,ps1'); assert.equal(r.first, 'glow'); assert.equal(r.label, 'Look: Glow');
-    assert.equal(r.slider, false); assert.equal(r.px, false);
-    assert.ok(r.glow > .05 && Math.abs(r.glow - r.clean) < .12, `the picture is about as bright as the Clean one (${r.glow} against ${r.clean})`);
+    assert.equal(r.button, false, 'no Look button'); assert.equal(r.slider, true); assert.equal(r.px, true);
+    assert.deepEqual(r.names, ['undefined', 'undefined', 'undefined'], 'the other looks are gone');
+    assert.equal(r.rows[0], Math.min(r.rows[1], 640), 'the small picture has the rows the slider says');
+    assert.ok(r.day > .05, `the picture is lit (${r.day})`);
     assert.ok(r.night && r.forest && r.mountain && r.desert);
     await page.close();
   });
@@ -1194,32 +1195,6 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('the Glow look adds grain, a far haze in the colour of the horizon, a vignette that tightens with speed and drops on the lens in the rain; reduced motion keeps it still', async () => {
-    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
-    const r = await page.evaluate(() => {
-      while (state !== 'race') update(STEP);
-      const u = glowMat.uniforms, c = cars[0], fog = scene.fog.color, out = { look, G: GLOW };
-      const at = v => { c.vx = TX[c.idx] * v; c.vz = TZ[c.idx] * v; sync(1 / 60); return u.vig.value; };
-      out.still = at(0); out.cruise = at(20); out.flat = at(46);
-      out.clear = { drops: u.drops.value, haze: u.haze.value, grain: u.grain.value, moves: u.time.value > 0, tint: Math.hypot(u.hazeC.value.r - fog.r, u.hazeC.value.g - fog.g, u.hazeC.value.b - fog.b) };
-      setLook(2, 'rain'); sync(1 / 60); out.rain = u.drops.value;
-      calmView = true; out.calm = { vig: at(46), drops: u.drops.value, time: u.time.value }; calmView = false;
-      state = 'lobby'; sync(1 / 60); out.lobby = u.drops.value;
-      return out;
-    });
-    assert.deepEqual(page.errors, [], 'the grading shader compiles and draws');
-    assert.equal(r.look, 'glow');
-    assert.ok(r.clear.grain === r.G.grain && r.G.grain > 0 && r.G.grain <= .05, 'a little grain');
-    assert.ok(r.clear.haze === r.G.haze && r.clear.tint < 1e-6, 'the far haze has the colour of the horizon of the look');
-    assert.equal(r.clear.moves, true, 'the grain and the drops move');
-    assert.ok(Math.abs(r.still - r.G.vig) < 1e-6 && Math.abs(r.cruise - r.G.vig) < 1e-6, 'the corners are as they were up to cruising speed');
-    assert.ok(Math.abs(r.flat - r.G.vig - r.G.speedVig) < .02, `and darker flat out (${r.still} to ${r.flat})`);
-    assert.equal(r.clear.drops, 0, 'a dry lens in dry weather'); assert.equal(r.rain, r.G.drops, 'drops on the lens in the rain');
-    assert.deepEqual(r.calm, { vig: r.G.vig, drops: 0, time: 0 }, 'with reduced motion nothing on the lens moves and the corners stay put');
-    assert.equal(r.lobby, 0, 'no drops over the lobby');
-    await page.close();
-  });
-
   test('a wreck lies the way it landed: crushed where it hit, with the parts and wheels there broken off, rolled onto its wheels, its roof or a side, and whole again when it is put back', async () => {
     const page = await race('classic', [0, 1], 'practice', { 'lr2-theme': 'day' });
     const r = await page.evaluate(() => {
@@ -1276,8 +1251,8 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('the road, the land and the rock carry a surface made in code, tufts and stones lie beside the road, and the Glow look shades where things meet', async () => {
-    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'glow' });
+  test('the road, the land and the rock carry a surface made in code, tufts and stones lie beside the road', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
       sync(1 / 60);
@@ -1288,8 +1263,6 @@ test.describe('browser', { skip }, () => {
       setTheme('desert/day/clear'); out.desert = [top(), litter()];
       setTheme('valley/day/snow'); out.snow = [top(), litter()];
       setTheme('valley/day/rain'); out.shineWet = roadU.uDetS.value.y;
-      const u = glowMat.uniforms; sync(1 / 60);
-      out.ao = [u.ao.value, GLOW.ao, u.dep.value === glowRT.depthTexture];
       return out;
     });
     assert.deepEqual(page.errors, []);
@@ -1299,12 +1272,11 @@ test.describe('browser', { skip }, () => {
     assert.equal(r.day[0], 'grass'); assert.equal(r.desert[0], 'sand'); assert.equal(r.snow[0], 'snow');
     assert.ok(r.day[1] > 500, `tufts beside the road (${r.day[1]})`); assert.ok(r.desert[1] > 0 && r.desert[1] < r.day[1], 'fewer in the desert'); assert.equal(r.snow[1], 0, 'none in the snow');
     assert.ok(r.shineWet > r.shineDry * 2, 'a wet road shines more');
-    assert.ok(r.ao[0] === r.ao[1] && r.ao[1] > 0 && r.ao[2], 'the Glow look shades from the depth of the picture');
     await page.close();
   });
 
   test('the road is earth by the look: gravel through grass, dirt in the desert, ice when it snows with grip as on a dry road, and the water knows its depth', async () => {
-    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'glow' });
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
       const top = () => Object.keys(detailTex).find(k => detailTex[k] === roadU.uDetTop.value), road = () => trackGroup.children.find(o => o.material === roadMat);
@@ -1332,7 +1304,7 @@ test.describe('browser', { skip }, () => {
   });
 
   test('the light is warm where the sun lands and violet in the shade, and bushes and round trees are lumps with two tones', async () => {
-    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'forest/day/clear', 'lr2-look': 'clean' });
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'forest/day/clear' });
     const r = await page.evaluate(() => {
       const out = {}, rgb = c => [c.r, c.g, c.b];
       for (const look of ['forest/day/clear', 'day', 'winter', 'night', 'valley/day/rain']) { applyTheme(look); out[look] = { sky: rgb(hemi.color), ground: rgb(hemi.groundColor), sun: rgb(sun.color) }; }
@@ -1352,7 +1324,7 @@ test.describe('browser', { skip }, () => {
   });
 
   test('leaves fall where trees are leafy, lie, and fly up when a car passes; wind streaks blow by; an earth road is dusty under a fast car and a car on the land leaves wheel marks', async () => {
-    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'forest/day/clear', 'lr2-look': 'clean' });
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'forest/day/clear' });
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
       const out = {}, c = cars[0], tick = n => { for (let k = 0; k < n; k++) { swayU.value.x += 1 / 30; airTick(1 / 30, c.x, c.z); } };
@@ -1386,12 +1358,12 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('the frame budget: a smaller shadow map, no smoothing at two device pixels, a lighter Glow on phones, and a frame counter that can be switched on', async () => {
-    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'glow' });
+  test('the frame budget: a smaller shadow map, no smoothing at two device pixels, and a frame counter that can be switched on', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
       const out = { lite: LITE, shadow: sun.shadow.mapSize.x, Q: QUALITY, aa: renderer.getContextAttributes().antialias, dpr: window.devicePixelRatio };
-      sync(1 / 60); out.glow = look === 'glow' ? { tilt: glowMat.uniforms.tilt.value, ao: glowMat.uniforms.ao.value, grain: glowMat.uniforms.grain.value } : null;
+      sync(1 / 60);
       out.off = [$('fps').hidden, FPS.on, renderer.info.autoReset];
       $('fpsb').click(); out.on = [$('fps').hidden, FPS.on, renderer.info.autoReset, $('fpsb').getAttribute('aria-pressed')];
       sync(1 / 60); for (let k = 0; k < 40; k++) fpsTick(16); out.text = $('fps').textContent; out.calls = renderer.info.render.calls;
@@ -1400,8 +1372,6 @@ test.describe('browser', { skip }, () => {
     });
     assert.ok(r.shadow === r.Q.shadow[r.lite ? 1 : 0] && r.Q.shadow[0] <= 2048 && r.Q.shadow[1] <= 1024, `the shadow map is ${r.shadow} px`);
     assert.equal(r.aa, r.dpr < r.Q.smoothBelow, 'edges are smoothed only below two device pixels a pixel');
-    if (r.glow && !r.lite) assert.ok(r.glow.tilt > 0 && r.glow.ao > 0 && r.glow.grain > 0, 'the full Glow keeps its tilt blur, contact shade and grain');
-    if (r.glow && r.lite) assert.ok(r.glow.tilt === 0 && r.glow.ao === 0 && r.glow.grain === 0, 'the lite Glow leaves them out');
     assert.deepEqual(r.off, [true, false, true], 'the counter is off to begin with');
     assert.deepEqual(r.on, [false, true, false, 'true'], 'the FPS button switches it on');
     assert.match(r.text, /^\d+ fps  worst \d+ ms\n\d+ draws  \d+k tris/, `it shows frames, the worst frame and what was drawn (${JSON.stringify(r.text)})`);
@@ -1410,7 +1380,7 @@ test.describe('browser', { skip }, () => {
   });
 
   test('a frame stays inside its draw budget: a wheel and its brake are one mesh each, only the large body shapes have a silhouette, the clouds are one mesh', async () => {
-    const page = await race('ridge', [0, 1, 2, 3], 'race', { 'lr2-theme': 'forest/day/clear', 'lr2-look': 'clean' });
+    const page = await race('ridge', [0, 1, 2, 3], 'race', { 'lr2-theme': 'forest/day/clear' });
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
       for (let k = 0; k < 120; k++) update(STEP);
@@ -1429,7 +1399,7 @@ test.describe('browser', { skip }, () => {
   });
 
   test('grass lies flat where a wheel pressed it, stands up again, and a new track starts with none pressed', async () => {
-    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'clean' });
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
       const d = grassT.image.data, P = PRESS.px, at = (x, z) => d[((Math.floor(z * P / PRESS.span) % P + P) % P) * P + (Math.floor(x * P / PRESS.span) % P + P) % P], out = {};
@@ -1449,7 +1419,7 @@ test.describe('browser', { skip }, () => {
   });
 
   test('flowers stand in the grass in clusters as one mesh, off the road, and not in the desert or the snow', async () => {
-    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'clean' });
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
       const fl = () => sceneryGroup.children.filter(o => o.userData.flowers), out = {}, m = new THREE.Matrix4(), v = new THREE.Vector3();
@@ -1471,11 +1441,11 @@ test.describe('browser', { skip }, () => {
       while (state !== 'race') update(STEP);
       for (let k = 0; k < 90; k++) update(STEP);
       sync(1 / 60); sync(1 / 60);
-      return { gpu: GPU, kind: renderer.isWebGPURenderer === true, backend: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2', looks: LOOKS.join(), state, sun: [sun._lux > 0, Math.abs(sun.intensity / sun._lux - Math.PI) < 1e-6], thumbs: document.querySelectorAll('img[src^="data:image/png"]').length };
+      return { gpu: GPU, kind: renderer.isWebGPURenderer === true, backend: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2', state, sun: [sun._lux > 0, Math.abs(sun.intensity / sun._lux - Math.PI) < 1e-6], thumbs: document.querySelectorAll('img[src^="data:image/png"]').length };
     });
     assert.deepEqual(page.errors, []);
     assert.ok(r.gpu && r.kind && ['webgpu', 'webgl2'].includes(r.backend), `the WebGPU renderer, on ${r.backend}`);
-    assert.equal(r.state, 'race'); assert.equal(r.looks, 'clean,glow,ps1', 'all three looks are offered');
+    assert.equal(r.state, 'race');
     assert.deepEqual(r.sun, [true, true], 'lamps keep the strength the game was tuned on');
     await page.close();
     const plain = await openGame(browser, server.url + '/');
@@ -1505,7 +1475,7 @@ test.describe('browser', { skip }, () => {
       }
       return out;
     };
-    const gl = await openGame(browser, server.url + '/', { store: { 'lr2-look': 'clean' } }), a = await gl.evaluate(shade); await gl.close();
+    const gl = await openGame(browser, server.url + '/', {}), a = await gl.evaluate(shade); await gl.close();
     const page = await openGame(browser, server.url + '/?gpu=1'), b = await page.evaluate(shade);
     for (const k in a) for (let i = 0; i < 2; i++) for (let c = 0; c < 3; c++) assert.ok(Math.abs(a[k][i][c] - b[k][i][c]) <= 2, `${k}: classic ${a[k][i]}, WebGPU ${b[k][i]}`);
     assert.ok(a.sun[0][0] > 60 && a.spot[1][0] > 60 && a.haze[0][0] > a.haze[0][2] + 20, 'the sheets are lit and the haze has its colour: ' + JSON.stringify(a));
@@ -1543,20 +1513,19 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('the Glow and PS1 looks draw on the WebGPU engine, the right way up and close to the classic picture', async () => {
+  test('the picture on the WebGPU engine is the right way up and close to the classic one', async () => {
     const shot = async (url, look) => {
-      const page = await openGame(browser, url, { store: { 'lr2-mode': 'race', 'lr2-track': 'ridge', 'lr2-theme': 'forest/day/clear', 'lr2-look': look } });
+      const page = await openGame(browser, url, { store: { 'lr2-mode': 'race', 'lr2-track': 'ridge', 'lr2-theme': 'forest/day/clear' } });
       const r = await page.evaluate(() => {
         // the lobby's wide view: sky at the top, land and water below, the same on both engines
         sync(1 / 60); sync(1 / 60);
         const el = renderer.domElement, cv = document.createElement('canvas'); cv.width = 16; cv.height = 9; const g = cv.getContext('2d', { willReadFrequently: true });
-        g.drawImage(el, 0, 0, 16, 9); return { look, px: [...g.getImageData(0, 0, 16, 9).data] };
+        g.drawImage(el, 0, 0, 16, 9); return { px: [...g.getImageData(0, 0, 16, 9).data] };
       });
       assert.deepEqual(page.errors, []); await page.close(); return r;
     };
-    for (const look of ['glow', 'ps1']) {
+    for (const look of ['pixels']) {
       const a = await shot(server.url + '/', look), b = await shot(server.url + '/?gpu=1', look);
-      assert.equal(a.look, look); assert.equal(b.look, look, 'the look is offered on the WebGPU engine');
       let d = 0, flip = 0; const at = (p, x, y, c) => p[(y * 16 + x) * 4 + c];
       for (let y = 0; y < 9; y++) for (let x = 0; x < 16; x++) for (let c = 0; c < 3; c++) { d += Math.abs(at(a.px, x, y, c) - at(b.px, x, y, c)); flip += Math.abs(at(a.px, x, y, c) - at(b.px, x, 8 - y, c)); }
       d /= 432; flip /= 432;
@@ -1579,7 +1548,7 @@ test.describe('browser', { skip }, () => {
   });
 
   test('the Lens button switches to a long lens from farther away that frames the same road at the aim point, and who is out does not depend on it', async () => {
-    const page = await race('classic', [0, 1], 'race', { 'lr2-theme': 'day', 'lr2-look': 'clean' });
+    const page = await race('classic', [0, 1], 'race', { 'lr2-theme': 'day' });
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
       const out = {}, half = () => { sync(1 / 60); const d = camera.position.distanceTo(new THREE.Vector3(camT.x, camT.y, camT.z)); return { d, w: d * Math.tan(camera.fov / 2 * Math.PI / 180), fov: camera.fov }; };
@@ -1597,7 +1566,7 @@ test.describe('browser', { skip }, () => {
   });
 
   test('grass stands in a field that follows the view, off the road and only where the land is green; a dry land has barrel cactus, shrubs and slab rock', async () => {
-    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'glow' });
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
       sync(1 / 60);
@@ -1767,8 +1736,8 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('the PS1 pixel slider sets how many rows the small picture has, is kept between visits and only shows with the PS1 look', async () => {
-    const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-look': 'ps1', 'lr2-pxrows': 240 } });
+  test('the Pixels slider sets how many rows the small picture has, and is kept between visits', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-pxrows': 240 } });
     const r = await page.evaluate(() => {
       const res = () => postMat.uniforms.res.value.y, r = document.getElementById('pxr'), shown = () => !document.getElementById('pxs').hidden;
       const out = { start: res(), slider: +r.value, shown: shown() };
@@ -1776,13 +1745,10 @@ test.describe('browser', { skip }, () => {
       out.moved = res(); out.saved = localStorage.getItem('lr2-pxrows');
       setPxRows(9999); out.capped = res(); // 720 rows, but the 640 tall window only has 640
       setPxRows(5); out.floor = pxRows;
-      document.getElementById('fx').click(); out.cleanShown = shown();
-      document.getElementById('fx').click(); out.glowShown = shown();
-      document.getElementById('fx').click(); out.backShown = shown();
       return out;
     });
-    assert.deepEqual(r, { start: 240, slider: 240, shown: true, moved: 500, saved: '500', capped: 640, floor: 180, cleanShown: false, glowShown: false, backShown: true });
-    const fresh = await openGame(browser, server.url + '/', { store: { 'lr2-look': 'ps1' } });
+    assert.deepEqual(r, { start: 240, slider: 240, shown: true, moved: 500, saved: '500', capped: 640, floor: 180 });
+    const fresh = await openGame(browser, server.url + '/', {});
     assert.equal(await fresh.evaluate(() => postMat.uniforms.res.value.y), 360, 'a first visit starts a little smoother than the old 300 rows');
     assert.deepEqual(page.errors, []); assert.deepEqual(fresh.errors, []);
     await page.close(); await fresh.close();
@@ -3007,7 +2973,7 @@ test.describe('browser', { skip }, () => {
       __game.sim(3.5);
       const cx = CROSSINGS.find(c => c.bridge), low = BRIDGE[cx.ci] ? cx.cj : cx.ci, [a, b] = cars;
       place(a, low, 0); place(b, low - 60, 0); leader = a; camT.set(a.x, a.gy, a.z); camD = 50;
-      look = 'clean'; resize(); update(STEP); sync(1 / 60);
+      update(STEP); sync(1 / 60);
       const sil = a.mesh.sil.length, on = a.mesh.silOn, gl = renderer.getContext(), px = new Uint8Array(4);
       const pixel = show => { a.mesh.sil.forEach(g => g.visible = show); renderer.render(scene, camera);
         const v = new THREE.Vector3(a.x, a.y + .8, a.z).project(camera);
@@ -3027,7 +2993,7 @@ test.describe('browser', { skip }, () => {
     const r = await page.evaluate(() => {
       __game.sim(3.5); const a = cars[0]; place(a, 200, 0); leader = a; camT.set(a.x, a.gy, a.z); camD = 50; update(STEP); sync(1 / 60);
       for (const c of cars) if (c !== a) c.mesh.root.visible = false;
-      look = 'clean'; resize(); const gl = renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+      const gl = renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
       const shot = on => { a.mesh.sil.forEach(g => g.visible = on); renderer.setRenderTarget(null); renderer.render(scene, camera);
         const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return px };
       const x = shot(true), y = shot(false); let diff = 0; for (let k = 0; k < x.length; k += 4) if (Math.abs(x[k] - y[k]) > 8) diff++;

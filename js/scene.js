@@ -2,8 +2,7 @@
 // ================= renderer & scene =================
 // What the picture costs. LITE: a phone or tablet (a coarse pointer) gets the lighter picture. QUALITY.shadow: the
 // side of the shadow map, full and lite; at two device pixels per pixel the edges are fine enough without smoothing,
-// so antialiasing is on only below that. The Glow look leaves out its tilt blur, grain and contact shade when lite
-// (js/render.js).
+// so antialiasing is on only below that.
 const LITE=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,QUALITY={shadow:[2048,1024],smoothBelow:2};
 // With GPU the renderer is three's WebGPURenderer: WebGPU where the browser has it, WebGL 2 where not (?gl=1 forces
 // that, to compare). It has to be started before it can draw (gpuStart, awaited in js/main.js), and it has no
@@ -64,11 +63,11 @@ if(GPU){const S=THREE.TSL,band=d=>S.mix(d.clamp(),S.smoothstep(LIGHT.band[0],LIG
 // WebGPU pipeline would mix the haze in first and run both curves over the whole picture afterwards. So the renderer's
 // own curves are off there (js/scene.js top, pvInit in js/cars.js) and each material does them itself; a material
 // with toneMapped off skips the tone curve, as on the classic engine.
-const rawU=GPU?THREE.TSL.uniform(0):null; // 1 while the picture is drawn for the Glow or PS1 look, which do the curves at the end themselves (js/render.js)
+const rawU=GPU?THREE.TSL.uniform(0):null; // 1 while the picture is drawn into the small picture, whose pixel pass does the curves at the end (js/render.js)
 if(GPU)THREE.NodeMaterial.prototype.setupOutput=function(b,out){if(this.rawOut)return out; // rawOut: a full-screen pass of a look, which writes its colour as it is
   const S=THREE.TSL,f=b.scene&&b.scene.fog,haze=c=>this.fog===true&&f&&f.isFog?S.mix(c,S.reference('color','color',f),S.rangeFogFactor(S.reference('near','float',f),S.reference('far','float',f))):c;
   let c=out.rgb;if(this.toneMapped!==false)c=S.toneMapping(THREE.ACESFilmicToneMapping,S.toneMappingExposure,c);
-  // for the Glow and PS1 looks: no curves, and the haze mixed in before them, as the classic engine draws into a picture
+  // for the small picture: no curves, and the haze mixed in before them, as the classic engine draws into a picture
   out=S.vec4(S.select(rawU.greaterThan(.5),haze(out.rgb),haze(S.sRGBTransferOETF(c))),out.a);
   return this.premultipliedAlpha===true?this.setupPremultipliedAlpha(b,out):out};
 const rimLight=new THREE.DirectionalLight(srgb(0xb4d6f4),.36);rimLight.position.set(-90,50,-70);scene.add(rimLight);
