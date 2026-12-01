@@ -237,7 +237,7 @@ function buildTrack(T){
 // What the road is made of, by the look (`road` in THEMES, js/theme.js; asphalt when it names none). paint: asphalt,
 // with dashes and curbs. Otherwise top is its surface (js/detail.js) and mix the colour and share that is mixed into
 // the bare earth of the look to give the road's own. Only the looks differ: grip is the weather's and the track's.
-const ROADS={asphalt:{paint:true,top:'asphalt'},dirt:{top:'dirt',mix:[0x7a4f2c,.42]},gravel:{top:'gravel',mix:[0xa67a58,.86]}};
+const ROADS={asphalt:{paint:true,top:'asphalt'},dirt:{top:'dirt',mix:[0x7a4f2c,.42]},gravel:{top:'gravel',mix:[0xe8955a,.86]}};
 // An earth road across its width (`at`: from one edge to the other, as shares of half its width; `tone`: which shade
 // there: 0 edge, 1 rut, 2 the road's own, 3 crown). edge, crown and fade are how much of the bare ground is mixed in
 // at the edges, on the crown and where the shoulder meets the land; dark is how much darker the ruts are. green is
