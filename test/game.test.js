@@ -1428,6 +1428,24 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('the Lens button switches to a long lens from farther away that frames the same road at the aim point, and who is out does not depend on it', async () => {
+    const page = await race('classic', [0, 1], 'race', { 'lr2-theme': 'day', 'lr2-look': 'clean' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const out = {}, half = () => { sync(1 / 60); const d = camera.position.distanceTo(new THREE.Vector3(camT.x, camT.y, camT.z)); return { d, w: d * Math.tan(camera.fov / 2 * Math.PI / 180), fov: camera.fov }; };
+      out.start = [LENS.id, $('lensb').textContent]; out.wide = half(); out.outWide = outAt(cars[1]);
+      $('lensb').click(); out.id = [LENS.id, $('lensb').textContent, store.get('lr2-lens')]; out.long = half(); out.outLong = outAt(cars[1]);
+      $('lensb').click(); out.back = [LENS.id, camera.fov];
+      return out;
+    });
+    assert.deepEqual(r.start, ['wide', 'Lens: Wide']); assert.deepEqual(r.id, ['long', 'Lens: Long', 'long']);
+    assert.ok(r.long.fov < r.wide.fov - 15 && r.long.d > r.wide.d * 1.5, `the long lens is narrower and farther away (${r.long.fov} degrees at ${r.long.d.toFixed(0)} m, wide ${r.wide.fov} at ${r.wide.d.toFixed(0)} m)`);
+    assert.ok(Math.abs(r.long.w / r.wide.w - 1) < .03, `both frame the same height at the aim point (${r.long.w.toFixed(1)}, ${r.wide.w.toFixed(1)})`);
+    assert.equal(r.outLong, r.outWide, 'the distance that puts a car out is the same');
+    assert.deepEqual(r.back, ['wide', 54]);
+    await page.close();
+  });
+
   test('grass stands in a field that follows the view, off the road and only where the land is green; a dry land has barrel cactus, shrubs and slab rock', async () => {
     const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'glow' });
     const r = await page.evaluate(() => {

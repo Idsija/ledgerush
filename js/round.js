@@ -1,6 +1,14 @@
 // Ledge Rush · Round flow: the shared camera in classic, eliminations, respawns and the fixed-step update.
 // ================= round flow =================
-const DEG=Math.PI/180,HALF_FOV=CAM.fov/2*DEG;
+const DEG=Math.PI/180;let HALF_FOV=CAM.fov/2*DEG;
+// The lens (the Lens button in the lobby). Wide is the lens the game has always had. Long is a narrow lens from
+// farther away that frames the same stretch of road at the point the view aims at: the picture is flatter, like a model
+// seen from across the room, cars and scenery keep more of their size toward the top of the screen, and less of the road
+// far ahead is in view. LENS.k: how much farther away the camera stands. Each device picks its own; who is out is
+// decided by distance (outAt below), never by the picture.
+const LENSES={wide:{name:'Wide',fov:CAM.fov},long:{name:'Long',fov:30}},LENS={id:'wide',k:1};
+function setLens(id){if(!LENSES[id])id='wide';LENS.id=id;const f=LENSES[id].fov;LENS.k=Math.tan(CAM.fov/2*DEG)/Math.tan(f/2*DEG);HALF_FOV=f/2*DEG;
+  camera.fov=f;camera.updateProjectionMatrix();const b=$('lensb');if(b)b.textContent='Lens: '+LENSES[id].name}
 // zoom (0 to 10) to camera distance in metres and back, and the tilt that goes with a distance (CAM in js/core.js)
 const zoomDist=z=>(3.95+.05*z)*(1+z/4)*CAM.len*CAM.lens,
   zoomOf=D=>clamp((Math.sqrt(1.0375*1.0375-.05*(3.95-D/(CAM.len*CAM.lens)))-1.0375)/.025,0,10);

@@ -32,7 +32,7 @@ function aimCamera(dt,v){
       camAim.set(w.x+Math.sin(winYaw)*4,w.gy,w.z+Math.cos(winYaw)*4).sub(T).multiplyScalar(e).add(T);T=camAim;
       D+=(CAM.win.dist*tall-D)*e;th+=(CAM.win.tilt*DEG-th)*e;yaw+=wrapA(winYaw-yaw)*e;
     }
-    camPos(T,D,th,yaw);
+    D*=LENS.k;camPos(T,D,th,yaw);
     // close views need a close near plane, or the road in front of the camera gets cut away
     setNear(clamp(D*.35,2,20));
     camera.position.set(camP.x+sx,camP.y,camP.z+sz);camera.lookAt(T.x+sx,T.y,T.z+sz);
@@ -459,6 +459,7 @@ function timeScale(){if(slowT<=0)return 1;const t=SLOW.dur-slowT;if(t<SLOW.hold)
 const FPS={on:store.get('lr2-fps')==='1',n:0,t:0,worst:0};
 function fpsShow(){$('fps').hidden=!FPS.on;$('fpsb').setAttribute('aria-pressed',FPS.on);renderer.info.autoReset=!FPS.on;if(!FPS.on)renderer.info.reset()}
 function fpsToggle(){FPS.on=!FPS.on;store.set('lr2-fps',FPS.on?'1':'0');FPS.n=FPS.t=FPS.worst=0;fpsShow()}
+$('lensb').onclick=()=>{setLens(LENS.id==='wide'?'long':'wide');store.set('lr2-lens',LENS.id)};setLens(store.get('lr2-lens','wide'));
 $('fpsb').onclick=fpsToggle;addEventListener('keydown',e=>{if(e.code==='F3'){e.preventDefault();fpsToggle()}});fpsShow();
 function fpsTick(ms){
   const i=renderer.info.render;FPS.n++;FPS.t+=ms;FPS.worst=Math.max(FPS.worst,ms);
