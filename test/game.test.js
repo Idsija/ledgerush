@@ -1285,13 +1285,41 @@ test.describe('browser', { skip }, () => {
       return out;
     });
     assert.deepEqual(page.errors, []);
-    assert.equal(r.ok, true); assert.deepEqual(r.names, ['asphalt', 'grass', 'rock', 'sand', 'snow']); assert.equal(r.px, 256);
+    assert.equal(r.ok, true); assert.deepEqual(r.names, ['asphalt', 'dirt', 'grass', 'gravel', 'ice', 'rock', 'sand', 'snow']); assert.equal(r.px, 256);
     assert.ok(r.phong, 'lit per pixel, so the relief shows');
     assert.ok(r.relief > 120, `the asphalt has real relief (${r.relief})`);
     assert.equal(r.day[0], 'grass'); assert.equal(r.desert[0], 'sand'); assert.equal(r.snow[0], 'snow');
     assert.ok(r.day[1] > 500, `tufts beside the road (${r.day[1]})`); assert.ok(r.desert[1] > 0 && r.desert[1] < r.day[1], 'fewer in the desert'); assert.equal(r.snow[1], 0, 'none in the snow');
     assert.ok(r.shineWet > r.shineDry * 2, 'a wet road shines more');
     assert.ok(r.ao[0] === r.ao[1] && r.ao[1] > 0 && r.ao[2], 'the Glow look shades from the depth of the picture');
+    await page.close();
+  });
+
+  test('the road is earth by the look: gravel through grass, dirt in the desert, ice when it snows with grip as on a dry road, and the water knows its depth', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'glow' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const top = () => Object.keys(detailTex).find(k => detailTex[k] === roadU.uDetTop.value), road = () => trackGroup.children.find(o => o.material === roadMat);
+      // how many of the road's corners have the red of a curb
+      const red = () => { const c = road().geometry.attributes.color, q = new THREE.Color(0xd93c2e).convertSRGBToLinear(); let n = 0; for (let i = 0; i < c.count; i++) if (Math.abs(c.getX(i) - q.r) + Math.abs(c.getY(i) - q.g) + Math.abs(c.getZ(i) - q.b) < .01) n++; return n / c.count; };
+      const out = { soft: softRoad, day: top(), deck: !!road().geometry.attributes.aDeck, redDay: red(), shoulder: shoulderAt(40) !== null };
+      setTheme('desert/day/clear'); out.desert = top();
+      setTheme('valley/day/snow'); out.snow = top(); out.snowSurf = surfId; out.snowGrip = SURF.grip;
+      setTheme('valley/day/ice'); out.ice = top(); out.iceSurf = surfId;
+      setTheme('valley/day/clear'); sync(1 / 60);
+      const d = depthTex.image.data; let lo = 255, hi = 0; for (let i = 0; i < d.length; i++) { lo = Math.min(lo, d[i]); hi = Math.max(hi, d[i]); }
+      out.depth = [lo, hi, d.length === (GROUND_SEG + 1) ** 2]; out.sea = [waterMat.map === null, seaU.uSeaIce.value, seaU.uSeaT.value > 0];
+      setTheme('valley/day/snow'); out.seaIce = seaU.uSeaIce.value;
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.soft && r.deck && r.shoulder, 'an earth road with a worn shoulder');
+    assert.equal(r.day, 'gravel'); assert.equal(r.desert, 'dirt'); assert.equal(r.ice, 'ice');
+    assert.equal(r.snow, 'ice', 'the road looks icy when it snows'); assert.equal(r.snowSurf, 'dry'); assert.equal(r.snowGrip, 1, 'and grips as ever');
+    assert.equal(r.iceSurf, 'ice');
+    assert.ok(r.redDay < .04, `curbs only in corners (${(r.redDay * 100).toFixed(1)}% of the road)`);
+    assert.ok(r.depth[0] === 0 && r.depth[1] > 100 && r.depth[2], `the water has land above it and depth below (${r.depth})`);
+    assert.ok(r.sea[0] && r.sea[1] === 0 && r.sea[2], 'the water draws itself from the depth, and moves'); assert.equal(r.seaIce, 1, 'ice plates when it snows');
     await page.close();
   });
 

@@ -4,12 +4,12 @@
 // change how things look; rain also makes the road wet, and ice freezes it (SURFACES in js/core.js). The host's look goes to guests with the
 // lobby message (js/net.js). THEMES holds the hand-made rows; SCENERY below says how they combine.
 const THEMES={
-  day:{name:'Day',road:'gravel',
+  day:{name:'Day',road:'gravel',strata:[0xa58d6c,0x8a7359],
     sky:[0xf6dcb4,0xcfdde2,0x7fb0d2],fog:0xf0d6ae,fogK:1.05,
     hemi:[0xfff0dc,0x8a6238,.64],sun:[0xffd9a0,1.46],rim:.3,
     ground:[0xc4a46b,0x6b965a,0x7aa664,0x90ba76],water:[0xffffff,0xc6ecff,70],cloud:[0xfaf2e2,.72],
     pine:[0x2a5a38,0x356c42,0x224c30,0x1e4028],trunk:0xd8ae78,rock:0xa49b8c,roof:0x2d333b,window:0xf7ecd4},
-  night:{name:'Night',road:'gravel',
+  night:{name:'Night',road:'gravel',strata:[0x3b4652,0x303a45],
     sky:[0x1d2a4a,0x111a33,0x050913],fog:0x0e1426,fogK:.78,
     hemi:[0x7d92d4,0x18202a,.78],sun:[0xa9bcff,.46],rim:.12,
     ground:[0x2a4048,0x264444,0x31504a,0x3c5a52],water:[0x5f7aa8,0x8aa2d8,30],cloud:[0x323c62,.42],

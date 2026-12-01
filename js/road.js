@@ -77,10 +77,15 @@ function buildTrack(T){
   // the deck's two bands and its centre dashes, by what the road is made of at each sample (surfAt in js/core.js)
   // A road that is not asphalt (ROADS) takes its two bands from the bare earth of the look, has no dashes, and where
   // land lies beside it a worn shoulder instead of a painted curb; the curb stays where the edge is a drop.
-  const earth=k=>hexMix(hexMix(TH.ground[0],RD.mix[0],RD.mix[1]),0,k),soft=!RD.paint&&!frost,
+  const earth=k=>hexMix(hexMix(TH.ground[0],RD.mix[0],RD.mix[1]),0,k),soft=!RD.paint,
     DECK={dry:RD.paint?[0x343a41,0x2e343b,0xf0e9d8]:[earth(0),earth(.07),0],wet:RD.paint?[0x252a30,0x1f2429,0xf0e9d8]:[earth(.34),earth(.4),0],
-      snow:[0xe3e9ee,0xd6dee5,0x8aa1b4],ice:[0x9fc6de,0x92bbd5,0x3f78a3],frost:[0x5d94bd,0x528ab4,0xe6f0f6]},deck=i=>frost?DECK.frost:DECK[surfAt(i).id]||DECK.dry;
-  const worn=i=>soft&&SURFKEYS.indexOf(surfAt(i).id)<2, // bare earth shows: not under snow or ice
+      snow:[0xe3e9ee,0xd6dee5,0x8aa1b4],ice:[0x9fc6de,0x92bbd5,0x3f78a3],frost:[0x5d94bd,0x528ab4,0]},deck=i=>frost?DECK.frost:DECK[surfAt(i).id]||DECK.dry;
+  softRoad=soft;
+  // corners: where the road turns hard enough for curbs (an earth road has them nowhere else)
+  const bend=new Uint8Array(N);if(soft)for(let i=0;i<N;i++){const j=(i+BEND.span)%N,a=Math.abs(Math.atan2(TX[i]*TZ[j]-TZ[i]*TX[j],TX[i]*TX[j]+TZ[i]*TZ[j]));
+    if(a>BEND.turn)for(let d=-BEND.lead;d<=BEND.span+BEND.lead;d++)bend[((i+d)%N+N)%N]=1}
+  const SIDE=soft?[hexMix(TH.rock,TH.snow?0xe9eef2:TH.ground[0],.5),hexMix(TH.rock,0x1c1d20,.1),hexMix(TH.rock,0x1c1d20,.35)]:0;
+  const worn=i=>soft&&!frost&&SURFKEYS.indexOf(surfAt(i).id)<2, // bare earth shows: not under snow or ice
     tones=i=>{const b=deck(i)[0];return[hexMix(b,TH.ground[0],RUT.edge),hexMix(b,0,RUT.dark),b,hexMix(b,TH.ground[0],RUT.crown)]};
   shoulderAt=i=>worn(i)?hexMix(deck(i)[0],TH.ground[0],RUT.fade):null;
   const TRIM_TOP=0xdcb47e,TRIM_SIDE=0xc79960,TRIM_BOT=0x966d3d,RAIL_SIDE=0xc89b62,RAIL_TOP=0xe4c28f,CURB_R=0xd93c2e,CURB_W=0xf6efe0;
@@ -97,29 +102,30 @@ function buildTrack(T){
     // Solid underside at y=-2.05 closes the deck so it casts a solid shadow
     quad(pt(i,-hi,-2.05),pt(i,hi,-2.05),pt(j,hj,-2.05),pt(j,-hj,-2.05),TRIM_BOT,DOWN);
     // Crisp warm off-white center dashes (pause cleanly inside the crossroads)
-    if(deck(i)[2]&&i%10<5&&i>3&&!insideOther(PX[i],PZ[i],i))quad(pt(i,-.17,.03),pt(i,.17,.03),pt(j,.17,.03),pt(j,-.17,.03),deck(i)[2],UP);
+    if(RD.paint&&deck(i)[2]&&i%10<5&&i>3&&!insideOther(PX[i],PZ[i],i))quad(pt(i,-.17,.03),pt(i,.17,.03),pt(j,.17,.03),pt(j,-.17,.03),deck(i)[2],UP);
     const cc=Math.floor(i/3)%2?CURB_R:CURB_W;
     for(const s of[-1,1]){
       const out=[NX[i]*s,0,NZ[i]*s];
       const p0=pt(i,s*hi,0),p1=pt(j,s*hj,0),inX=insideOther((p0[0]+p1[0])*.5,(p0[2]+p1[2])*.5,i);
       if(inX){
         deckQuad(pt(i,s*hi),pt(i,s*(hi-1.15)),pt(j,s*(hj-1.15)),pt(j,s*hj),deck(i)[0],UP);
-      }else if(RAIL[i]){
+      }else if(RAIL[i]&&!soft){
         quad(pt(i,s*hi),pt(i,s*(hi-1.15)),pt(j,s*(hj-1.15)),pt(j,s*hj),TRIM_TOP,UP);
       }else{
-        if(soft&&(s<0?EL[i]:ER[i])>=2){ // land beside an earth road: a worn shoulder, a little lighter than the road
-          const sh=shoulderAt(i)||deck(i)[0],ed=worn(i)?tones(i)[0]:deck(i)[0];
+        const e=s<0?EL[i]:ER[i];
+        if(soft&&(e>=1||RAIL[i]||!bend[i])){ // an earth road runs out in a worn shoulder; it has curbs only in a corner with a drop beside it
+          const ed=worn(i)?tones(i)[0]:deck(i)[0],sh=e>=2&&shoulderAt(i)||ed;
           deckQuad(pt(i,s*hi,.01),pt(i,s*(hi-1.15),.01),pt(j,s*(hj-1.15),.01),pt(j,s*hj,.01),[sh,ed,ed,sh],UP);
         }else{
         quad(pt(i,s*hi,.01),pt(i,s*(hi-.36),.01),pt(j,s*(hj-.36),.01),pt(j,s*hj,.01),TRIM_TOP,UP);
         quad(pt(i,s*(hi-.36),.028),pt(i,s*(hi-1.15),.028),pt(j,s*(hj-1.15),.028),pt(j,s*(hj-.36),.028),cc,UP);}
       }
       if(!inX){
-        quad(pt(i,s*hi,0),pt(j,s*hj,0),pt(j,s*hj,-.36),pt(i,s*hi,-.36),TRIM_TOP,out);
-        quad(pt(i,s*hi,-.36),pt(j,s*hj,-.36),pt(j,s*hj,-1.72),pt(i,s*hi,-1.72),TRIM_SIDE,out);
-        quad(pt(i,s*hi,-1.72),pt(j,s*hj,-1.72),pt(j,s*hj,-2.05),pt(i,s*hi,-2.05),TRIM_BOT,out);
+        quad(pt(i,s*hi,0),pt(j,s*hj,0),pt(j,s*hj,-.36),pt(i,s*hi,-.36),SIDE?SIDE[0]:TRIM_TOP,out);
+        quad(pt(i,s*hi,-.36),pt(j,s*hj,-.36),pt(j,s*hj,-1.72),pt(i,s*hi,-1.72),SIDE?SIDE[1+Math.floor(i/3)%2]:TRIM_SIDE,out);
+        quad(pt(i,s*hi,-1.72),pt(j,s*hj,-1.72),pt(j,s*hj,-2.05),pt(i,s*hi,-2.05),SIDE?SIDE[2]:TRIM_BOT,out);
       }
-      if(RAIL[i]&&!inX){ // wooden toy track rail
+      if(RAIL[i]&&!inX&&!soft){ // wooden toy track rail (an earth road has rock there, see buildEdges)
         const r1=hi-.42,r2=hj-.42,H=1.25;
         quad(pt(i,s*r1,0),pt(j,s*r2,0),pt(j,s*r2,H),pt(i,s*r1,H),RAIL_SIDE,[-out[0],0,-out[2]]);
         quad(pt(i,s*r1,H),pt(j,s*r2,H),pt(j,s*hj,H),pt(i,s*hi,H),RAIL_TOP,UP);
@@ -237,6 +243,9 @@ const ROADS={asphalt:{paint:true,top:'asphalt'},dirt:{top:'dirt',mix:[0x7a4f2c,.
 // at the edges, on the crown and where the shoulder meets the land; dark is how much darker the ruts are. green is
 // how far the rough ground beside it has turned to grass at its far side, from `mid` of the way out.
 const RUT={at:[-1,-.74,-.5,-.26,0,.26,.5,.74,1],tone:[0,2,1,2,3,2,1,2,0],edge:.3,dark:.16,crown:.2,fade:.55,green:.7,mid:.4};
+// Curbs on an earth road: where it turns more than `turn` radians within `span` samples, and `lead` samples either side.
+const BEND={span:8,turn:.3,lead:5};
+let softRoad=false; // the road now built is an earth road
 let shoulderAt=i=>null; // the colour an earth road has where it meets the land at sample i (buildTrack sets it)
 const roadU=detailUniforms('asphalt',true);
 const roadMat=detailCoat(new THREE.MeshPhongMaterial({vertexColors:true,map:grain,specular:srgb(0xffffff),shininess:24}),roadU,'road');
@@ -321,7 +330,12 @@ function buildEdges(){
           quad(pt(i,s*oi,ri*.8),pt(j,s*oj,rj*.8),foot(j,s*oj),foot(i,s*oi),BANK,out);
         }else quad(pt(i,s*oi,-.04),pt(j,s*oj,-.04),foot(j,s*oj),foot(i,s*oi),Math.floor(i/6)%2?QUAY:QUAY2,out); // a shore: the face of the cliff under its far edge
       }else{
-        if(e===1&&!RAIL[i]){ // a wall on this side only (walls on both sides are drawn with the road)
+        if(softRoad&&(e===1||RAIL[i])){ // beside an earth road a wall is a ragged ridge of rock
+          if(!CROSS[i]){const a=rockH(i)*.62+.25,b=rockH(j)*.62+.25,c=Math.floor(i/2)%3?ROCK:ROCK2;
+            quad(pt(i,s*(hi-.6)),pt(j,s*(hj-.6)),pt(j,s*(hj-.28),b),pt(i,s*(hi-.28),a),c,inw);
+            quad(pt(i,s*(hi-.28),a),pt(j,s*(hj-.28),b),pt(j,s*(hj+.3),b*.8),pt(i,s*(hi+.3),a*.8),ROCK_TOP,UP);
+            quad(pt(i,s*(hi+.3),a*.8),pt(j,s*(hj+.3),b*.8),pt(j,s*hj,-.3),pt(i,s*hi,-.3),ROCK2,out)}
+        }else if(e===1&&!RAIL[i]){ // a wall on this side only (walls on both sides are drawn with the road)
           const r1=hi-.42,r2=hj-.42,H=1.25;
           quad(pt(i,s*r1),pt(j,s*r2),pt(j,s*r2,H),pt(i,s*r1,H),WALL,inw);
           quad(pt(i,s*r1,H),pt(j,s*r2,H),pt(j,s*hj,H),pt(i,s*hi,H),WALL_TOP,UP);
