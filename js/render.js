@@ -277,7 +277,7 @@ function sync(dt){
       const s=airR()<.5?-1:1;puff(c.x-fx*bk+rx*s*sd,c.gy+.25,c.z-fz*bk+rz*s*sd,hexMix(dustHex(),...AIR.dust.tone),c.vx*.2+(airR()-.5)*2,1+airR()*1.4,c.vz*.2+(airR()-.5)*2,.9+airR()*.6,.35+airR()*.3,0)}
     if(c.land&&!sliding&&!c.falling&&Math.abs(c.vf)>3){const lx=c.x-fx*bk-rx*sd,lz=c.z-fz*bk-rz*sd,qx=c.x-fx*bk+rx*sd,qz=c.z-fz*bk+rz*sd;
       if(c.trL){skidQuad(c.trL[0],c.trL[1],lx,lz,c.gy+.07);skidQuad(c.trR[0],c.trR[1],qx,qz,c.gy+.07)}
-      c.trL=[lx,lz];c.trR=[qx,qz]}else c.trL=c.trR=null;
+      c.trL=[lx,lz];c.trR=[qx,qz];grassPress(lx,lz);grassPress(qx,qz)}else c.trL=c.trR=null;
     if(sliding&&Math.random()<dt*40){ // warm sunlit drift puffs; turning yellow, then orange, as the drift boost charges
       const s=Math.random()<.5?-1:1,col=c.slickT>0?0x1b1830:c.charge>=1.1?0xff8a1f:c.charge>=FEEL.driftMin?0xf7d21c:0xf6ead4;
       puff(c.x-fx*bk+rx*s*sd,c.gy+.4,c.z-fz*bk+rz*s*sd,col,(Math.random()-.5)*2,1.5,(Math.random()-.5)*2,.7,.7,0);
@@ -291,7 +291,7 @@ function sync(dt){
   for(const m of mortars){const f=clamp(m.t/m.T,0,1);m.mark.scale.setScalar(MORTAR_R*(1+.06*Math.sin(roundTime*(12+f*36))));m.mark.rotation.y+=dt*2}
   arsenalSync(dt); // laser sights, flames, mine lights, barrels, airstrike crosshairs and the flash (js/arsenal.js)
   ghostSync();trialHud();
-  waterTex.offset.y=(waterTex.offset.y-dt*.03)%1;seaU.uSeaT.value=(seaU.uSeaT.value+dt)%3600;grassTick(camT.x,camT.z,state==='lobby');
+  waterTex.offset.y=(waterTex.offset.y-dt*.03)%1;seaU.uSeaT.value=(seaU.uSeaT.value+dt)%3600;grassTick(camT.x,camT.z,state==='lobby');grassRise(dt);
   cloudGroup.rotation.y+=dt*.004;worldTick(dt);airTick(calmView?0:dt,camT.x,camT.z);
   themeTick(dt);
   updateFx(dt);

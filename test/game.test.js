@@ -1428,6 +1428,26 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('grass lies flat where a wheel pressed it, stands up again, and a new track starts with none pressed', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'clean' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const d = grassT.image.data, P = PRESS.px, at = (x, z) => d[((Math.floor(z * P / PRESS.span) % P + P) % P) * P + (Math.floor(x * P / PRESS.span) % P + P) % P], out = {};
+      out.fresh = [at(30, 40), tracksLow, grassU.uGT.value === grassT];
+      grassPress(30, 40); out.pressed = [at(30, 40), at(30 + PRESS.r * 3, 40), tracksLow];
+      grassRise(PRESS.back / 2); out.half = at(30, 40);
+      grassRise(PRESS.back); out.up = [at(30, 40), tracksLow];
+      grassPress(-500, 700.5); out.far = at(-500, 700.5); // anywhere on the land, the picture repeats
+      grassRoad(curTrack); out.cleared = [at(-500, 700.5), tracksLow];
+      return out;
+    });
+    assert.deepEqual(r.fresh, [255, false, true]);
+    assert.ok(r.pressed[0] < 255 * .2 && r.pressed[1] === 255 && r.pressed[2], `a wheel presses only the grass under it (${r.pressed})`);
+    assert.ok(r.half > r.pressed[0] + 80 && r.half < 255, `half way up after half the time (${r.half})`);
+    assert.deepEqual(r.up, [255, false]); assert.ok(r.far < 100, `pressed far from the middle too (${r.far})`); assert.deepEqual(r.cleared, [255, false]);
+    await page.close();
+  });
+
   test('the Lens button switches to a long lens from farther away that frames the same road at the aim point, and who is out does not depend on it', async () => {
     const page = await race('classic', [0, 1], 'race', { 'lr2-theme': 'day', 'lr2-look': 'clean' });
     const r = await page.evaluate(() => {
