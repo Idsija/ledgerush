@@ -32,15 +32,15 @@ const CAR_BLUEPRINTS={
       sill:.3,archGap:.05,round:.3,tumble:.9,crown:.05,rb:.1},
     cabin:{stations:[[-2.02,null,null],[-1.74,1.56,.74],[-.62,1.6,.79,'p'],[-.48,1.6,.79],[.26,1.57,.79],[1.06,null,null]],inset:.9,crown:.05},
     parts:[
-      {t:'box',mat:'trim',size:[1.98,.26,.24],at:[0,.44,2.26],r:.08},                    // front bumper
-      {t:'box',mat:'trim',size:[1.5,.06,.3],at:[0,.3,2.34],r:.02},                       // splitter
+      {t:'box',mat:'trim',size:[1.98,.26,.24],at:[0,.44,2.26],r:.08,loose:'front'},                    // front bumper
+      {t:'box',mat:'trim',size:[1.5,.06,.3],at:[0,.3,2.34],r:.02,loose:'front'},                       // splitter
       {t:'box',mat:'trim',size:[1.0,.14,.05],at:[0,.74,2.33],r:.03},                     // grille
       {t:'box',mat:'lamp',size:[.36,.15,.06],at:[.62,.8,2.3],r:.04,mirror:true},         // headlamps
       {t:'round',mat:'amber',rim:'chrome',r:.07,d:.04,at:[.6,.48,2.39],mirror:true},     // fog lamps
       {t:'box',mat:'trim',size:[1.16,.16,.16],at:[0,1.1,1.82],r:.05,rot:[.18,0,0]},      // light pod on the bonnet
       {t:'round',mat:'lamp',rim:'chrome',r:.1,d:.05,at:[.16,1.12,1.92],mirror:true},
       {t:'round',mat:'lamp',rim:'chrome',r:.1,d:.05,at:[.42,1.12,1.92],mirror:true},
-      {t:'box',mat:'trim',size:[1.98,.26,.22],at:[0,.46,-2.2],r:.08},                    // rear bumper
+      {t:'box',mat:'trim',size:[1.98,.26,.22],at:[0,.46,-2.2],r:.08,loose:'rear'},                    // rear bumper
       {t:'box',mat:'tail',size:[.34,.18,.06],at:[.66,.9,-2.24],r:.04,mirror:true},       // tail lamps
       {t:'box',mat:'trim',size:[.5,.07,.3],at:[0,1.64,-.2],r:.03,tz:.7},                 // roof vent
       {t:'box',mat:'paint',size:[1.56,.05,.34],at:[0,1.66,-1.86],r:.02,rot:[-.16,0,0],loose:'rear'},  // hatch spoiler
@@ -48,6 +48,15 @@ const CAR_BLUEPRINTS={
       {t:'box',mat:'paint',size:[.2,.12,.24],at:[.99,1.2,.9],r:.05,mirror:true},         // mirrors
       {t:'box',mat:'trim',size:[.04,.26,.36],at:[.86,.34,-1.86],r:.02,mirror:true},      // mud flaps
       {t:'box',mat:'trim',size:[.06,.1,1.9],at:[.98,.32,0],r:.03,mirror:true},           // sills
+      {t:'bar',mat:'seal',r:.02,n:5,pts:[[0.12,1.07,1.0],[0.52,1.31,0.68]]},            // wipers
+      {t:'bar',mat:'seal',r:.02,n:5,pts:[[-0.56,1.07,1.0],[-0.16,1.31,0.68]]},
+      {t:'stripe',mat:'seam',on:'body',x:0,w:1.46,z0:1.2,z1:1.2249999999999999,lift:.02},        // bonnet shut lines
+      {t:'stripe',mat:'seam',on:'body',x:0.72,w:.025,z0:1.2,z1:2.08,lift:.02,mirror:true},
+      {t:'stripe',mat:'seam',on:'body',x:0,w:1.46,z0:2.08,z1:2.105,lift:.02},
+      {t:'box',mat:'white',size:[.46,.13,.03],at:[0,.46,2.39],r:.01,loose:'front'},   // number plates
+      {t:'box',mat:'white',size:[.46,.13,.03],at:[0,.5,-2.32],r:.01,loose:'rear'},
+      {t:'bar',mat:'chrome',r:.014,n:5,pts:[[-.8,1.03,-1.6],[-.86,1.95,-1.92]]},      // aerial
+      {t:'box',mat:'orange',size:[.08,.1,.05],at:[.6,.3,2.4],r:.02},                  // tow eye
       {t:'door',z0:-.56,z1:.92,mirror:true},
       {t:'stripe',mat:'white',on:'body',x:.2,w:.18,z0:-2.16,z1:2.2,mirror:true},
       {t:'stripe',mat:'white',on:'roof',x:.2,w:.18,z0:-1.7,z1:.24,mirror:true},
@@ -66,15 +75,21 @@ const CAR_BLUEPRINTS={
       sill:.24,archGap:.04,round:.36,tumble:.88,crown:.06,rb:.1},
     cabin:{stations:[[-1.98,null,null],[-.95,1.26,.68],[-.3,1.3,.74],[.3,1.27,.74],[1.2,null,null]],inset:.88,crown:.06,round:.2},
     parts:[
-      {t:'box',mat:'trim',size:[1.9,.05,.36],at:[0,.2,2.36],r:.02},                      // splitter
+      {t:'box',mat:'trim',size:[1.9,.05,.36],at:[0,.2,2.36],r:.02,loose:'front'},                      // splitter
       {t:'box',mat:'trim',size:[1.2,.12,.05],at:[0,.4,2.44],r:.03},                      // intake
       {t:'box',mat:'lamp',size:[.44,.07,.06],at:[.6,.58,2.36],r:.03,mirror:true},        // slim headlamps
       {t:'box',mat:'trim',size:[.06,.08,2.0],at:[1.03,.26,0],r:.03,mirror:true},         // side skirts
       {t:'box',mat:'trim',size:[.04,.18,.5],at:[1.05,.6,-.7],r:.02,mirror:true},         // side intakes
       {t:'box',mat:'paint',size:[1.84,.06,.3],at:[0,1.02,-2.22],r:.03,rot:[-.3,0,0],loose:'rear'},    // ducktail
       {t:'box',mat:'tail',size:[1.5,.07,.05],at:[0,.84,-2.36],r:.03},                    // tail lamp bar
-      {t:'box',mat:'trim',size:[1.7,.2,.2],at:[0,.38,-2.34],r:.06},                      // diffuser
+      {t:'box',mat:'trim',size:[1.7,.2,.2],at:[0,.38,-2.34],r:.06,loose:'rear'},                      // diffuser
       {t:'box',mat:'paint',size:[.2,.1,.22],at:[1.0,1.06,.95],r:.04,mirror:true},        // mirrors
+      {t:'bar',mat:'seal',r:.02,n:5,pts:[[0.12,0.91,1.14],[0.52,1.07,0.8]]},            // wipers
+      {t:'bar',mat:'seal',r:.02,n:5,pts:[[-0.56,0.91,1.14],[-0.16,1.07,0.8]]},
+      {t:'stripe',mat:'seam',on:'body',x:0,w:1.42,z0:1.32,z1:1.345,lift:.02},        // bonnet shut lines
+      {t:'stripe',mat:'seam',on:'body',x:0.7,w:.025,z0:1.32,z1:2.12,lift:.02,mirror:true},
+      {t:'stripe',mat:'seam',on:'body',x:0,w:1.42,z0:2.12,z1:2.145,lift:.02},
+      {t:'box',mat:'white',size:[.46,.13,.03],at:[0,0.76,-2.375],r:.01},
       {t:'door',z0:-.5,z1:.98,mirror:true},
       {t:'stripe',mat:'white',on:'body',x:.0,w:.34,z0:.95,z1:2.3},
       {t:'stripe',mat:'white',on:'roof',x:.0,w:.34,z0:-.9,z1:.3},
@@ -102,14 +117,22 @@ const CAR_BLUEPRINTS={
       {t:'box',mat:'lamp',size:[.3,.22,.07],at:[.88,1.04,2.72],r:.04,mirror:true},       // headlamps
       {t:'box',mat:'trim',size:[2.2,.26,.26],at:[0,.62,2.72],r:.08,loose:'front'},       // front bumper
       {t:'bar',mat:'trim',r:.07,pts:[[-.8,.6,2.86],[-.8,1.12,2.98],[.8,1.12,2.98],[.8,.6,2.86]],loose:'front'},   // bull bar
-      {t:'box',mat:'trim',size:[2.2,.24,.26],at:[0,.64,-2.72],r:.08},                    // rear bumper
+      {t:'box',mat:'trim',size:[2.2,.24,.26],at:[0,.64,-2.72],r:.08,loose:'rear'},                    // rear bumper
       {t:'box',mat:'tail',size:[.16,.34,.06],at:[.98,1.22,-2.76],r:.03,mirror:true},
       {t:'box',mat:'trim',size:[1.4,.1,.16],at:[0,2.05,1.0],r:.04},                      // light bar
       {t:'round',mat:'lamp',r:.08,d:.05,at:[-.48,2.06,1.09]},{t:'round',mat:'lamp',r:.08,d:.05,at:[-.16,2.06,1.09]},
       {t:'round',mat:'lamp',r:.08,d:.05,at:[.16,2.06,1.09]},{t:'round',mat:'lamp',r:.08,d:.05,at:[.48,2.06,1.09]},
       {t:'box',mat:'trim',size:[.2,.26,.3],at:[1.14,1.52,1.34],r:.05,mirror:true},       // tow mirrors
       {t:'box',mat:'trim',size:[.24,.07,1.7],at:[1.12,.5,.1],r:.03,mirror:true},         // side steps
-      {t:'door',z0:-.6,z1:.5,mirror:true},{t:'door',z0:.52,z1:1.42,mirror:true},
+      {t:'bar',mat:'seal',r:.02,n:5,pts:[[0.12,1.37,1.44],[0.52,1.665,1.14]]},            // wipers
+      {t:'bar',mat:'seal',r:.02,n:5,pts:[[-0.56,1.37,1.44],[-0.16,1.665,1.14]]},
+      {t:'stripe',mat:'seam',on:'body',x:0,w:1.66,z0:1.62,z1:1.645,lift:.02},        // bonnet shut lines
+      {t:'stripe',mat:'seam',on:'body',x:0.82,w:.025,z0:1.62,z1:2.5,lift:.02,mirror:true},
+      {t:'stripe',mat:'seam',on:'body',x:0,w:1.66,z0:2.5,z1:2.525,lift:.02},
+      {t:'box',mat:'white',size:[.46,.13,.03],at:[0,0.62,2.86],r:.01,loose:'front'},
+      {t:'box',mat:'white',size:[.46,.13,.03],at:[0,0.64,-2.86],r:.01,loose:'rear'},
+      {t:'bar',mat:'chrome',r:.014,n:5,pts:[[.62,1.97,.2],[.68,2.75,-.12]]},          // aerial
+            {t:'door',z0:-.6,z1:.5,mirror:true},{t:'door',z0:.52,z1:1.42,mirror:true},
       {t:'stripe',mat:'white',on:'body',x:.0,w:.36,z0:1.5,z1:2.6},
       {t:'roundel',num:true,on:'roof',x:0,z:.1,r:.36},
       {t:'round',mat:'chrome',r:.08,d:.2,at:[.7,.56,-2.8],face:-1}],
@@ -139,6 +162,17 @@ const CAR_BLUEPRINTS={
       {t:'box',mat:'paint',size:[1.9,.05,.22],at:[0,1.08,-2.46],r:.02,rot:[-.22,0,0]},   // deck lip
       {t:'box',mat:'paint',size:[.18,.1,.22],at:[1.0,1.14,.86],r:.04,mirror:true},       // mirrors
       {t:'tube',mat:'chrome',r:.06,a:[1.06,.3,-.9],b:[1.06,.3,.6],mirror:true},          // side pipes
+      {t:'bar',mat:'seal',r:.02,n:5,pts:[[0.12,1.05,0.92],[0.52,1.215,0.62]]},            // wipers
+      {t:'bar',mat:'seal',r:.02,n:5,pts:[[-0.56,1.05,0.92],[-0.16,1.215,0.62]]},
+      {t:'stripe',mat:'seam',on:'body',x:0,w:1.5,z0:1.1,z1:1.125,lift:.02},        // bonnet shut lines
+      {t:'stripe',mat:'seam',on:'body',x:0.74,w:.025,z0:1.1,z1:2.36,lift:.02,mirror:true},
+      {t:'stripe',mat:'seam',on:'body',x:0,w:1.5,z0:2.36,z1:2.385,lift:.02},
+      {t:'stripe',mat:'seam',on:'body',x:0,w:1.5,z0:-1.92,z1:-1.895,lift:.02},        // boot shut lines
+      {t:'stripe',mat:'seam',on:'body',x:0.74,w:.025,z0:-2.46,z1:-1.92,lift:.02,mirror:true},
+      {t:'stripe',mat:'seam',on:'body',x:0,w:1.5,z0:-2.46,z1:-2.435,lift:.02},
+      {t:'box',mat:'white',size:[.46,.13,.03],at:[0,0.5,2.7],r:.01,loose:'front'},
+      {t:'box',mat:'white',size:[.46,.13,.03],at:[0,0.52,-2.7],r:.01,loose:'rear'},
+      {t:'bar',mat:'chrome',r:.014,n:5,pts:[[.9,1.0,1.3],[.93,1.72,1.08]]},           // aerial
       {t:'door',z0:-.5,z1:.92,mirror:true},
       {t:'stripe',mat:'white',on:'body',x:.2,w:.24,z0:.9,z1:2.5,mirror:true},
       {t:'stripe',mat:'white',on:'roof',x:.2,w:.24,z0:-1.1,z1:.22,mirror:true},

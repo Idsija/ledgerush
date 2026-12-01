@@ -253,7 +253,14 @@ function brakeGeos(){
 }
 // ================= materials =================
 // what each material name on a car's parts is made of
-const PAPER_CAR={glass:()=>new THREE.MeshPhongMaterial({color:srgb(0x2a3a4c),shininess:90,specular:srgb(0x9cb4cc)}),
+// Glass mirrors the sky of the look, as the paint does (glossCoat in js/scene.js) but much more of it and face on too,
+// so a windscreen seen from above is a piece of sky, pale by day and nearly black at night. GLASS: how strong, and how
+// much of that face on.
+const GLASS={gloss:.85,edge:.22};
+function glassCoat(m){glossCoat(m);const coat=m.onBeforeCompile;
+  m.onBeforeCompile=sh=>{coat(sh);sh.fragmentShader=sh.fragmentShader.replace('sky*uGloss.x*(uGloss.y+(1.-uGloss.y)*fres)',`sky*${GLASS.gloss.toFixed(3)}*(${GLASS.edge.toFixed(3)}+${(1-GLASS.edge).toFixed(3)}*fres)`)};
+  m.customProgramCacheKey=()=>'glass'+GLASS.gloss+GLASS.edge;return m}
+const PAPER_CAR={glass:()=>glassCoat(new THREE.MeshPhongMaterial({color:srgb(0x1c2836),shininess:110,specular:srgb(0xc4d6e8)})),
   trim:()=>lam(0x2e2a27),under:()=>lam(0x26221f),tyre:()=>lam(0x26221f),barrel:()=>lam(0x3a3531),chrome:()=>new THREE.MeshPhongMaterial({color:srgb(0xd8d4cc),shininess:80,specular:srgb(0xffffff)}),
   rim:()=>woodMat(0xe3d5b8,.35),white:()=>lam(0xfbf8f0),lamp:()=>headLightM,tail:()=>tailIdleM,engine:()=>lam(0x6e6559),disc:()=>lam(0x8a847c),caliper:()=>lam(0xd8402c),
   seal:()=>lam(0x1c1a18),seam:()=>lam(0x2a2623),helmet:()=>lam(0xfbf8f0),visor:()=>lam(0x1c2630),seat:()=>lam(0x3a3531),orange:()=>lam(0xff8a1f),amber:()=>lam(0xffb23e)};

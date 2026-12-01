@@ -300,9 +300,9 @@ test.describe('browser', { skip }, () => {
       while (state !== 'race') update(STEP);
       const c = cars[0], m = c.mesh, out = { D: DMG }, hit = (dir, hard) => { bodyHit(c, c.x + Math.sin(c.h) * 2.4 * dir, c.z + Math.cos(c.h) * 2.4 * dir, hard); sync(1 / 60); };
       const smoke = () => { let n = 0; const was = puff; puff = (...a) => { n++; return was(...a); }; for (let k = 0; k < 24; k++) sync(.1); puff = was; return n; }; // puffs made in 24 frames of a tenth of a second: a frame makes one at the most, and frames this long leave little to chance
-      const gone = () => m.loose.filter(p => !p.visible).map(p => p.userData.loose).sort().join();
+      const ends = l => [...new Set(l.map(p => p.userData.loose))].sort().join(), gone = () => ends(m.loose.filter(p => !p.visible)); // an end can have parts of several materials
       c.vx = c.vz = 0; m.pipes = null; cars[1].mesh.pipes = null; // no exhaust puffs
-      out.fresh = { loose: m.loose.map(p => p.userData.loose).sort().join(), gone: gone(), smoke: smoke() };
+      out.fresh = { loose: ends(m.loose), gone: gone(), smoke: smoke() };
       hit(-1, 10); out.tap = { crumple: m.crumple, gone: gone(), smoke: smoke() };                 // a light knock on the tail
       hit(-1, 30); out.rear = { crumple: m.crumple, rear: m.dmg.rear, front: m.dmg.front, gone: gone(), flying: flying.length, smoke: smoke() };
       hit(1, 30); out.front = { crumple: m.crumple, gone: gone(), flying: flying.length };
@@ -1140,6 +1140,62 @@ test.describe('browser', { skip }, () => {
     assert.equal(r.clear.drops, 0, 'a dry lens in dry weather'); assert.equal(r.rain, r.G.drops, 'drops on the lens in the rain');
     assert.deepEqual(r.calm, { vig: r.G.vig, drops: 0, time: 0 }, 'with reduced motion nothing on the lens moves and the corners stay put');
     assert.equal(r.lobby, 0, 'no drops over the lobby');
+    await page.close();
+  });
+
+  test('a wreck lies the way it landed: crushed where it hit, with the parts and wheels there broken off, rolled onto its wheels, its roof or a side, and whole again when it is put back', async () => {
+    const page = await race('classic', [0, 1], 'practice', { 'lr2-theme': 'day' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const c = cars[0], m = c.mesh, i = c.idx, out = { dig: WRECK.dig };
+      const drop = (rx, ry, rz) => { resetLook(c); c.crashed = false; c.x = PX[i] + NX[i] * (HW[i] + 30); c.z = PZ[i] + NZ[i] * (HW[i] + 30); const g = groundAt(c.x, c.z); c.y = g.y + .5; c.vx = c.vz = 0; c.vy = -12; c.falling = true;
+        m.rig.rotation.set(rx, ry, rz); let k = 0; while (!c.crashed && k++ < 300) track(c, STEP);
+        m.root.visible = true; wreckStart(m, c); const W = m.wreck, moved = m.panels.reduce((n, p) => { const v = p.geometry.attributes.position.array, r0 = p.geometry.userData.rest; let d = 0; for (let q = 0; q < v.length; q++)d = Math.max(d, Math.abs(v[q] - r0[q])); return Math.max(n, d) }, 0);
+        const at = t => { c.crashT = t; wreckPose(m, c); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(m.rig.quaternion), lo = Math.min(...[0, 1, 2, 3, 4, 5, 6, 7].map(n => new THREE.Vector3(n & 1 ? m.size[0] : -m.size[0], n & 2 ? m.hh : 0, n & 4 ? m.size[1] : -m.size[1]).applyQuaternion(m.rig.quaternion).y + m.rig.position.y)); return [+up.y.toFixed(2), +lo.toFixed(2)] };
+        return { water: g.water, part: W.part, face: W.face, off: W.off.slice(), hidden: m.pivots.filter(p => !p.visible).length, parts: flying.filter(f => f.own === m).length, moved, hit: at(0), rest: at(5) } };
+      out.nose = drop(1.2, 0, 0); out.flat = drop(0, 0, 0); out.side = drop(0, 0, 1.4); out.roof = drop(3, 0, 0); out.tail = drop(-1.2, 0, 0);
+      for (let k = 0; k < 400; k++)updateFx(STEP); out.lying = flying.filter(f => f.own === m && f.rest).length; out.flying = flying.filter(f => f.own === m).length;
+      resetLook(c); out.back = [m.wreck, m.pivots.every(p => p.visible && p.rotation.z === 0), m.rig.position.y, m.crumple, flying.filter(f => f.own === m).length, m.rig.quaternion.w];
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    for (const k of ['nose', 'flat', 'side', 'roof', 'tail']) {
+      const o = r[k]; assert.equal(o.water, false, 'dropped on land');
+      assert.ok(o.moved > .3, `${k}: the body is crushed in (${o.moved.toFixed(2)} m)`);
+      assert.ok(o.hidden >= 1 && o.hidden === o.off.length && o.parts >= o.hidden, `${k}: wheels break off and tumble away (${o.hidden} off, ${o.parts} parts)`);
+      assert.ok(Math.abs(o.rest[1] + r.dig) < .05, `${k}: it rests on the ground (${o.rest[1]})`);
+    }
+    assert.deepEqual([r.nose.part, r.flat.part, r.side.part, r.roof.part, r.tail.part], ['nose', 'wheels', 'side', 'roof', 'tail']);
+    assert.deepEqual(r.nose.off, [...r.nose.off].sort(), 'wheel numbers'); assert.ok(r.nose.off.length === 2 && r.tail.off.length === 2 && r.nose.off.join() !== r.tail.off.join(), 'the front wheels on the nose, the back ones on the tail');
+    assert.ok(r.nose.hit[0] < .5 && r.nose.rest[0] > .98, `on its nose it hits standing up and falls back on its wheels (${r.nose.hit[0]} to ${r.nose.rest[0]})`);
+    assert.ok(r.roof.rest[0] < -.98, 'on its roof it stays on its roof'); assert.ok(Math.abs(r.side.rest[0]) < .05, 'on its side it stays on its side'); assert.ok(r.flat.rest[0] > .98);
+    assert.ok(r.flying >= 1 && r.lying === r.flying, `the broken parts come to rest on the land (${r.lying} of ${r.flying})`);
+    assert.deepEqual(r.back, [null, true, 0, 0, 0, 1], 'put back on the road the car is whole and upright again and its parts are cleared');
+    await page.close();
+  });
+
+  test('rock stands out of the land: clusters of crags clear of the verge, small mountains that stay back from the road, and a skyline of far ones', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const T = curTrack, gap = (x, z) => { let m = 1e9; for (let i = 0; i < T.n; i++)m = Math.min(m, Math.hypot(x - T.px[i], z - T.pz[i]) - T.hw[i]); return m }, out = {};
+      for (const look of ['valley/day/clear', 'forest/day/clear', 'mountain/day/clear', 'desert/day/clear', 'valley/day/snow']) {
+        setTheme(look); const R = sceneryGroup.userData.rock, kids = sceneryGroup.children;
+        out[look] = { crags: R.crags.length, drawn: kids.filter(o => o.userData.crags).reduce((n, o) => n + o.count, 0), near: Math.min(...R.crags.map(c => gap(c[0], c[2]))),
+          peaks: R.peaks.length, tall: Math.max(0, ...R.peaks.map(p => p[3])), steep: Math.max(0, ...R.peaks.map(p => p[3] / (gap(p[0], p[1]) - CRAGS.back))),
+          mesh: kids.filter(o => o.userData.peaks).length, skyline: kids.filter(o => o.userData.skyline && !o.material.fog).length };
+      }
+      return { out, C: CRAGS };
+    });
+    assert.deepEqual(page.errors, []);
+    for (const [look, o] of Object.entries(r.out)) {
+      assert.ok(o.crags >= 12 && o.drawn === o.crags, `${look}: crags stand beside the road (${o.crags}, ${o.drawn} drawn)`);
+      assert.ok(o.near >= r.C.clear - 1.5, `${look}: none on the verge (${o.near.toFixed(1)} m from the road)`);
+      assert.ok(o.peaks >= 1 && o.mesh === 1 && o.tall >= 12, `${look}: small mountains (${o.peaks}, the tallest ${o.tall.toFixed(0)} m)`);
+      assert.ok(o.steep <= r.C.slope + .01, `${look}: no mountain stands over the road (${o.steep.toFixed(2)})`);
+      assert.equal(o.skyline, 1, `${look}: a skyline that the fog does not hide`);
+    }
+    assert.ok(r.out['mountain/day/clear'].tall > r.out['valley/day/clear'].tall, 'the mountain scenery has the tall ones');
     await page.close();
   });
 
