@@ -121,10 +121,17 @@ const swayNode=THREE.TSL.Fn(b=>{const S=THREE.TSL,p=S.positionLocal;if(!b.object
   return p.add(S.vec3(S.sin(u.x.mul(1.1).add(ph)).mul(far),0,S.cos(u.x.mul(.83).add(ph.mul(1.3))).mul(far).mul(.7)))});
 const swayMat=c=>{const k='sw'+c;if(mats[k])return mats[k];
   const n=nodeMat(woodMat(c,.36));n.positionNode=swayNode();return mats[k]=n};
-// Leaves: a crown or a bush is a handful of lumps (leafBall below) lit as if it were one ball, and its vertex colours
-// run from a cool shade underneath to a warm yellow where the sun lands. It sways like the pines.
+// Leaves: a crown or a bush is a ball of leaf cards round a solid heart (leafBall below), lit as if it were one ball,
+// and its vertex colours run from a cool shade underneath to a warm yellow where the sun lands. Each card is a small
+// sheet with a few leaves on it (leafTex: what is not leaf is cut away), so the outline of a crown is leaves, not a
+// smooth lump. It sways like the pines.
+const leafTex=canvasTex(128,(g,S)=>{g.clearRect(0,0,S,S);g.fillStyle='#fff';g.fillRect(0,0,10,10); // the corner is solid: the heart of a crown reads it
+  let a=5;const r=()=>(a=(a*1664525+1013904223)>>>0)/4294967296;
+  for(let k=0;k<9;k++){const x=22+(k%3)*40+r()*8,y=24+Math.floor(k/3)*40+r()*8,l=19+r()*5,w=l*.8,t=r()*6.283;
+    g.save();g.translate(x,y);g.rotate(t);g.beginPath();g.moveTo(-l,0);g.quadraticCurveTo(0,-w*1.5,l,0);g.quadraticCurveTo(0,w*1.5,-l,0);g.fill();g.restore()}});
+leafTex.wrapS=leafTex.wrapT=THREE.ClampToEdgeWrapping;
 const leafMat=c=>{const k='lf'+c;if(mats[k])return mats[k];
-  const n=new THREE.MeshLambertNodeMaterial({color:srgb(c),vertexColors:true});n.positionNode=swayNode();return mats[k]=n};
+  const n=new THREE.MeshLambertNodeMaterial({color:srgb(c),vertexColors:true,map:leafTex,alphaTest:.5,side:THREE.DoubleSide});n.positionNode=swayNode();return mats[k]=n};
 // a boulder: rock all over (js/detail.js)
 const rockMat=c=>{const k='rk'+c;return mats[k]||(mats[k]=detailCoat(new THREE.MeshPhongMaterial({color:srgb(c),specular:srgb(0xffffff),shininess:14}),rockU,'rock'))};
 const carPaint=c=>{const k='cp'+c;return mats[k]||(mats[k]=glossCoat(new THREE.MeshPhongMaterial({color:srgb(c),map:paperTex,shininess:70,specular:srgb(0x8f8a82)}),true))};
@@ -357,20 +364,28 @@ const flowerG=(()=>{const pos=[],col=[],h=.34,r=.17,tri=(A,B,C,k)=>{pos.push(...
   g.setAttribute('normal',new THREE.Float32BufferAttribute(pos.map((v,k)=>k%3===1?1:0),3));return g})();
 const flowerM=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
 // a round-crowned tree for the forest, and a saguaro cactus (a column with two bent arms) for the desert
-// LEAF: lumps in a crown, how far their normals turn toward the ball's own (1: a smooth ball, 0: every lump for
-// itself), the colours underneath and on top (they multiply the look's green), and how far a bush's green moves to `warm`.
-const LEAF={lumps:9,ball:.85,shade:[.56,.6,.86],sun:[1.34,1.3,.74],warm:[0xa8b83c,.55]};
+// LEAF: cards in a crown and how large one is against the crown, how far the normals turn toward the ball's own
+// (1: a smooth ball, 0: every part for itself), the colours underneath and on top (they multiply the look's green),
+// how far a bush's green moves to `warm`, and the colours a forest's crowns turn to (`fall`, by the look's own green).
+const LEAF={cards:64,card:.4,heart:.7,ball:.9,shade:[.56,.6,.86],sun:[1.34,1.3,.74],warm:[0xa8b83c,.55],fall:[0xf08a3c,0xf06a8c,0xf2c84a]};
 function leafBall(R,cy,sq,n,seed){
-  let a=seed;const r=()=>(a=(a*1664525+1013904223)>>>0)/4294967296,parts=[],P=[],N=[],C=[],v=new THREE.Vector3(),w=new THREE.Vector3();
-  for(let k=0;k<n;k++){const th=r()*6.283,ph=Math.acos(1-2*(k+.5)/n),d=k?R*(.42+r()*.2):0,s=R*(k?.5+r()*.22:.74);
-    const g=new THREE.IcosahedronGeometry(s,1);g.translate(Math.sin(ph)*Math.cos(th)*d,Math.cos(ph)*d*.9,Math.sin(ph)*Math.sin(th)*d);parts.push(g)}
-  for(const g of parts){const p=g.attributes.position,nn=g.attributes.normal;
-    for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);w.fromBufferAttribute(nn,i).lerp(v.clone().normalize(),LEAF.ball).normalize();
-      const t=Math.min(1,Math.max(0,(w.y*.8+w.x*.25+w.z*.2+.55)/1.4)),e=t*t*(3-2*t);
-      P.push(v.x,v.y*sq+cy,v.z);N.push(w.x,w.y,w.z);for(let c=0;c<3;c++)C.push(LEAF.shade[c]+(LEAF.sun[c]-LEAF.shade[c])*e)}
-    g.dispose()}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));return g}
-const roundTreeG=leafBall(2.9,6.1,1.12,LEAF.lumps,7);
+  let a=seed;const r=()=>(a=(a*1664525+1013904223)>>>0)/4294967296,P=[],N=[],C=[],U=[],v=new THREE.Vector3(),w=new THREE.Vector3(),c=new THREE.Vector3(),ax=new THREE.Vector3(),bx=new THREE.Vector3();
+  const put=(p,nn,u,t)=>{w.copy(nn).lerp(c.copy(p).normalize(),LEAF.ball).normalize();
+    const k=Math.min(1,Math.max(0,(w.y*.8+w.x*.25+w.z*.2+.55)/1.4)),e=k*k*(3-2*k);
+    P.push(p.x,p.y*sq+cy,p.z);N.push(w.x,w.y,w.z);U.push(u,t);for(let q=0;q<3;q++)C.push(LEAF.shade[q]+(LEAF.sun[q]-LEAF.shade[q])*e)};
+  // the heart: a solid ball, so nothing shows through the crown
+  {const g=new THREE.IcosahedronGeometry(R*LEAF.heart,1),p=g.attributes.position,nn=g.attributes.normal,n0=new THREE.Vector3();
+    for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);n0.fromBufferAttribute(nn,i);put(v,n0,.03,.97)}g.dispose()}
+  // the cards: spread evenly over the ball, each turned a little off it and rolled its own way
+  const out=new THREE.Vector3(),pt=new THREE.Vector3();
+  for(let k=0;k<n;k++){const th=k*2.39996+r()*.5,y=1-2*(k+.5)/n,rr=Math.sqrt(1-y*y),d=R*(.72+r()*.26),h=R*LEAF.card*(.8+r()*.4);
+    out.set(Math.cos(th)*rr,y,Math.sin(th)*rr);c.copy(out).multiplyScalar(d);
+    w.set(r()-.5,r()-.5,r()-.5).multiplyScalar(.9).add(out).normalize(); // the way the card faces
+    ax.set(r()-.5,r()-.5,r()-.5).cross(w).normalize();bx.crossVectors(w,ax);
+    const cen=c.clone(),q=(sx,sy)=>pt.copy(cen).addScaledVector(ax,sx*h).addScaledVector(bx,sy*h).clone(),A=q(-1,-1),B=q(1,-1),D=q(1,1),E=q(-1,1),nn=w.clone();
+    for(const[p,u,t]of[[A,0,0],[B,1,0],[D,1,1],[A,0,0],[D,1,1],[E,0,1]])put(p,nn,u,t)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));return g}
+const roundTreeG=leafBall(2.9,6.1,1.12,LEAF.cards,7);
 const cactusG=(()=>{
   const parts=[];
   const col=(r,h,x,y,z,rot)=>{const g=new THREE.CylinderGeometry(r*.82,r,h,7).toNonIndexed();if(rot)g.rotateZ(rot);g.translate(x,y,z);parts.push(g);
@@ -414,7 +429,7 @@ const dryM=new THREE.MeshLambertMaterial({vertexColors:true});
 // a hit on one counts against a knock from a car; clear keeps the road by the grid free, `in` is how far from the
 // road the nearest may stand. Battle arenas have none.
 const OBS={soft:{r:.95,slow:.8,every:20},hard:{r:1.3,every:55,bounce:1.25,dent:1.6},clear:45,in:2.4,bank:3.4};
-const bushG=leafBall(1,.55,.72,6,3);
+const bushG=leafBall(1,.55,.72,26,3);
 let OBST=[];const obstKey=(x,z)=>(Math.floor(x/24)+64)*128+Math.floor(z/24)+64,obstB=new Map(),obstM=new THREE.Matrix4(),obstZ=new THREE.Matrix4().makeScale(0,0,0);
 function buildObstacles(T,nearTrack,r){
   const done=()=>{obstB.clear();for(const o of OBST){const n=Math.max(0,Math.ceil((o.r-10)/24)); // a wide thing goes in every square it reaches
@@ -511,10 +526,14 @@ function buildScenery(T){
   const nT=treeCoords.length,c0=Math.ceil(nT/3),c1=Math.ceil((nT-c0)/2),c2=nT-c0-c1;
   // pines everywhere; a forest mixes in round-crowned trees, a desert grows cactus instead
   const crownG=dress.cactus?cactusG:turnedPineG,crownMat=c=>dress.cactus?woodMat(c,.36):swayMat(c); // a cactus stands stiff
-  const crowns=[
+  // a leafy scenery has round crowns only: one in three green, the others turned (LEAF.fall)
+  const crowns=dress.leafy?[
+    new THREE.InstancedMesh(roundTreeG,leafMat(LEAF.fall[0]),c0),
+    new THREE.InstancedMesh(roundTreeG,leafMat(LEAF.fall[1]),c1),
+    new THREE.InstancedMesh(roundTreeG,leafMat(TH.pine[2]),c2)]:[
     new THREE.InstancedMesh(crownG,crownMat(TH.pine[0]),c0),
     new THREE.InstancedMesh(crownG,crownMat(TH.pine[1]),c1),
-    new THREE.InstancedMesh(dress.leafy?roundTreeG:crownG,dress.leafy?leafMat(TH.pine[2]):crownMat(TH.pine[2]),c2)];
+    new THREE.InstancedMesh(crownG,crownMat(TH.pine[2]),c2)];
   const trunks=new THREE.InstancedMesh(trunkG,woodMat(TH.trunk,.4),dress.cactus?0:nT);
   const ci=[0,0,0];
   treeCoords.forEach(([x,gy,z],k)=>{

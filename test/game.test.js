@@ -1303,13 +1303,15 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('the light is warm where the sun lands and violet in the shade, and bushes and round trees are lumps with two tones', async () => {
+  test('the light is warm where the sun lands and violet in the shade, and bushes and round trees are balls of leaf cards with two tones, turned to autumn colours in the forest', async () => {
     const page = await race('classic', [0], 'practice', { 'lr2-theme': 'forest/day/clear' });
     const r = await page.evaluate(() => {
       const out = {}, rgb = c => [c.r, c.g, c.b];
       for (const look of ['forest/day/clear', 'day', 'winter', 'night', 'valley/day/rain']) { applyTheme(look); out[look] = { sky: rgb(hemi.color), ground: rgb(hemi.groundColor), sun: rgb(sun.color) }; }
-      const col = g => { const c = g.attributes.color; let lo = 9, hi = 0; for (let i = 0; i < c.count; i++) { const v = c.getX(i) + c.getY(i); lo = Math.min(lo, v); hi = Math.max(hi, v); } return { lo, hi, n: g.attributes.position.count }; };
+      const col = g => { const c = g.attributes.color; let lo = 9, hi = 0; for (let i = 0; i < c.count; i++) { const v = c.getX(i) + c.getY(i); lo = Math.min(lo, v); hi = Math.max(hi, v); } return { lo, hi, n: g.attributes.position.count, uv: !!g.attributes.uv }; };
       out.bush = col(bushG); out.tree = col(roundTreeG); out.fogs = FOGS;
+      applyTheme('forest/day/clear'); const lm = leafMat(LEAF.fall[0]); out.leaf = [lm.alphaTest > 0, lm.map === leafTex, lm.side === THREE.DoubleSide, !!lm.positionNode];
+      const crowns = new Set(); scene.traverse(o => { if (o.isInstancedMesh && o.geometry === roundTreeG && o.count) crowns.add(o.material.color.getHex()); }); out.hues = crowns.size;
       return out;
     });
     for (const look of ['forest/day/clear', 'day', 'winter', 'night']) {
@@ -1318,7 +1320,9 @@ test.describe('browser', { skip }, () => {
       assert.ok(l.sky[2] >= l.sky[0], `${look}: the sky light leans blue`);
     }
     for (const look of ['forest/day/clear', 'day', 'winter']) assert.ok(r[look].sun[0] > r[look].sun[2] * 1.3, `${look}: the sun is warm`);
-    for (const g of [r.bush, r.tree]) assert.ok(g.hi > g.lo * 1.5 && g.n > 200, 'a crown runs from shade to sun over several lumps');
+    for (const g of [r.bush, r.tree]) assert.ok(g.hi > g.lo * 1.5 && g.n > 200 && g.uv, 'a crown runs from shade to sun over many leaf cards');
+    assert.deepEqual(r.leaf, [true, true, true, true], 'what is not leaf on a card is cut away, and the crown sways');
+    assert.equal(r.hues, 3, 'a forest has crowns in three colours');
     assert.ok(r.fogs[0] >= 60 && r.fogs[1] > r.fogs[0] + 150, 'haze starts well behind the cars');
     await page.close();
   });
