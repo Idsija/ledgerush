@@ -319,7 +319,7 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('damage shows: a battered engine smokes, the parts at the end that was hit come off and tumble away, and a fresh round puts them back', async () => {
+  test('damage shows where the car was hit: parts hang and then come off at that end, a side hit bends the wheels there, only a hurt engine smokes, and a fresh round mends it all', async () => {
     const page = await race('classic', [3, 0]);
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
@@ -328,20 +328,27 @@ test.describe('browser', { skip }, () => {
       const ends = l => [...new Set(l.map(p => p.userData.loose))].sort().join(), gone = () => ends(m.loose.filter(p => !p.visible)); // an end can have parts of several materials
       c.vx = c.vz = 0; m.pipes = null; cars[1].mesh.pipes = null; // no exhaust puffs
       out.fresh = { loose: ends(m.loose), gone: gone(), smoke: smoke() };
-      hit(-1, 10); out.tap = { crumple: m.crumple, gone: gone(), smoke: smoke() };                 // a light knock on the tail
-      hit(-1, 30); out.rear = { crumple: m.crumple, rear: m.dmg.rear, front: m.dmg.front, gone: gone(), flying: flying.length, smoke: smoke() };
-      hit(1, 30); out.front = { crumple: m.crumple, gone: gone(), flying: flying.length };
+      const side = hard => { bodyHit(c, c.x + Math.cos(c.h) * 1.2, c.z - Math.sin(c.h) * 1.2, hard); sync(1 / 60); }, askew = () => ends(m.loose.filter(p => p.visible && p.rotation.z !== 0)), bent = () => m.pivots.filter(p => p.rotation.z !== 0).map(p => Math.sign(p.userData.x)).join();
+      hit(-1, 9); out.tap = { crumple: m.crumple, rear: m.dmg.rear, gone: gone(), askew: askew(), smoke: smoke() };                 // a light knock on the tail
+      hit(-1, 12.5); out.hang = { rear: m.dmg.rear, gone: gone(), askew: askew() };                                                 // a harder one: the rear parts hang
+      hit(-1, 30); out.rear = { rear: m.dmg.rear, front: m.dmg.front, engine: m.engine, gone: gone(), flying: flying.length, smoke: smoke() };
+      side(15); out.side = { zone: dmgZone(c.hitA), dmg: m.dmg.left + m.dmg.right, bent: bent(), engine: m.engine, smoke: smoke() };
+      hit(1, 30); out.front = { engine: m.engine, gone: gone(), flying: flying.length, smoke: smoke() };
       for (let k = 0; k < 140; k++) updateFx(1 / 60); out.landed = flying.length;
-      resetLook(c); out.reset = { crumple: m.crumple, gone: gone(), dmg: m.dmg.front + m.dmg.rear };
+      resetLook(c); out.reset = { crumple: m.crumple, gone: gone(), dmg: m.dmg.front + m.dmg.rear + m.dmg.left + m.dmg.right + m.engine, askew: askew(), bent: bent() };
       return out;
     });
     assert.equal(r.fresh.loose, 'front,rear'); assert.equal(r.fresh.gone, '', 'a whole car has all its parts');
-    assert.ok(r.tap.crumple < r.D.smoke && r.tap.gone === '' && r.tap.smoke <= r.fresh.smoke + 1, `a light knock dents and nothing more (${r.fresh.smoke} puffs before, ${r.tap.smoke} after)`);
+    assert.ok(r.tap.crumple > 0 && r.tap.rear === 0 && r.tap.gone === '' && r.tap.askew === '' && r.tap.smoke <= r.fresh.smoke + 1, `a light knock dents and nothing more (${r.fresh.smoke} puffs before, ${r.tap.smoke} after)`);
+    assert.ok(r.hang.rear >= r.D.hang && r.hang.rear < r.D.off && r.hang.gone === '' && r.hang.askew === 'rear', 'a harder one leaves the rear parts hanging askew');
     assert.ok(r.rear.rear >= r.D.off && r.rear.front === 0 && r.rear.gone === 'rear' && r.rear.flying >= 1, 'a hard hit on the tail knocks the rear part off, and only that');
-    assert.ok(r.rear.crumple >= r.D.smoke && r.rear.smoke > r.fresh.smoke + 12, `and the engine smokes (${r.rear.smoke} puffs in 24 frames, ${r.fresh.smoke} from a whole car)`);
+    assert.ok(r.rear.engine === 0 && r.rear.smoke <= r.fresh.smoke + 1, `however hard the tail is hit, the engine does not smoke (${r.rear.smoke} puffs)`);
+    assert.ok(r.side.zone === 'right' && r.side.dmg >= r.D.bend && r.side.bent === '1,1', `a hard hit on a side bends the wheels there (${r.side.bent})`);
+    assert.ok(r.side.engine > 0 && r.side.engine < r.D.smoke && r.side.smoke <= r.fresh.smoke + 1, 'and hurts the engine a little, not enough to smoke');
     assert.ok(r.front.gone === 'front,rear' && r.front.flying >= 1, 'a hard hit on the nose takes the front part too'); // the rear part has landed by now
+    assert.ok(r.front.engine >= r.D.smoke && r.front.smoke > r.fresh.smoke + 12, `and the engine smokes (${r.front.smoke} puffs in 24 frames, ${r.fresh.smoke} from a whole car)`);
     assert.equal(r.landed, 0, 'the parts that flew off are gone after a moment');
-    assert.deepEqual(r.reset, { crumple: 0, gone: '', dmg: 0 }, 'a fresh car is whole again');
+    assert.deepEqual(r.reset, { crumple: 0, gone: '', dmg: 0, askew: '', bent: '' }, 'a fresh car is whole again');
     assert.deepEqual(page.errors, []);
     await page.close();
   });
