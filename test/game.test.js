@@ -1172,7 +1172,7 @@ test.describe('browser', { skip }, () => {
       const lit = () => { sync(1 / 60); const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4 * 16); let sum = 0;
         for (const [x, y] of [[.5, .5], [.45, .55], [.55, .45]]) { gl.readPixels(w * x | 0, h * y | 0, 4, 4, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let k = 0; k < 64; k += 4) sum += px[k] + px[k + 1] + px[k + 2]; }
         return sum / (3 * 16 * 3 * 255); };
-      const crowns = () => { const o = []; scene.traverse(n => { if (n.isInstancedMesh && n.material.isMeshPhongNodeMaterial && n.material.positionNode) o.push(n.count); }); return o.length; };
+      const crowns = () => { const o = []; scene.traverse(n => { if (n.isInstancedMesh && n.geometry === pineG && n.material.positionNode) o.push(n.count); }); return o.length; };
       const P = shadeGroup.children, out = { n: P.length, S: SHADE, day: { on: shadeGroup.visible, crowns: crowns(), amp: swayU.value.y } };
       const t0 = swayU.value.x, x0 = P[0].position.x, z0 = P[0].position.z; worldTick(2);
       out.moved = { t: swayU.value.x - t0, x: P[0].position.x - x0, z: P[0].position.z - z0 };
