@@ -1455,13 +1455,16 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('a plain sheet is shaded by the two-tone light (the light colour where the sun lands, the shade colour where it does not, a soft turn between), lamps add their light, there is no tone curve, haze has the colours meant and runs across the picture, and the ground is coated', async () => {
+  test('a plain sheet is shaded by the two-tone light (the light colour where the sun lands, the shade colour where it does not, a soft turn between), lamps add their light, a material can stand in its own shade or lift it, a thing at the level of the water is white, there is no tone curve, haze has the colours meant and runs across the picture, and the ground is coated', async () => {
     const shade = () => {
       const home = [sun.position.clone(), sun.target.position.clone()], aim = (x, y) => { sun.position.set(x, y, 0); sun.target.position.set(0, 0, 0); };
       twoLightU.value.setRGB(.8, .8, .8); twoShadeU.value.setRGB(.2, .2, .2);
       const cases = {
         shade: sc => { aim(0, -10); sc.add(sun, sun.target); }, // the sun from below: all shade
         noon: sc => { aim(0, 10); sc.add(sun, sun.target); },
+        lifted: sc => { aim(0, -10); sc.add(sun, sun.target); const m = new THREE.MeshLambertNodeMaterial({ color: new THREE.Color(.5, .5, .5) }); m.shadeFloor = .5; return m; }, // all shade, lifted half way to the light (water)
+        waterline: sc => { aim(0, 10); sc.add(sun, sun.target); waterYU.value = 0; }, // standing at the water's level: the white line
+        shaded: sc => { aim(0, 10); sc.add(sun, sun.target); const m = new THREE.MeshLambertNodeMaterial({ color: new THREE.Color(.5, .5, .5) }); m.shadeNode = THREE.TSL.float(1); return m; }, // in the sun, but in its own shade (grass)
         slant: sc => { aim(Math.sqrt(3) * 10, 10); sc.add(sun, sun.target); },
         spot: sc => { twoShadeU.value.setRGB(0, 0, 0); const d = new THREE.SpotLight(0xffffff, 2.4, 46, .5, .55, 1); d.position.set(0, 8, 0); d.target.position.set(3, 0, 0); sc.add(d, d.target); },
         sprite: sc => { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(.6, .3, .1) }); return m; },
@@ -1471,6 +1474,7 @@ test.describe('browser', { skip }, () => {
       };
       const out = {}, cv = document.createElement('canvas'); cv.width = cv.height = 8; const g = cv.getContext('2d', { willReadFrequently: true });
       for (const k in cases) {
+        waterYU.value = -999; // no water, but where a case puts it
         const sc = new THREE.Scene(), geo = new THREE.PlaneGeometry(100, 100); geo.rotateX(-Math.PI / 2);
         const m = cases[k](sc) || new THREE.MeshLambertMaterial({ color: new THREE.Color(.5, .5, .5) });
         sc.add(new THREE.Mesh(geo, m)); const cam = new THREE.PerspectiveCamera(50, 1, .1, 100); cam.position.set(0, 10, 0); cam.lookAt(0, 0, 0);
@@ -1485,7 +1489,7 @@ test.describe('browser', { skip }, () => {
     // 60 degrees over, .5 x (.2 + .6 x smoothstep(-.25, 1, .5)); each through the sRGB curve only. The spot lamp and the shine
     // are as drawn when the tone curve went. Haze: half way, laid over the shade grey.
     const g = v => Math.round(255 * (v <= .0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - .055)), t = .6, ss = t * t * (3 - 2 * t);
-    const a = { shade: [[g(.1), g(.1), g(.1)]], noon: [[g(.4), g(.4), g(.4)]], slant: [[g(.5 * (.2 + .6 * ss)), g(.5 * (.2 + .6 * ss)), g(.5 * (.2 + .6 * ss))]], sprite: [[203, 149, 89], [203, 149, 89]],
+    const a = { shade: [[g(.1), g(.1), g(.1)]], shaded: [[g(.1), g(.1), g(.1)]], lifted: [[g(.25), g(.25), g(.25)]], waterline: [[255, 255, 255]], noon: [[g(.4), g(.4), g(.4)]], slant: [[g(.5 * (.2 + .6 * ss)), g(.5 * (.2 + .6 * ss)), g(.5 * (.2 + .6 * ss))]], sprite: [[203, 149, 89], [203, 149, 89]],
       haze: [[Math.round((g(.1) + 127.5) / 2), Math.round((g(.1) + 76.5) / 2), Math.round((g(.1) + 25.5) / 2)]] };
     const page = await openGame(browser, server.url + '/'), b = await page.evaluate(shade);
     if (process.env.LR_SHOW) console.log('SHADES ' + JSON.stringify(b));
@@ -1616,6 +1620,8 @@ test.describe('browser', { skip }, () => {
       const count = g => sceneryGroup.children.filter(o => o.isInstancedMesh && o.geometry === g).reduce((n, o) => n + o.count, 0);
       const out = { field: !!grassField, blades: grassField.geometry.attributes.position.count / 3, on: grassField.visible, road: at(PX[60], PZ[60]), far: grassM.image.data.reduce((n, v) => n + (v === 255), 0) / P / P,
         centre: [grassU.uGP.value.x - camT.x, grassU.uGP.value.y - camT.z], green: grow(), dayDry: [count(barrelG), count(slabG)] };
+      out.shade = [!!grassField.material.shadeNode, !!ground.material.shadeNode, grassU.uGW.value.y];
+      setTheme('forest/day/clear'); sync(1 / 60); out.forest = grow();
       setTheme('valley/day/snow'); sync(1 / 60); out.snow = [grow(), grassField.visible];
       setTheme('desert/day/clear'); sync(1 / 60); out.desert = [grow(), grassField.visible, count(barrelG), count(slabG)];
       return out;
@@ -1624,7 +1630,8 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.field && r.blades > 20000 && r.on, `a field of blades (${r.blades})`);
     assert.equal(r.road, 0, 'none on the road'); assert.ok(r.far > .9 && r.far < 1, `and the road is a small part of the land (${r.far})`);
     assert.deepEqual(r.centre, [0, 0], 'the field is where the view looks');
-    assert.ok(r.green > 2000, `much of the land is green (${r.green} points)`);
+    assert.ok(r.green > 2000, `much of the land is green (${r.green} points)`); assert.ok(r.forest > 2000, `and the olive land of the forest (${r.forest} points)`);
+    assert.deepEqual(r.shade, [true, true, 1], 'a blade is in the shade at its foot, and so is the ground under the grass while the field is drawn');
     assert.deepEqual(r.snow, [0, false], 'no grass in the snow'); assert.deepEqual(r.desert.slice(0, 2), [0, false], 'nor in the desert');
     assert.deepEqual(r.dayDry, [0, 0]); assert.ok(r.desert[2] > 40 && r.desert[3] > 10, `barrel cactus and slab rock in the desert (${r.desert.slice(2)})`);
     await page.close();

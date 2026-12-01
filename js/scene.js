@@ -31,7 +31,10 @@ sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;scene.add(sun,sun.target);
 // and to which cosine of the angle, as his) and the sun's cast shadows. Paint and glass keep a shine in the sun. Every
 // other lamp (head lamps, street lamps) adds its light as before: a face is in its light or out of it, with a soft
 // band between (LIGHT.band: from and to which cosine; flat: how much of that replaces the plain fade; gain evens out
-// the brightness). It is patched into three's own shading, for every Lambert and Phong material.
+// the brightness). A material can put parts of itself in the shade whatever the sun does, as folio-2025's shadowNode:
+// `shadeNode`, from 0 (as lit) to 1 (all shade), so the foot of a grass blade and the ground under grass are in the
+// shade (GRASS in js/scene.js), and lift its shade toward the light (`shadeFloor`, a share), so water in a shadow
+// stays water-coloured. It is patched into three's own shading, for every Lambert and Phong material.
 const LIGHT={flat:.8,band:[-.08,.42],gain:.8},TWO={core:[-.25,1]};
 const twoLightU=THREE.TSL.uniform(new THREE.Color(1,1,1)),twoShadeU=THREE.TSL.uniform(new THREE.Color(.5,.3,1)),twoSunU=THREE.TSL.uniform(new THREE.Color(1,1,1));
 // Shading is built from nodes. A spot lamp fades evenly out to its range, as the game's lamps were tuned (three's own
@@ -42,13 +45,15 @@ let BandLighting=null;
   const shine=(self,lightDirection,irr,reflectedLight)=>{const h=lightDirection.add(S.positionViewDirection).normalize(),nh=S.normalView.dot(h).clamp(),vh=S.positionViewDirection.dot(h).clamp();
     const F=S.F_Schlick({f0:S.specularColor,f90:1,dotVH:vh}),D=S.shininess.mul(.5).add(1).mul(1/Math.PI).mul(nh.pow(S.shininess));
     reflectedLight.directSpecular.addAssign(irr.mul(F.mul(.25).mul(D)).mul(self.shine))};
+  const shadeOf=m=>m&&m.shadeFloor?S.mix(twoShadeU,twoLightU,m.shadeFloor):twoShadeU;
   BandLighting=class extends THREE.PhongLightingModel{
     constructor(specular,shine){super(specular);this.shine=shine||S.materialSpecularStrength} // shine: how much of the mirror light a surface shows
-    indirect(i){(i.context||i).reflectedLight.indirectDiffuse.addAssign(S.diffuseColor.rgb.mul(twoShadeU))} // the shade colour, everywhere
-    direct({lightDirection,lightColor,reflectedLight,lightNode}){
+    indirect(i){(i.context||i).reflectedLight.indirectDiffuse.addAssign(S.diffuseColor.rgb.mul(shadeOf(i.material)))} // the shade colour, everywhere
+    direct({lightDirection,lightColor,reflectedLight,lightNode},builder){
       if(lightNode&&lightNode.light===sun){ // the sun: from the shade colour up to the light colour
-        const cast=lightColor.length().div(twoSunU.length()).clamp(),lit=S.min(S.smoothstep(TWO.core[0],TWO.core[1],S.normalView.dot(lightDirection)),cast);
-        reflectedLight.directDiffuse.addAssign(S.diffuseColor.rgb.mul(twoLightU.sub(twoShadeU)).mul(lit));
+        const sh=builder&&builder.material&&builder.material.shadeNode,cast=lightColor.length().div(twoSunU.length()).clamp();
+        let lit=S.min(S.smoothstep(TWO.core[0],TWO.core[1],S.normalView.dot(lightDirection)),cast);if(sh)lit=S.min(lit,sh.oneMinus());
+        reflectedLight.directDiffuse.addAssign(S.diffuseColor.rgb.mul(twoLightU.sub(shadeOf(builder&&builder.material))).mul(lit));
         if(this.specular===true)shine(this,lightDirection,twoLightU.mul(lit).mul(Math.PI),reflectedLight);return}
       const irr=band(S.normalView.dot(lightDirection)).mul(lightColor);
       reflectedLight.directDiffuse.addAssign(irr.mul(S.BRDF_Lambert({diffuseColor:S.diffuseColor.rgb})));
@@ -67,11 +72,15 @@ const rawU=THREE.TSL.uniform(0); // 1 while the picture is drawn into the small 
 // folio-2025 (Fog.js there), and the sky behind everything is that same haze, so far land and sky are one wash.
 const hazeAU=THREE.TSL.uniform(new THREE.Color()),hazeBU=THREE.TSL.uniform(new THREE.Color());
 const hazeColor=THREE.TSL.mix(hazeAU,hazeBU,THREE.TSL.screenUV.length().smoothstep(0,1));
+// Where a lit thing stands in the water it has a thin white line at the water's level, as in folio-2025: WATERLINE is
+// half its width in metres, waterYU the level (placeWater). The water and the land go without (`waterline` false).
+const WATERLINE=.07,waterYU=THREE.TSL.uniform(-999);
 THREE.NodeMaterial.prototype.setupOutput=function(b,out){if(this.rawOut)return out; // rawOut: a full-screen pass of a look, which writes its colour as it is
   const S=THREE.TSL,f=b.scene&&b.scene.fog,haze=c=>this.fog===true&&f&&f.isFog?S.mix(c,hazeColor,S.rangeFogFactor(S.reference('near','float',f),S.reference('far','float',f))):c;
-  const c=out.rgb;
+  let c=out.rgb;
+  if(this.lights===true&&this.waterline!==false)c=S.mix(c,S.vec3(1),S.smoothstep(WATERLINE,WATERLINE*.5,S.positionWorld.y.sub(waterYU).abs()));
   // for the small picture: no curves, and the haze mixed in before them
-  out=S.vec4(S.select(rawU.greaterThan(.5),haze(out.rgb),haze(S.sRGBTransferOETF(c))),out.a);
+  out=S.vec4(S.select(rawU.greaterThan(.5),haze(c),haze(S.sRGBTransferOETF(c))),out.a);
   return this.premultipliedAlpha===true?this.setupPremultipliedAlpha(b,out):out};
 function canvasTex(size,draw,nearest,isLinear){
   const cv=document.createElement('canvas');cv.width=cv.height=size;draw(cv.getContext('2d'),size);
@@ -779,12 +788,12 @@ function landUnder(i,lat,x,z,y,air){
   const g=landY(x,z);if(g<waterLevel()+.05)return null;
   const over=Math.abs(lat)-extOf(i,lat),top=surfY(i,x,z)-.04,h=over<OPEN.ramp&&top-g<OPEN.step*2&&top>g?top+(g-top)*clamp(over/OPEN.ramp,0,1):g;
   return y-h>(air?OPEN.fall:OPEN.step)?null:h}
-function placeWater(){water.position.y=waterLevel();water.visible=water.position.y>-900}
+function placeWater(){water.position.y=waterYU.value=waterLevel();water.visible=water.position.y>-900}
 // The land, and everything else that shows bare ground or rock, carries the surface detail of js/detail.js: landU is
 // grass, sand or snow by the look (applyTheme in js/theme.js) on what faces up, and rock on what is steep.
 const landU=detailUniforms('grass'),rockU=detailUniforms('rock');
 const ground=new THREE.Mesh(groundGeo,detailCoat(new THREE.MeshPhongMaterial({vertexColors:true,map:grassTex,specular:srgb(0xffffff),shininess:14}),landU,'land'));
-ground.receiveShadow=true;scene.add(ground);
+ground.receiveShadow=true;ground.material.waterline=false;scene.add(ground);
 // the colour the level land has at a height (the same run paintGround gives it), as a hex number: what lies beside
 // a road fades into this, so the road's rough edge ends in the colour of the land that is really there
 function landTone(y){const g=TH.ground,m=(a,b,t)=>hexMix(a,b,clamp(t,0,1));
@@ -810,7 +819,7 @@ function paintGround(shore,valley,mid,hill){
   // the land's height and colour for the grass field, and where it is green enough and level enough for grass to grow
   {const h=grassH.image.data,c=grassC.image.data,lin=v=>Math.round(clamp(v,0,1)*255);let green=0;
     for(let i=0;i<pos.count;i++){const v=Math.round(clamp((pos.getY(i)-GRASS.hi[0])/(GRASS.hi[1]-GRASS.hi[0]),0,1)*65535),r=cols[i*3],g=cols[i*3+1],b=cols[i*3+2],
-        ok=!TH.snow&&!TH.dry&&g>r*1.04&&g>=b*.98&&nor.getY(i)>=.92;
+        ok=!TH.snow&&!TH.dry&&g>=r*.95&&g>b*1.2&&nor.getY(i)>=.92; // green or olive (folio-2025's grass is olive), never sand or rock
       h[i*4]=v>>8;h[i*4+1]=v&255;h[i*4+2]=ok?255:0;h[i*4+3]=255;c[i*4]=lin(r);c[i*4+1]=lin(g);c[i*4+2]=lin(b);c[i*4+3]=255;if(ok)green++}
     grassH.needsUpdate=grassC.needsUpdate=true;grassU.uGW.value.set(green?1:0,0,waterLevel(),grassU.uGW.value.w)}
 }
@@ -843,19 +852,22 @@ function waterCoat(m){m.map=null;
   return n}
 const waterMat=waterCoat(new THREE.MeshPhongMaterial({color:srgb(0xffffff),map:waterTex,specular:srgb(0xc6ecff),shininess:70}));
 const water=new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE,GROUND_SIZE,4,4),waterMat);
-water.rotation.x=-Math.PI/2;water.position.y=WATER_Y;water.receiveShadow=true;scene.add(water);
+water.rotation.x=-Math.PI/2;water.position.y=WATER_Y;water.receiveShadow=true;waterMat.waterline=false;waterMat.shadeFloor=.5;scene.add(water);
 // Grass stands on the land. A square field of single blades (one triangle each, turned to face the view) moves with
 // the view: a blade that leaves the square on one side comes back in on the other, so the same blades cover whatever
-// land is in sight. Each stands on the land under it, has that land's colour (darker at its foot, lighter at its
-// tip, so the field needs no shadows of its own), bends in the wind of the trees, and is shorter in some patches than
+// land is in sight. Each stands on the land under it, has that land's colour (in its own shade at its foot, lit at
+// its tip, so the field needs no cast shadows of its own), bends in the wind of the trees, and is shorter in some patches than
 // in others. None grow where the land is not green (sand, rock, snow, the desert), on the road or its rough ground,
 // in the water, or at the rim of the square, where they shrink away to nothing. The graphics card does all of it from
 // three small pictures: the land's height and colour (one value per point of its grid, made by paintGround) and where
 // the road is (grassRoad, called when a track is built).
 // Numbers in GRASS: size is the side of the square in metres and step the distance between blades (phones get the
-// second, wider one); tall and wide are a blade's size, wind how far its tip sways, foot and tip its shade at either
-// end, sun the colour its tip takes and how much of it, px the size of the road picture, clear the metres kept bare beside a road that has no rough ground.
-const GRASS={size:104,step:[.42,.6],tall:.82,wide:.44,wind:.2,foot:.42,tip:1.05,sun:[0xc4d84a,.2],px:512,clear:1.2,hi:[-40,220]};
+// second, wider one); tall and wide are a blade's size, wind how far its tip sways, foot and tip how dark it is at
+// either end, sun the colour its tip takes and how much of it, px the size of the road picture, clear the metres kept
+// bare beside a road that has no rough ground. As in folio-2025, a blade stands in its own shade at the foot (feet:
+// how much, falling off to none at the tip) and the ground under grass is in the shade as far as grass stands on it
+// (floor; shadeNode in BandLighting above), so a field is violet at the root and gold at the tips.
+const GRASS={size:104,step:[.42,.6],tall:.82,wide:.44,wind:.2,foot:.78,tip:1.05,sun:[0xc4d84a,.2],px:512,clear:1.2,hi:[-40,220],feet:.95,floor:.85};
 const grassH=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2*4),GROUND_SEG+1,GROUND_SEG+1,THREE.RGBAFormat),
   grassC=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2*4),GROUND_SEG+1,GROUND_SEG+1,THREE.RGBAFormat),
   grassM=new THREE.DataTexture(new Uint8Array(GRASS.px**2).fill(255),GRASS.px,GRASS.px,THREE.RedFormat);
@@ -895,14 +907,21 @@ function grassNodeMat(S_){const S=THREE.TSL,W=GROUND_SEG+1,P=S.uniform(grassU.uG
   n.positionNode=S.vec3(gp.x.add(pos.x.mul(GRASS.wide).mul(P.z)).add(wind.mul(S.sin(sw.x.mul(1.7).add(gp.x.mul(.21)).add(gp.y.mul(.13))))),gy.add(bend).sub(.03),
     gp.y.add(pos.x.mul(GRASS.wide).mul(P.w)).add(wind.mul(S.cos(sw.x.mul(1.3).add(gp.y.mul(.19))))));
   const sun=srgb(GRASS.sun[0]);n.colorNode=S.vec4(S.varying(S.mix(tC.sample(gg.add(.5).div(W)).level(0).rgb,S.vec3(sun.r,sun.g,sun.b),pos.y.mul(pos.y).mul(GRASS.sun[1])).mul(S.mix(GRASS.foot,GRASS.tip,pos.y)).mul(blade.z.mul(.2).add(.9))),1);
+  n.shadeNode=pos.y.oneMinus().mul(GRASS.feet);
   return n}
+// the ground's share of the grass shade: as much as grass stands at a point (the same rules as the blades above)
+function grassFloor(S_){const S=THREE.TSL,W=GROUND_SEG+1,P=S.uniform(grassU.uGP.value),Wd=S.uniform(grassU.uGW.value),tH=S.texture(grassH),tM=S.texture(grassM);
+  const xz=S.positionWorld.xz,gg=xz.div(GROUND_SIZE).add(.5).mul(GROUND_SEG).toVar(),gi=gg.floor().toVar(),gf=gg.sub(gi).toVar(),at=c=>tH.sample(c.add(.5).div(W)).level(0).b;
+  const grow=S.mix(S.mix(at(gi),at(gi.add(S.vec2(1,0))),gf.x),S.mix(at(gi.add(S.vec2(0,1))),at(gi.add(S.vec2(1,1))),gf.x),gf.y),gd=xz.sub(P.xy).abs().div(S_*.5);
+  return S.smoothstep(.45,.8,grow).mul(S.smoothstep(.3,.75,tM.sample(xz.div(GROUND_SIZE).add(.5)).level(0).r)).mul(S.smoothstep(.8,1,S.max(gd.x,gd.y)).oneMinus())
+    .mul(S.step(Wd.z.add(.35),S.positionWorld.y)).mul(Wd.y).mul(GRASS.floor)}
 const grassField=(()=>{
   const phone=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,step=GRASS.step[phone?1:0],n=Math.round(GRASS.size/step),S=n*step,rg=mulberry(77);
   const pos=new Float32Array(n*n*9),bl=new Float32Array(n*n*9),nor=new Float32Array(n*n*9);
   for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++){const x=(i+rg())*step,z=(j+rg())*step,h=rg();
     for(const[cx,cy]of[[-.5,0],[.5,0],[0,1]]){pos[k]=cx;pos[k+1]=cy;pos[k+2]=0;bl[k]=x;bl[k+1]=z;bl[k+2]=h;nor[k+1]=1;k+=3}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('aBlade',new THREE.BufferAttribute(bl,3));
-  const m=grassNodeMat(S);
+  const m=grassNodeMat(S);ground.material.shadeNode=grassFloor(S);ground.material.needsUpdate=true;
   const f=new THREE.Mesh(g,m);f.frustumCulled=false;f.receiveShadow=true;f.visible=false;scene.add(f);return f})();
 // where the road and its rough ground are, for the grass to keep off (called when a track is built)
 function grassRoad(T){
@@ -915,7 +934,7 @@ function grassRoad(T){
 // each frame: the square follows the view (cx, cz: what the view looks at), its blades face it, and there is none in the lobby's wide view
 function grassTick(cx,cz,far){
   if(!grassField)return;
-  grassField.visible=grassU.uGW.value.x>0&&!far;if(!grassField.visible)return;
+  grassField.visible=grassU.uGW.value.x>0&&!far;grassU.uGW.value.y=grassField.visible?1:0;if(!grassField.visible)return;
   const e=camera.matrixWorld.elements,l=Math.hypot(e[0],e[2])||1;grassU.uGP.value.set(cx,cz,e[0]/l,e[2]/l);
   grassU.uGW.value.w=calmView?0:GRASS.wind*(TH.rain?SWAY.rain:1)}
 const skyGeo=new THREE.SphereGeometry(950,16,10);
