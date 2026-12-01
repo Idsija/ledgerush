@@ -314,31 +314,32 @@ const dryM=new THREE.MeshLambertMaterial({vertexColors:true});
 // road the nearest may stand. Battle arenas have none.
 const OBS={soft:{r:.95,slow:.8,every:20},hard:{r:1.3,every:55,bounce:1.25,dent:1.6},clear:45,in:2.4,bank:3.4};
 const bushG=(()=>{const g=new THREE.IcosahedronGeometry(1,1);g.scale(1,.72,1);g.translate(0,.55,0);return g})();
-let OBST=[];const obstB=new Map(),obstM=new THREE.Matrix4(),obstZ=new THREE.Matrix4().makeScale(0,0,0);
+let OBST=[];const obstKey=(x,z)=>(Math.floor(x/24)+64)*128+Math.floor(z/24)+64,obstB=new Map(),obstM=new THREE.Matrix4(),obstZ=new THREE.Matrix4().makeScale(0,0,0);
 function buildObstacles(T,nearTrack,r){
-  OBST=[];obstB.clear();
-  if(typeof EL==='undefined'||!EL||EL.length!==T.n||(typeof ARENA!=='undefined'&&ARENA))return;
+  const done=()=>{obstB.clear();for(const o of OBST){const n=Math.max(0,Math.ceil((o.r-10)/24)); // a wide thing goes in every square it reaches
+    for(let dz=-n;dz<=n;dz++)for(let dx=-n;dx<=n;dx++){const b=obstKey(o.x+dx*24,o.z+dz*24);if(!obstB.has(b))obstB.set(b,[]);obstB.get(b).push(o)}}};
+  if(ARENA)OBST=[];
+  if(typeof EL==='undefined'||!EL||EL.length!==T.n||(typeof ARENA!=='undefined'&&ARENA))return done();
   const q=new THREE.Quaternion(),eu=new THREE.Euler(),sv=new THREE.Vector3(),pv=new THREE.Vector3();
   for(let i=OBS.clear;i<T.n-OBS.clear;i++)for(const s of[-1,1]){
     if((s<0?EL:ER)[i]<2||CROSS[i]||BRIDGE[i])continue;
     const u=r(),kind=u<SPACING/OBS.hard.every?'hard':u<SPACING/OBS.hard.every+SPACING/OBS.soft.every?'soft':'';if(!kind)continue;
     const off=T.hw[i]+OBS.in+r()*(VERGE-OBS.in-OBS.bank),x=T.px[i]+T.nx[i]*s*off,z=T.pz[i]+T.nz[i]*s*off;
-    if(nearTrack(x,z,1.2)||OBST.some(o=>Math.hypot(o.x-x,o.z-z)<4.5))continue;
+    if(nearTrack(x,z,1.2)||OBST.some(o=>!o.scenery&&Math.hypot(o.x-x,o.z-z)<4.5))continue;
     OBST.push({x,z,y:T.py[i]-.04,r:OBS[kind].r,hard:kind==='hard',alive:true,i,sc:.8+r()*.45,yaw:r()*6.28})}
-  for(const hard of[false,true]){const list=OBST.filter(o=>o.hard===hard);if(!list.length)continue;
+  for(const hard of[false,true]){const list=OBST.filter(o=>o.hard===hard&&!o.scenery);if(!list.length)continue;
     const g=hard?rockG:TH.dry?cactusG:bushG,m=hard?rockMat(TH.rock):woodMat(TH.dry?TH.pine[0]:TH.pine[1],.36),im=new THREE.InstancedMesh(g,m,list.length);
     list.forEach((o,k)=>{const sc=o.sc*(hard?.78:TH.dry?.3:1);q.setFromEuler(eu.set(hard?o.yaw:0,o.yaw,0));sv.set(sc,sc*(hard?.8:1),sc);
       o.mx=new THREE.Matrix4().compose(pv.set(o.x,o.y+(hard?.45*sc:0),o.z),q,sv);o.im=im;o.k=k;im.setMatrixAt(k,o.mx)});
     im.castShadow=im.receiveShadow=true;sceneryGroup.add(im)}
-  for(const o of OBST){const b=o.i>>4;if(!obstB.has(b))obstB.set(b,[]);obstB.get(b).push(o)}
+  done();
 }
 function obstReset(){for(const o of OBST)if(!o.alive){o.alive=true;o.im.setMatrixAt(o.k,o.mx);o.im.instanceMatrix.needsUpdate=true}}
 // A car against the things beside the road. mode 2: the host's physics, all of it. 1: a guest's own car between the
 // host's messages, pushed off a boulder so it does not sink into it. 0: only what shows (a soft thing bursts).
 function obstHit(b,mode,at=b.idx){
   if(!OBST.length||b.crate||b.falling||!b.alive)return;
-  const nb=(N>>4)+1,b0=(at|0)>>4;
-  for(let d=-1;d<=1;d++){const L=obstB.get(((b0+d)%nb+nb)%nb);if(!L)continue;
+  for(let d=0;d<9;d++){const L=obstB.get(obstKey(b.x+(d%3-1)*24,b.z+(Math.floor(d/3)-1)*24));if(!L)continue;
     for(const o of L){if(!o.alive)continue;const dx=b.x-o.x,dz=b.z-o.z,R=o.r+(b.rr||1),d2=dx*dx+dz*dz;if(d2>=R*R||b.y-o.y>1.6)continue;
       if(!o.hard){o.alive=false;o.im.setMatrixAt(o.k,obstZ);o.im.instanceMatrix.needsUpdate=true;
         if(typeof burst==='function')burst(o.x,o.z,TH.snow?0xf4f7fa:TH.dry?TH.pine[0]:TH.pine[1],12,9,o.y+.8);
@@ -359,7 +360,7 @@ function disposeGroup(grp){
 }
 const sceneryGroup=new THREE.Group();scene.add(sceneryGroup);
 function buildScenery(T){
-  disposeGroup(sceneryGroup);grassRoad(T);
+  disposeGroup(sceneryGroup);grassRoad(T);OBST=[];
   const r=mulberry(91+(T.seed||0)*31);
   const nearTrack=(x,z,pad)=>{
     for(let i=0;i<T.n;i+=3){const dx=x-T.px[i],dz=z-T.pz[i],lim=T.hw[i]+pad;if(dx*dx+dz*dz<lim*lim)return true}
@@ -374,6 +375,8 @@ function buildScenery(T){
   const cabins=[],dress=Object.assign({cabins:true,groves:16,trees:64,per:3,rocks:20,rockSize:1,crags:9,peaks:6,peakH:34,skyline:16,skyH:120},TH.dress);
   // Tall things keep SIGHT metres clear of the road: the land is level with it now, and the low view rides a little
   // way behind the cars, so a tree or a cabin right by the road would stand between the view and the pack.
+  // what a car on the open land runs into (OBST): a thing with im is soft and bursts, the rest stop it
+  const solid=(x,y,z,r,im,k,m4)=>OBST.push({x,z,y,r,hard:!im,alive:true,sc:1,im,k,mx:im?m4.clone():null,scenery:true});
   const SIGHT=30,nearCabin=(x,z,pad=24)=>cabins.some(([cx,cz])=>Math.hypot(x-cx,z-cz)<pad);
   // each cabin stands on its own spot if that is dry land clear of the road, else on the nearest such spot found nearby
   for(let[cx,cz,wc,rc,rot,sc]of dress.cabins?cabinSpots:[]){
@@ -382,7 +385,7 @@ function buildScenery(T){
     if(!ok())continue;
     const h=makeCabin(wc,rc,sc);
     h.position.set(cx,g.y-.2,cz);h.rotation.y=rot;sceneryGroup.add(h);
-    cabins.push([cx,cz]);
+    cabins.push([cx,cz]);solid(cx,g.y,cz,4.6*sc);
   }
   const mx=new THREE.Matrix4(),q=new THREE.Quaternion(),sv=new THREE.Vector3(),eu=new THREE.Euler();
   // 2. Lathe-turned Danish wooden pine groves
@@ -418,6 +421,7 @@ function buildScenery(T){
     q.setFromEuler(eu.set(0,ry,0));sv.set(s,sy,s);
     if(!dress.cactus){mx.compose(new THREE.Vector3(x,gy+1.2*sy,z),q,sv);trunks.setMatrixAt(k,mx)}
     mx.compose(new THREE.Vector3(x,gy,z),q,sv);crowns[k%3].setMatrixAt(ci[k%3]++,mx);
+    if(dress.cactus)solid(x,gy,z,.95*s,crowns[k%3],ci[k%3]-1,mx);else solid(x,gy,z,.6*s); // a car breaks a cactus and is stopped by a tree
   });
   for(const m of[...crowns,trunks]){m.castShadow=true;m.receiveShadow=true;sceneryGroup.add(m)}
   // 3. Smooth wooden river pebbles
@@ -433,7 +437,7 @@ function buildScenery(T){
   rockCoords.forEach(([x,gy,z],k)=>{
     const S=dress.rockSize,sx=(.85+r()*1.1)*S,sy=(.5+r()*.45)*S,sz=(.85+r()*1.1)*S;
     q.setFromEuler(eu.set((r()-.5)*.3,r()*Math.PI,(r()-.5)*.3));sv.set(sx,sy,sz);
-    mx.compose(new THREE.Vector3(x,gy+.3*sy,z),q,sv);rockIM.setMatrixAt(k,mx);
+    mx.compose(new THREE.Vector3(x,gy+.3*sy,z),q,sv);rockIM.setMatrixAt(k,mx);solid(x,gy,z,1.45*Math.min(sx,sz));
   });
   sceneryGroup.add(rockIM);
   // 3b. Rock standing out of the land (CRAGS): clusters of crags beside the road, small mountains further back
@@ -450,7 +454,7 @@ function buildScenery(T){
         if(y2<wy+.2||nearTrack(x2,z2,CRAGS.clear-1))continue;crags.push([x2,y2,z2,s2*(.7+rc()*.5),0,s2])}}
     if(crags.length){const ims=cragGs.map((g,v)=>new THREE.InstancedMesh(g,cragMat(),crags.filter((_,k)=>k%3===v).length)),at=[0,0,0],col=new THREE.Color();
       crags.forEach(([x,y,z,sy,big,S],k)=>{const v=k%3;q.setFromEuler(eu.set((rc()-.5)*.35,rc()*Math.PI*2,(rc()-.5)*.35));sv.set(S*(.85+rc()*.4),sy,S*(.85+rc()*.4));
-        mx.compose(new THREE.Vector3(x,y-S*.12,z),q,sv);ims[v].setMatrixAt(at[v],mx);ims[v].setColorAt(at[v]++,col.copy(cRock).lerp(cStr[k%2],rc()*.5).multiplyScalar(.86+rc()*.3))});
+        solid(x,y,z,S*.8);mx.compose(new THREE.Vector3(x,y-S*.12,z),q,sv);ims[v].setMatrixAt(at[v],mx);ims[v].setColorAt(at[v]++,col.copy(cRock).lerp(cStr[k%2],rc()*.5).multiplyScalar(.86+rc()*.3))});
       for(const im of ims){im.castShadow=true;im.receiveShadow=true;im.userData.crags=true;sceneryGroup.add(im)}}
     // small mountains: rock low down, the colour of the high land (or snow) on top
     const paint=(c,h,x,y,z)=>{const band=Math.floor(y*.22+Math.sin(x*.05+z*.07))%2?0:1;c.copy(cStr[band]).lerp(cRock,dress.cactus?.15:.5).lerp(cTop,dress.cactus?0:clamp((h-.35)*1.4,0,.6));
@@ -459,7 +463,7 @@ function buildScenery(T){
       const x=(rc()-.5)*720,z=(rc()-.5)*660,d=distTo(x,z);if(d<CRAGS.far)continue;
       const H=Math.min(dress.peakH,(d-CRAGS.back)*CRAGS.slope)*(.6+rc()*.4),R=H*(dress.cactus?.75+rc()*.4:1+rc()*.5),y=hillY(x,z);
       if(H<12||y<wy+.5||nearCabin(x,z,R+12)||peaks.some(p=>Math.hypot(x-p[0],z-p[1])<(R+p[2])*.7))continue;
-      peaks.push([x,z,R,H,y])}
+      peaks.push([x,z,R,H,y]);solid(x,y,z,R*.7)}
     if(peaks.length){const pos=[],col=[];peaks.forEach(([x,z,R,H,y],k)=>peakTris(pos,col,x,y-3,z,R,H+3,900+k*7+(T.seed||0),dress.cactus?.42+rc()*.2:0,paint));
       const m=trisMesh(pos,col,cragMat());m.receiveShadow=true;m.castShadow=true;m.userData.peaks=peaks.length;sceneryGroup.add(m)}
     // the skyline: far mountains past the edge of the land, in the colour of the haze, paler the further they are
@@ -507,7 +511,7 @@ function buildScenery(T){
       spots[kind].push([x,y,z])}
     const put=(g,m,list,size,sink,tint)=>{if(!list.length)return;const im=new THREE.InstancedMesh(g,m,list.length),col=new THREE.Color();
       list.forEach(([x,y,z],k)=>{const sc=size[0]+rd()*(size[1]-size[0]);q.setFromEuler(eu.set(0,rd()*Math.PI*2,0));sv.set(sc,sc*(.85+rd()*.3),sc);
-        mx.compose(new THREE.Vector3(x,y-sink*sc,z),q,sv);im.setMatrixAt(k,mx);if(tint)im.setColorAt(k,col.copy(tint(k)).multiplyScalar(.88+rd()*.24))});
+        mx.compose(new THREE.Vector3(x,y-sink*sc,z),q,sv);im.setMatrixAt(k,mx);if(g===barrelG)solid(x,y,z,.7*sc,im,k,mx);else if(g===slabG)solid(x,y,z,1.3*sc);if(tint)im.setColorAt(k,col.copy(tint(k)).multiplyScalar(.88+rd()*.24))});
       im.castShadow=im.receiveShadow=true;sceneryGroup.add(im)};
     const str=(TH.strata||[TH.rock,TH.rock]).map(c=>srgb(hexMix(c,TH.rock,.2))),shrub=srgb(DRY.shrub),white=srgb(0xffffff);
     put(barrelG,dryM,spots.barrels,DRY.barrel,.04,()=>white);
@@ -556,6 +560,24 @@ function shapeGround(T){
   pos.needsUpdate=true;groundGeo.computeVertexNormals();groundGeo.computeBoundingSphere();
   return true;
 }
+// Open land. Beside a road that has land next to it a car can drive off onto the ground itself: no bank of rock and
+// no rail stops it. landY is the height of the land as it is drawn (the two triangles of the grid square under the
+// spot), so a car stands on what you see. landUnder says whether a car at height y beside road sample i (lat metres
+// from its middle) has land to be on, and how high: not on a bridge, not over water, and not where the land lies
+// more than OPEN.step below it (OPEN.fall for a car in the air), which is a drop like any other. For OPEN.ramp metres
+// past the road or its rough ground the surface runs down from the road to the land. On the land a car keeps
+// OPEN.slow of its top speed, and a slope steeper than OPEN.steep stops it like a wall. Battle arenas keep their walls.
+const OPEN={ramp:3,step:1.1,fall:3,slow:.5,steep:.75,far:6};
+function landY(x,z){
+  const gx=(x/GROUND_SIZE+.5)*GROUND_SEG,gz=(z/GROUND_SIZE+.5)*GROUND_SEG,i=Math.floor(gx),j=Math.floor(gz);
+  if(i<0||j<0||i>=GROUND_SEG||j>=GROUND_SEG)return -1e9;
+  const p=groundGeo.attributes.position.array,W=GROUND_SEG+1,fx=gx-i,fz=gz-j,a=p[(j*W+i)*3+1],b=p[((j+1)*W+i)*3+1],c=p[((j+1)*W+i+1)*3+1],d=p[(j*W+i+1)*3+1];
+  return fx+fz<=1?a+(d-a)*fx+(b-a)*fz:c+(b-c)*(1-fx)+(d-c)*(1-fz)}
+function landUnder(i,lat,x,z,y,air){
+  if(ARENA||BRIDGE[i]||CROSS[i])return null;
+  const g=landY(x,z);if(g<waterLevel()+.05)return null;
+  const over=Math.abs(lat)-extOf(i,lat),top=surfY(i,x,z)-.04,h=over<OPEN.ramp&&top-g<OPEN.step*2&&top>g?top+(g-top)*clamp(over/OPEN.ramp,0,1):g;
+  return y-h>(air?OPEN.fall:OPEN.step)?null:h}
 function placeWater(){water.position.y=waterLevel();water.visible=water.position.y>-900}
 // The land, and everything else that shows bare ground or rock, carries the surface detail of js/detail.js: landU is
 // grass, sand or snow by the look (applyTheme in js/theme.js) on what faces up, and rock on what is steep.

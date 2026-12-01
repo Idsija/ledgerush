@@ -26,7 +26,7 @@ function drive(c,inp,dt){
   }
   let vf=c.vx*fx+c.vz*fz,vr=c.vx*rx+c.vz*rz;
   const boosting=c.boostT>0,slick=c.slickT>0,SU=c.bot?botSurfAt(c.idx):surfAt(c.idx); // what the road under the car is made of
-  const fire=c.flameT>0&&(battle||c!==leader),rough=!!c.rough,maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1)*(fire?FLAME.boost:1)*(rough?FEEL.rough:1)*SU.top*hurtTop(c); // a flamethrower pushes you along a little
+  const fire=c.flameT>0&&(battle||c!==leader),rough=!!c.rough,maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1)*(fire?FLAME.boost:1)*(c.land?OPEN.slow:rough?FEEL.rough:1)*SU.top*hurtTop(c); // a flamethrower pushes you along a little
   const top=maxV/Math.sqrt(dragOf(c)); // in a tow, or left behind: the same pull runs out later
   let thr=boosting&&inp.thr>=0?Math.max(inp.thr,.7):inp.thr;
   // the start (TURBO in js/core.js): kickT counts a turbo start down from above zero, a bogged engine up from below
@@ -148,13 +148,23 @@ function track(b,dt){
   let sup=b.idx,lat=(b.x-PX[sup])*NX[sup]+(b.z-PZ[sup])*NZ[sup];
   if(Math.abs(lat)>extOf(sup,lat)+.2){
     const alt=deckAt(b.x,b.z,b.gy-1.2,b.gy+1.2);
-    if(alt>=0&&circDist(N,alt,sup)>8){sup=alt;lat=(b.x-PX[alt])*NX[alt]+(b.z-PZ[alt])*NZ[alt]} // another stretch of road, not this one a few samples on: round the outside of a bend those see a spot past the edge as still theirs
+    if(alt>=0&&circDist(N,alt,sup)>8){sup=alt;lat=(b.x-PX[alt])*NX[alt]+(b.z-PZ[alt])*NZ[alt]}
+    if(alt===sup&&b.land&&!CROSS[alt]&&!b.crate&&circDist(N,alt,b.idx)>30)trackProg(b,alt,true); // over the land onto another stretch of road: from here on it is on that one, as after a drop // another stretch of road, not this one a few samples on: round the outside of a bend those see a spot past the edge as still theirs
   }
   const hw=HW[sup];
   if(b.spec&&!air&&Math.abs(lat)>hw)obstHit(b,2,sup); // bushes and boulders on the rough ground (js/scene.js)
-  let onDeck=Math.abs(lat)<=extOf(sup,lat)+.2;
+  let onDeck=Math.abs(lat)<=extOf(sup,lat)+.2,onLand=false;
   // held by a wall, the start fence, or the barrier at the far side of a strip of land
-  const bar=barrierAt(sup,lat),lim=bar-.35-b.rr-(bar>hw?.9:0),sy=surfY(sup,b.x,b.z);
+  const bar=barrierAt(sup,lat),lim=bar-.35-b.rr-(bar>hw?.9:0);let sy=surfY(sup,b.x,b.z);
+  // open land beside the road (OPEN in js/scene.js): the car is on the ground itself, which a steep slope turns into a wall
+  if(!onDeck&&!bar){const h=landUnder(sup,lat,b.x,b.z,y0,air);
+    if(h!==null){const step=Math.hypot(b.vx,b.vz)*dt;
+      if(!air&&h-y0>.03&&h-y0>step*OPEN.steep){const v=Math.hypot(b.vx,b.vz);b.x-=b.vx*dt;b.z-=b.vz*dt;
+        if(v>9&&b.spec){bodyHit(b,b.x+b.vx/v*b.rr,b.z+b.vz/v*b.rr,v*WALL_DENT);shake=Math.min(1,shake+v/50);rumble(b,v/30,140);emit('snd',1,b.x,b.z,v)}
+        b.vx*=-.25;b.vz*=-.25;sy=Math.max(y0,landUnder(sup,lat,b.x,b.z,y0+OPEN.step,air)??y0)}
+      else sy=h;
+      onDeck=onLand=true}}
+  b.land=onLand;
   if(bar&&Math.abs(lat)>lim&&y0-sy<2){
     const sg=Math.sign(lat),push=Math.abs(lat)-lim;
     b.x-=NX[sup]*sg*push;b.z-=NZ[sup]*sg*push;
@@ -165,7 +175,7 @@ function track(b,dt){
   // teetering on an open edge (TEETER in js/core.js): cars only, on the ground, where nothing holds them in
   if(b.spec){
     const sg=Math.sign(lat)||1,over=Math.abs(lat)-extOf(sup,lat);
-    if(!air&&!bar&&!CROSS[sup]&&over>0&&over<=TEETER.out&&(b.tip||0)<1){
+    if(!air&&!bar&&!onLand&&!CROSS[sup]&&over>0&&over<=TEETER.out&&(b.tip||0)<1){
       b.tipV=(b.tipV||0)+(TEETER.base+TEETER.over*over+TEETER.self*(b.tip||0))*(b.assist?TEETER.assist:1)*dt;
       b.tip=Math.min(1,(b.tip||0)+b.tipV*dt);b.tipMax=Math.max(b.tipMax||0,b.tip);
       const k=1-TEETER.drag*dt;b.vx*=k;b.vz*=k;

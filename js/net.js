@@ -667,9 +667,9 @@ function netGlide(c,dt){
   const y0=c.y,air=y0>c.gy+.02;
   c.x+=c.vx*dt;c.z+=c.vz*dt;
   const i=nearest(c.x,c.z,c.idx,25),lat=(c.x-PX[i])*NX[i]+(c.z-PZ[i])*NZ[i],hw=HW[i];
-  if(Math.abs(lat)>extOf(i,lat)+.2)return false;
+  const bar=barrierAt(i,lat),lim=bar-.35-c.rr-(bar>hw?.9:0);let sy=surfY(i,c.x,c.z);
+  if(Math.abs(lat)>extOf(i,lat)+.2){const h=bar?null:landUnder(i,lat,c.x,c.z,y0,air);if(h===null)return false;sy=h;c.land=true}else c.land=false; // on the open land beside the road, as in track()
   c.idx=i;
-  const bar=barrierAt(i,lat),lim=bar-.35-c.rr-(bar>hw?.9:0),sy=surfY(i,c.x,c.z);
   c.rough=Math.abs(lat)>hw+.3;
   if(bar&&Math.abs(lat)>lim&&y0-sy<2){const sg=Math.sign(lat),push=Math.abs(lat)-lim;
     c.x-=NX[i]*sg*push;c.z-=NZ[i]*sg*push;
