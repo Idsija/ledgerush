@@ -1464,6 +1464,25 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('with ?gpu=1 the game runs on the WebGPU renderer: it starts, drives a race and draws frames without an error, and the normal game does not load that build', async () => {
+    const page = await openGame(browser, server.url + '/?gpu=1', { store: { 'lr2-mode': 'race', 'lr2-track': 'ridge', 'lr2-theme': 'forest/day/clear' } });
+    const r = await page.evaluate(() => {
+      slots = [0, 1, 2].map((car, k) => ({ src: 'cpu' + k, car, mode: 'turn' })); startMatch();
+      while (state !== 'race') update(STEP);
+      for (let k = 0; k < 90; k++) update(STEP);
+      sync(1 / 60); sync(1 / 60);
+      return { gpu: GPU, kind: renderer.isWebGPURenderer === true, backend: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2', looks: LOOKS.join(), state, sun: [sun._lux > 0, Math.abs(sun.intensity / sun._lux - Math.PI) < 1e-6], thumbs: document.querySelectorAll('img[src^="data:image/png"]').length };
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.gpu && r.kind && ['webgpu', 'webgl2'].includes(r.backend), `the WebGPU renderer, on ${r.backend}`);
+    assert.equal(r.state, 'race'); assert.equal(r.looks, 'clean', 'the looks that are not ported yet are not offered');
+    assert.deepEqual(r.sun, [true, true], 'lamps keep the strength the game was tuned on');
+    await page.close();
+    const plain = await openGame(browser, server.url + '/');
+    assert.deepEqual(await plain.evaluate(() => [GPU, !!THREE.WebGPURenderer, !!THREE.WebGLRenderer, renderer.isWebGLRenderer === true]), [false, false, true, true]);
+    await plain.close();
+  });
+
   test('the Lens button switches to a long lens from farther away that frames the same road at the aim point, and who is out does not depend on it', async () => {
     const page = await race('classic', [0, 1], 'race', { 'lr2-theme': 'day', 'lr2-look': 'clean' });
     const r = await page.evaluate(() => {

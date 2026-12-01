@@ -126,7 +126,8 @@
 <div id="turn">Turn your phone sideways for a wider view</div>
 <div id="keydbg">No key presses received yet. Click the game, then press Enter.</div>
 <div id="focus"><div>Click here to give the game your keyboard</div></div>
-<script src="js/three.js"></script>
+<!-- three.js: the WebGL build, or with ?gpu=1 in the address the WebGPU build (work in progress, see README) -->
+<script>window.LR_GPU=/[?&]gpu=1(&|$)/.test(location.search);document.write('<script src="js/'+(LR_GPU?'three-gpu':'three')+'.js"><\/script>')</script>
 <script src="js/core.js"></script>
 <script src="js/detail.js"></script>
 <script src="js/scene.js"></script>

@@ -1,4 +1,6 @@
 // Ledge Rush · Start-up: builds the first track, shows the lobby and starts the frame loop. Also the test hook window.__game.
+// With GPU the renderers have to be started first (gpuStart in js/scene.js), which takes a moment.
+const boot=()=>{
 rollTrack();renderSlots();requestAnimationFrame(frame);
 if(!document.hasFocus())$('focus').style.display='grid';
 window.__camH=()=>camD;
@@ -10,3 +12,5 @@ window.__game={get state(){return state},get cars(){return cars},get N(){return 
     let j=0,far=0;for(let k=0;k<N;k+=5){const d=Math.hypot(PX[k]-x,PZ[k]-z);if(d>far){far=d;j=k}}
     out.forEach((c,n)=>place(c,j-n*6,0,-3));
     update(STEP)},get crates(){return crates},get stats(){return SD},statsDeath,sev,get leader(){return leader},get T(){return{PX,PZ,PY,TX,TZ,NX,NZ,HW,RAIL,CROSS,CROSSINGS,BRIDGE}},place,TRACKS,get track(){return curTrack},get trackMode(){return trackMode},get theme(){return themeId},setTheme,THEMES,set trackMode(v){trackMode=v;rollTrack();renderSlots()},deckAt,surfY};
+};
+if(GPU)gpuStart().then(boot);else boot();

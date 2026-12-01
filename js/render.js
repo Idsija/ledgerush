@@ -423,7 +423,7 @@ function glowDraw(multi){
     u.dep.value=glowRT.depthTexture;u.ao.value=multi||LITE?0:GLOW.ao;u.cam.value.set(camera.near,camera.far,Math.tan(HALF_FOV)*camera.aspect,Math.tan(HALF_FOV))}
   renderer.setScissorTest(false);glowPass(glowMat,null);
 }
-const LOOKS=glowOK?['clean','glow','ps1']:['clean','ps1'],LOOKNAME={ps1:'Look: PS1',clean:'Look: Clean',glow:'Look: Glow'};
+const LOOKS=GPU?['clean']:glowOK?['clean','glow','ps1']:['clean','ps1'],LOOKNAME={ps1:'Look: PS1',clean:'Look: Clean',glow:'Look: Glow'};
 // with no choice saved, a computer starts in the Glow look and a phone or tablet in the lighter Clean one
 let look=store.get('lr2-look',glowOK&&!(typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches)?'glow':'clean');if(!LOOKS.includes(look))look='clean';
 // PS1 pixel size: how many rows of pixels the small picture has (the slider next to the Look button).

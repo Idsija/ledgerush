@@ -4,6 +4,13 @@ THREE.ColorManagement.enabled=false;
 // a see-through, two-sided surface is drawn once, as before (three would draw its back and its front apart)
 Object.defineProperty(THREE.Material.prototype,'forceSinglePass',{get(){return true},set(){}});
 // Touches no page or WebGL state when it loads, so the tests can load it in Node.
+// GPU: the game was opened with ?gpu=1 and runs on three's WebGPU renderer (index.html loads that build). It is a
+// rewrite in progress: what is not ported yet is left out there, and the normal game does not use any of it.
+const GPU=typeof window!=='undefined'&&!!window.LR_GPU;
+// The game's lamp strengths were tuned on a three.js whose lamps were a factor pi brighter. The WebGL build gets that
+// back in its shading (js/scene.js); the node materials of the WebGPU build read a lamp's strength, so there every lamp
+// answers with pi times what the game set.
+if(GPU)Object.defineProperty(THREE.Light.prototype,'intensity',{get(){return this._lux*Math.PI},set(v){this._lux=v}});
 const $=id=>document.getElementById(id);
 // the one typeface of the game, for text drawn on a canvas (numbers on the cars, call-outs over them, the podium);
 // the page itself takes it from --face in style.css
