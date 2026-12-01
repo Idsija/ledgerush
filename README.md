@@ -345,7 +345,7 @@ All tuning numbers live in four tables in `js/core.js`:
 
 ## Look
 
-The picture has one look: the view is drawn small and blown up with hard pixels, ordered dithering and reduced colours. The **Pixels** slider in the corner sets how small, from 180 rows of pixels (chunky) to 720 (fine); it starts at 360 and the choice is kept (`PXROWS` in `js/render.js`). The picture on the car preview in the lobby is drawn the same way.
+The picture starts crisp and smooth: as sharp as the screen, with smoothed edges. The **Pixels** slider in the corner turns it into a pixel look: moved left from the top, the view is drawn small and blown up with hard pixels, ordered dithering and reduced colours, from 720 rows of pixels (fine) down to 180 (chunky). The choice is kept (`PXROWS` in `js/render.js`). The car preview in the lobby follows it.
 
 Shadows come from one shadow map that covers what the view shows: 4096 pixels on a computer and 2048 on phones and tablets. It moves in whole shadow-map pixels and resizes in steps, so shadow edges do not crawl while the camera follows the cars.
 

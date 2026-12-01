@@ -150,9 +150,10 @@ function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1
 const CAM={
   fov:54,      // the lens, degrees top to bottom
   len:4.3,     // one car length in metres, the unit the rule counts in
-  lens:.88,    // camera distances are scaled by this: this lens is wider than the 48.5 degrees the rule was written for
+  lens:.78,    // camera distances are scaled by this: this lens is wider than the 48.5 degrees the rule was written for, and the
+               // view sits a little closer still, so a car that is about to be out is right at the edge of the screen
   gap:.8,      // zoom per car length between the first and the last car
-  floor:1,     // the lowest zoom: how close the view sits on a pack that is together
+  floor:.6,    // the lowest zoom: how close the view sits on a pack that is together
   solo:4,      // the zoom when a car has the road to itself (time trial, practice alone)
   pitch:13,    // degrees below the horizon at zoom 1: 8 at zoom 0, 58 at zoom 10
   ahead:2.5,   // car lengths the view looks past the middle of the pack at zoom 0
