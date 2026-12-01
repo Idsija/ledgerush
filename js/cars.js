@@ -58,8 +58,10 @@ function flamesMesh(){
   }
   g.visible=false;return{group:g,layers};
 }
-const headLightM=new THREE.MeshBasicMaterial({color:srgb(0xfff5d4)});
-const tailIdleM=lam(0xa62620),tailBrakeM=new THREE.MeshBasicMaterial({color:srgb(0xff3e2e)});
+// lamps are brighter than white, so they glow in the Glow look (LAMP: head lamps and brake lights)
+const LAMP=[2.2,2];
+const headLightM=new THREE.MeshBasicMaterial({color:srgb(0xfff5d4).multiplyScalar(LAMP[0])});
+const tailIdleM=lam(0xa62620),tailBrakeM=new THREE.MeshBasicMaterial({color:srgb(0xff3e2e).multiplyScalar(LAMP[1])});
 const SHARED=new Set(); // geometries shared by many cars, never disposed with one
 function mergeGeos(list){ // concatenate non-indexed position/normal/uv buffers into one geometry
   const src=list.map(g=>g.index?g.toNonIndexed():g);let n=0;for(const g of src)n+=g.attributes.position.count;

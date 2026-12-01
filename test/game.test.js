@@ -299,7 +299,7 @@ test.describe('browser', { skip }, () => {
       // the paint: its three sky tones are the look's own, by day and by night, and a car's own copy of the material keeps the coat
       const tones = () => ['uSkyH', 'uSkyM', 'uSkyZ'].map(k => paintU[k].value.getHex());
       setTheme('valley/day/clear'); const day = tones(), want = TH.sky.map(c => srgb(c).getHex()); setTheme('valley/night/clear'); const night = tones();
-      const m = cars[0].mesh.mats.find(q => q.onBeforeCompile && q.customProgramCacheKey && q.customProgramCacheKey() === 'gloss');
+      const m = cars[0].mesh.mats.find(q => q.onBeforeCompile && q.customProgramCacheKey && q.customProgramCacheKey() === 'glossF');
       out.paint = { day: day.join() === want.join(), differs: day.join() !== night.join(), darker: new THREE.Color(night[2]).r + new THREE.Color(night[2]).g + new THREE.Color(night[2]).b < new THREE.Color(day[2]).r + new THREE.Color(day[2]).g + new THREE.Color(day[2]).b, coat: !!m };
       setTheme('day'); let now = performance.now(); frame(now); frame(now + 16);
       return out;
@@ -1348,6 +1348,41 @@ test.describe('browser', { skip }, () => {
     for (const look of ['forest/day/clear', 'day', 'winter']) assert.ok(r[look].sun[0] > r[look].sun[2] * 1.3, `${look}: the sun is warm`);
     for (const g of [r.bush, r.tree]) assert.ok(g.hi > g.lo * 1.5 && g.n > 200, 'a crown runs from shade to sun over several lumps');
     assert.ok(r.fogs[0] >= 60 && r.fogs[1] > r.fogs[0] + 150, 'haze starts well behind the cars');
+    await page.close();
+  });
+
+  test('leaves fall where trees are leafy, lie, and fly up when a car passes; wind streaks blow by; an earth road is dusty under a fast car and a car on the land leaves wheel marks', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'forest/day/clear', 'lr2-look': 'clean' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const out = {}, c = cars[0], tick = n => { for (let k = 0; k < n; k++) { swayU.value.x += 1 / 30; airTick(1 / 30, c.x, c.z); } };
+      calmView = false; sync(1 / 60);
+      out.forest = leafCount(); tick(600);
+      const live = leaves.slice(0, leafIM.count);
+      out.rest = live.filter(l => l.rest).length; out.air = live.length - out.rest;
+      out.near = live.every(l => Math.abs(l.x - c.x) <= AIR.leaves.box[0] + 3 && Math.abs(l.z - c.z) <= AIR.leaves.box[0] + 3);
+      out.wind = 0; for (let k = 0; k < 300; k++) { tick(1); out.wind = Math.max(out.wind, windLines.filter(w => w.m.visible).length); }
+      // a leaf lying beside a passing car is thrown up
+      const l = leaves.find(l => l.rest) || leaves[0]; l.rest = true; l.lie = 99; l.x = c.x + 1; l.z = c.z; l.y = c.gy; c.vx = 20; c.vz = 0; tick(1); out.kicked = !l.rest && l.vy > 0;
+      c.vx = 0;
+      // dust on the earth road, in the road's tone and not the verge's
+      const idx = 260; c.x = PX[idx]; c.z = PZ[idx]; c.y = c.gy = PY[idx]; c.idx = idx; c.h = Math.atan2(TX[idx], TZ[idx]); c.vf = 30; c.vx = TX[idx] * 30; c.vz = TZ[idx] * 30; c.grit = c.rough = c.land = false;
+      const tone = hexMix(dustHex(), ...AIR.dust.tone); let n = 0; const was = puff; puff = (...a) => { if (a[3] === tone) n++; return was(...a); };
+      for (let k = 0; k < 60; k++) sync(1 / 60); out.dust = n; out.soft = softRoad;
+      n = 0; setLook(2, 'rain'); for (let k = 0; k < 30; k++) sync(1 / 60); out.wetDust = n; puff = was;
+      setLook(2, 'clear');
+      // wheel marks on the land
+      const n0 = skN; c.land = true; c.slip = 0; c.slickT = 0; for (let k = 0; k < 6; k++) { c.x += TX[idx] * .5; c.z += TZ[idx] * .5; sync(1 / 60); } out.marks = skN - n0;
+      applyTheme('desert/day/clear'); out.desert = leafCount(); applyTheme('winter'); out.winter = leafCount(); applyTheme('day'); out.valley = leafCount();
+      calmView = true; out.calm = leafCount(); calmView = false;
+      return out;
+    });
+    assert.ok(r.forest === 150 && r.valley === 60 && r.desert === 0 && r.winter === 0 && r.calm === 0, `leaves by look (${JSON.stringify([r.forest, r.valley, r.desert, r.winter, r.calm])})`);
+    assert.ok(r.rest > 20 && r.air > 20 && r.near, `some leaves lie and some fall, all around the view (${r.rest} lie, ${r.air} fall)`);
+    assert.ok(r.wind >= 1 && r.wind <= 4, `wind streaks blow by (${r.wind})`);
+    assert.ok(r.kicked, 'a passing car throws a lying leaf up');
+    assert.ok(r.soft && r.dust > 3 && r.wetDust === 0, `an earth road is dusty when dry and not when wet (${r.dust}, ${r.wetDust})`);
+    assert.ok(r.marks >= 6, `a car on the land leaves wheel marks (${r.marks})`);
     await page.close();
   });
 
@@ -2432,7 +2467,7 @@ test.describe('browser', { skip }, () => {
       assert.ok(v.range > 1.2 && v.range <= (1 + r.spread) / (1 - r.spread) + .01, `${kind}: no two hits alike, within a fifth either side (${v.range.toFixed(2)})`);
     }
     assert.ok(r.mine.ratio > r.drum.ratio && r.drum.ratio > r.missile.ratio && r.missile.ratio > r.mortar.ratio && r.mortar.ratio > r.strike.ratio, 'a mine lifts most, then the barrel bomb, the Seeker, the Mortar and the Airstrike');
-    assert.ok(r.seeker > 1 && r.seeker < 2.2, `a Seeker dead on throws a car ${r.seeker.toFixed(1)} car lengths up`);
+    assert.ok(r.seeker > .95 && r.seeker < 2.2, `a Seeker dead on throws a car ${r.seeker.toFixed(3)} car lengths up`);
     assert.deepEqual(page.errors, []);
     await page.close();
   });

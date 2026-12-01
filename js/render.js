@@ -109,7 +109,10 @@ function ride(m,c,dt,jw){
   S.h=clamp(S.h,-R.travel*.8,R.travel);S.r=clamp(S.r,-.3,.3);S.p=clamp(S.p,-.2,.2);
   m.body.rotation.z=S.r;m.body.rotation.x=S.p;m.body.position.y=S.h;
   S.droop+=((air?R.travel:0)-S.droop)*Math.min(1,dt*(air?6:18));
-  if(m.pivots)for(const p of m.pivots)p.position.y=p.userData.r-S.droop;
+  // on an earth road and on the land every wheel rides the bumps on its own, and the body shivers a little with them
+  {const k=air||calmView?0:c.land||c.rough?BOB.land:softRoad&&state!=='lobby'?BOB.road:0,v=clamp(Math.abs(c.vf)/BOB.full,0,1);S.odo=((S.odo||0)+Math.abs(c.vf)*dt)%1000;
+    if(m.pivots)m.pivots.forEach((p,n)=>{p.position.y=p.userData.r-S.droop+(k?Math.sin(S.odo*BOB.wave+n*2.4)*Math.sin(S.odo*BOB.wave*.37+n)*k*v:0)});
+    if(k)m.body.position.y+=Math.sin(S.odo*BOB.wave*.8)*k*v*BOB.body}
   // front wheels: steer, and point along the slide when the tail steps out (countersteer)
   const slide=Math.atan2(-c.vr,Math.max(2,Math.abs(c.vf))),ks=c.vf>4?clamp((Math.abs(c.vr)-2.5)/7,0,.85):0;
   S.fa+=(clamp(-c.steer*.42*(1-ks)+slide*ks,-.62,.62)-S.fa)*Math.min(1,dt*14);
@@ -119,7 +122,65 @@ function ride(m,c,dt,jw){
   for(const wh of m.wheels){const rear=wh.parent&&wh.parent.userData&&wh.parent.userData.z<0;
     wh.rotation.x+=clamp((c.vf+(rear?spin:0))/wh.userData.r,-28,28)*dt}
 }
+// BOB: metres a wheel moves up and down on an earth road and on the land, at `full` metres a second and above; wave:
+// bumps per metre (as an angle), body: the share of it the body takes.
+const BOB={road:.035,land:.075,full:22,wave:1.9,body:.45};
 const TEETER_LEAN=.5; // radians a car leans over the edge when it has tipped all the way
+// Things in the air. AIR.leaves: leaves come down around what the camera looks at, turn as they fall, lie where they land
+// and fly up again when a car passes within `push` metres. n: how many where the trees are leafy and elsewhere (none in a
+// dry land, in snow or with reduced motion), box: the half width and the height of the space they fall in, fall and
+// drift: metres a second down and with the wind, lie: seconds one lies before the wind takes it up again. AIR.wind: now and then a white streak slides by on the wind, `n` at
+// most at once, one every `every` seconds on average, `len` metres long, for `life` seconds. AIR.dust: an earth road
+// gives off dust under a car going faster than `from`, this many puffs a second per metre a second, in the road's tone.
+const AIR={leaves:{n:[150,60],box:[30,14],fall:1.5,drift:1.3,push:2.6,size:.46,lie:[5,12],tints:[0xb85a2a,0xcf9438,0x7d4a2c,0x9c9a3a]},
+  wind:{n:4,every:1.1,len:[5,9],life:[1.4,2.4],speed:9,dir:[.86,.5],wide:.07},
+  dust:{from:12,rate:.42,tone:[0x8a7458,.3]}};
+const leafG=(()=>{const g=new THREE.PlaneGeometry(1,.6);g.rotateX(-Math.PI/2);return g})();
+const leafIM=new THREE.InstancedMesh(leafG,new THREE.MeshLambertMaterial({color:srgb(0xffffff),side:THREE.DoubleSide}),AIR.leaves.n[0]),leaves=[];
+leafIM.frustumCulled=false;leafIM.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(leafIM);
+{const r=mulberry(4242),c=new THREE.Color();for(let k=0;k<AIR.leaves.n[0];k++){leaves.push({x:(r()*2-1),z:(r()*2-1),y:r(),ph:r()*6.28,sp:.7+r()*.6,s:.7+r()*.6,rest:false,vx:0,vy:0,vz:0,fresh:true});
+  leafIM.setColorAt(k,c.copy(srgb(AIR.leaves.tints[k%AIR.leaves.tints.length])).multiplyScalar(.8+r()*.4))}}
+const windLines=[];let windWait=1;
+{const g=new THREE.PlaneGeometry(1,1);g.rotateX(-Math.PI/2);
+  for(let k=0;k<AIR.wind.n;k++){const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:srgb(0xffffff),transparent:true,opacity:0,depthWrite:false,fog:false}));m.visible=false;m.frustumCulled=false;scene.add(m);windLines.push({m,t:0,max:1})}}
+const leafM4=new THREE.Matrix4(),leafQ=new THREE.Quaternion(),leafE=new THREE.Euler(),leafV=new THREE.Vector3(),leafS=new THREE.Vector3();
+let leafN=0;
+const leafCount=()=>calmView||TH.dry||TH.snow||ARENA?0:AIR.leaves.n[TH.dress&&TH.dress.leafy?0:1];
+const airR=mulberry(99); // the air has dice of its own, so it never changes what happens in a round
+function airTick(dt,cx,cz){
+  const L=AIR.leaves,n=leafCount(),W=AIR.wind,B=L.box[0],t=swayU.value.x,racing=state==='race';
+  leafIM.count=n;leafN++;
+  for(let k=0;k<n;k++){const l=leaves[k];
+    if(l.fresh){l.x=cx+l.x*B;l.z=cz+l.z*B;const g=groundAt(l.x,l.z);l.gy=g.y;l.wet=g.water;l.y=g.y+(l.y<.6?0:l.y)*L.box[1];l.fresh=false} // most of them lie on the ground to begin with
+    // the space the leaves are in follows the view: one that falls behind comes in again on the far side, from above
+    let moved=false;
+    if(l.x<cx-B){l.x+=B*2;moved=true}else if(l.x>cx+B){l.x-=B*2;moved=true}
+    if(l.z<cz-B){l.z+=B*2;moved=true}else if(l.z>cz+B){l.z-=B*2;moved=true}
+    if(moved||(l.rest&&(l.lie-=dt)<0)){const g=groundAt(l.x,l.z);l.gy=g.y;l.wet=g.water;if(moved){l.vx=l.vy=l.vz=0;l.y=g.y+2+((k*7919)%100)/100*L.box[1]}else{l.vy=3+l.sp*2}l.rest=false}
+    else if(!l.rest&&(k+leafN)%16===0){const g=groundAt(l.x,l.z);l.gy=g.y;l.wet=g.water} // the ground under a falling leaf is looked up now and then, not every frame
+    if(l.rest){
+      if(racing)for(const c of cars){if(!c.alive||c.falling)continue;const dx=l.x-c.x,dz=l.z-c.z,d=Math.hypot(dx,dz),v=Math.hypot(c.vx,c.vz);
+        if(d<L.push&&v>5&&Math.abs(l.y-c.gy)<1.5){l.rest=false;l.vx=c.vx*.35+dx/(d+.1)*3;l.vz=c.vz*.35+dz/(d+.1)*3;l.vy=2+v*.12;break}}
+    }else{
+      l.vx+=(W.dir[0]*L.drift-l.vx)*Math.min(1,dt*1.5);l.vz+=(W.dir[1]*L.drift-l.vz)*Math.min(1,dt*1.5);l.vy+=(-L.fall*l.sp-l.vy)*Math.min(1,dt*2);
+      l.x+=(l.vx+Math.sin(t*1.7+l.ph)*.8)*dt;l.z+=(l.vz+Math.cos(t*1.3+l.ph)*.8)*dt;l.y+=l.vy*dt;l.ph+=dt*l.sp*.6;
+      if(l.vy<0&&l.y<l.gy+.08){
+        if(l.wet){l.x=cx+Math.sin(l.ph*7)*B;l.z=cz+Math.cos(l.ph*5)*B;const g=groundAt(l.x,l.z);l.gy=g.y;l.wet=g.water;l.y=g.y+2+L.box[1]*.8} // one that lands on water is gone, and another starts above
+        else{l.y=l.gy+.08;l.rest=true;l.lie=L.lie[0]+l.s%1*(L.lie[1]-L.lie[0])}}}
+    const s=L.size*l.s;leafQ.setFromEuler(l.rest?leafE.set(0,l.ph,0):leafE.set(Math.sin(t*2.3*l.sp+l.ph)*1.1,l.ph,Math.cos(t*1.9*l.sp+l.ph)*1.1));
+    leafIM.setMatrixAt(k,leafM4.compose(leafV.set(l.x,l.y,l.z),leafQ,leafS.set(s,s,s)))}
+  if(n)leafIM.instanceMatrix.needsUpdate=true;
+  // streaks of wind
+  const blow=!calmView&&!TH.rain&&!ARENA&&state!=='lobby';
+  windWait-=dt;
+  for(const w of windLines){
+    if(w.t<=0){w.m.visible=false;
+      if(blow&&windWait<=0){windWait=W.every*(.4+airR()*1.2);w.max=w.t=W.life[0]+airR()*(W.life[1]-W.life[0]);w.len=W.len[0]+airR()*(W.len[1]-W.len[0]);
+        const x=cx+(airR()*2-1)*30,z=cz+(airR()*2-1)*30;w.m.position.set(x,groundAt(x,z).y+1+airR()*2.5,z);w.m.rotation.y=Math.atan2(-W.dir[1],W.dir[0]);w.m.visible=true}
+      continue}
+    w.t-=dt;const k=1-w.t/w.max,e=Math.sin(k*Math.PI);
+    w.m.position.x+=W.dir[0]*W.speed*dt;w.m.position.z+=W.dir[1]*W.speed*dt;w.m.scale.set(w.len*(.3+.7*e),1,W.wide);w.m.material.opacity=e*(TH.lights?.25:.6)}
+}
 // the world's own motion (SWAY and SHADE in js/scene.js): the wind in the trees and the shade of the clouds; still with reduced motion
 function worldTick(dt){
   if(calmView)return;
@@ -211,6 +272,12 @@ function sync(dt){
     // goes. Dry ground and snow give it off; a wet road throws spray instead (below) and ice gives off nothing
     if((c.grit||c.rough)&&Math.abs(c.vf)>8&&!/wet|ice/.test(surfAt(c.idx).id)&&Math.random()<dt*Math.min(60,Math.abs(c.vf)*1.4)){
       const s=Math.random()<.5?-1:1;puff(c.x-fx*bk+rx*s*sd,c.gy+.3,c.z-fz*bk+rz*s*sd,dustHex(surfAt(c.idx).id),c.vx*.25+(Math.random()-.5)*3,1.2+Math.random()*1.6,c.vz*.25+(Math.random()-.5)*3,.8+Math.random()*.5,.4+Math.random()*.25,0)}
+    // an earth road is dusty under a fast car when it is dry, and on the land a car leaves the marks of its wheels
+    if(softRoad&&!c.grit&&!c.rough&&!c.land&&!c.falling&&Math.abs(c.vf)>AIR.dust.from&&surfAt(c.idx).id==='dry'&&!TH.rain&&airR()<dt*Math.abs(c.vf)*AIR.dust.rate){
+      const s=airR()<.5?-1:1;puff(c.x-fx*bk+rx*s*sd,c.gy+.25,c.z-fz*bk+rz*s*sd,hexMix(dustHex(),...AIR.dust.tone),c.vx*.2+(airR()-.5)*2,1+airR()*1.4,c.vz*.2+(airR()-.5)*2,.9+airR()*.6,.35+airR()*.3,0)}
+    if(c.land&&!sliding&&!c.falling&&Math.abs(c.vf)>3){const lx=c.x-fx*bk-rx*sd,lz=c.z-fz*bk-rz*sd,qx=c.x-fx*bk+rx*sd,qz=c.z-fz*bk+rz*sd;
+      if(c.trL){skidQuad(c.trL[0],c.trL[1],lx,lz,c.gy+.07);skidQuad(c.trR[0],c.trR[1],qx,qz,c.gy+.07)}
+      c.trL=[lx,lz];c.trR=[qx,qz]}else c.trL=c.trR=null;
     if(sliding&&Math.random()<dt*40){ // warm sunlit drift puffs; turning yellow, then orange, as the drift boost charges
       const s=Math.random()<.5?-1:1,col=c.slickT>0?0x1b1830:c.charge>=1.1?0xff8a1f:c.charge>=FEEL.driftMin?0xf7d21c:0xf6ead4;
       puff(c.x-fx*bk+rx*s*sd,c.gy+.4,c.z-fz*bk+rz*s*sd,col,(Math.random()-.5)*2,1.5,(Math.random()-.5)*2,.7,.7,0);
@@ -225,7 +292,7 @@ function sync(dt){
   arsenalSync(dt); // laser sights, flames, mine lights, barrels, airstrike crosshairs and the flash (js/arsenal.js)
   ghostSync();trialHud();
   waterTex.offset.y=(waterTex.offset.y-dt*.03)%1;seaU.uSeaT.value=(seaU.uSeaT.value+dt)%3600;grassTick(camT.x,camT.z,state==='lobby');
-  cloudGroup.rotation.y+=dt*.004;worldTick(dt);
+  cloudGroup.rotation.y+=dt*.004;worldTick(dt);airTick(calmView?0:dt,camT.x,camT.z);
   themeTick(dt);
   updateFx(dt);
   if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity=0}
