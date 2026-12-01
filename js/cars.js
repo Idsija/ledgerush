@@ -236,7 +236,7 @@ const PV={r:null,scene:new THREE.Scene(),cam:new THREE.PerspectiveCamera(28,1.6,
 function pvInit(){
   if(PV.r)return PV.r;
   const r=PV.r=GPU?new THREE.WebGPURenderer({antialias:true,alpha:true,stencil:true,forceWebGL:renderer.backend.isWebGLBackend}):new THREE.WebGLRenderer({antialias:true,alpha:true,stencil:true,preserveDrawingBuffer:true});
-  r.setPixelRatio(1);r.outputColorSpace=THREE.SRGBColorSpace;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;
+  r.setPixelRatio(1);r.outputColorSpace=GPU?THREE.LinearSRGBColorSpace:THREE.SRGBColorSpace;r.toneMapping=GPU?THREE.NoToneMapping:THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;
   r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFShadowMap;r.setClearColor(0,0);
   PV.scene.add(new THREE.HemisphereLight(srgb(0xfff6e5),srgb(0x6e5a42),.82));
   const l=new THREE.DirectionalLight(srgb(0xffebc8),1.25);l.position.set(5,9,6);l.castShadow=true;l.shadow.mapSize.set(512,512);

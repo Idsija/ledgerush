@@ -14,8 +14,8 @@ if(GPU){renderer.capabilities={isWebGL2:false,maxTextureSize:8192};renderer.exte
 const gpuInits=GPU?[renderer.init()]:[],gpuStart=()=>Promise.all(gpuInits);
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
-renderer.outputColorSpace=THREE.SRGBColorSpace;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.96;
+renderer.outputColorSpace=GPU?THREE.LinearSRGBColorSpace:THREE.SRGBColorSpace;
+renderer.toneMapping=GPU?THREE.NoToneMapping:THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.96; // with GPU the materials do both curves themselves (setupOutput below)
 $('stage').appendChild(renderer.domElement);
 const srgb=c=>new THREE.Color(c).convertSRGBToLinear();
 const scene=new THREE.Scene(),SKY=0xefe0c2;
@@ -41,6 +41,34 @@ if(!GPU){const C=THREE.ShaderChunk,f=n=>n.toFixed(3);
   // three's lamps are a factor pi dimmer than in the version the game's numbers were tuned on: put it back
   for(const k of['lights_lambert_pars_fragment','lights_phong_pars_fragment'])C[k]=C[k].split('BRDF_Lambert(').join('PI * BRDF_Lambert(').split('BRDF_BlinnPhong(').join('PI * BRDF_BlinnPhong(')
     .replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );','float dotNL = sunBand( dot( geometryNormal, directLight.direction ) );')}
+// The same three things on the WebGPU engine, where shading is built from nodes instead of patched shader text: the
+// light band in the lighting model of every Lambert and Phong material, and the even fade of a spot lamp. (The factor
+// pi is in js/core.js, on the lamps themselves.)
+let BandLighting=null;
+if(GPU){const S=THREE.TSL,band=d=>S.mix(d.clamp(),S.smoothstep(LIGHT.band[0],LIGHT.band[1],d).mul(LIGHT.gain),LIGHT.flat);
+  BandLighting=class extends THREE.PhongLightingModel{
+    constructor(specular,shine){super(specular);this.shine=shine||S.materialSpecularStrength} // shine: how much of the mirror light a surface shows
+    direct({lightDirection,lightColor,reflectedLight}){
+      const irr=band(S.normalView.dot(lightDirection)).mul(lightColor);
+      reflectedLight.directDiffuse.addAssign(irr.mul(S.BRDF_Lambert({diffuseColor:S.diffuseColor.rgb})));
+      if(this.specular===true){const h=lightDirection.add(S.positionViewDirection).normalize(),nh=S.normalView.dot(h).clamp(),vh=S.positionViewDirection.dot(h).clamp();
+        const F=S.F_Schlick({f0:S.specularColor,f90:1,dotVH:vh}),D=S.shininess.mul(.5).add(1).mul(1/Math.PI).mul(nh.pow(S.shininess));
+        reflectedLight.directSpecular.addAssign(irr.mul(F.mul(.25).mul(D)).mul(this.shine))}}}
+  THREE.MeshPhongNodeMaterial.prototype.setupLightingModel=()=>new BandLighting();
+  THREE.MeshLambertNodeMaterial.prototype.setupLightingModel=()=>new BandLighting(false);
+  THREE.SpotLightNode.prototype.setupDirect=function(builder){
+    const v=this.getLightVector(builder),dir=v.normalize(),cone=this.getSpotAttenuation(builder,dir.dot(S.lightTargetDirection(this.light)));
+    return{lightColor:this.colorNode.mul(cone).mul(v.length().div(this.cutoffDistanceNode).oneMinus().clamp().pow(this.decayExponentNode)),lightDirection:dir}}}
+// The end of every material on the WebGPU engine, in the order the classic engine has it: the tone curve, then the
+// sRGB curve, then the haze laid over that finished colour (the haze colours were chosen that way), where three's own
+// WebGPU pipeline would mix the haze in first and run both curves over the whole picture afterwards. So the renderer's
+// own curves are off there (js/scene.js top, pvInit in js/cars.js) and each material does them itself; a material
+// with toneMapped off skips the tone curve, as on the classic engine.
+if(GPU)THREE.NodeMaterial.prototype.setupOutput=function(b,out){const S=THREE.TSL,f=b.scene&&b.scene.fog;let c=out.rgb;
+  if(this.toneMapped!==false)c=S.toneMapping(THREE.ACESFilmicToneMapping,S.toneMappingExposure,c);
+  c=S.sRGBTransferOETF(c);
+  if(this.fog===true&&f&&f.isFog)c=S.mix(c,S.reference('color','color',f),S.rangeFogFactor(S.reference('near','float',f),S.reference('far','float',f)));
+  out=S.vec4(c,out.a);return this.premultipliedAlpha===true?this.setupPremultipliedAlpha(b,out):out};
 const rimLight=new THREE.DirectionalLight(srgb(0xb4d6f4),.36);rimLight.position.set(-90,50,-70);scene.add(rimLight);
 function canvasTex(size,draw,nearest,isLinear){
   const cv=document.createElement('canvas');cv.width=cv.height=size;draw(cv.getContext('2d'),size);
@@ -111,7 +139,7 @@ const leafMat=c=>{const k='lf'+c;if(mats[k])return mats[k];
   const m=new THREE.MeshLambertMaterial({color:srgb(c),vertexColors:true}),sw=swayMat(c);
   m.onBeforeCompile=sw.onBeforeCompile;m.customProgramCacheKey=()=>'leaf';return mats[k]=m};
 // a boulder: rock all over (js/detail.js); without WebGL 2 the lacquered look it had
-const rockMat=c=>{if(!detailOK())return woodMat(c,.45);const k='rk'+c;return mats[k]||(mats[k]=detailCoat(new THREE.MeshPhongMaterial({color:srgb(c),specular:srgb(0xffffff),shininess:14}),rockU,'rock'))};
+const rockMat=c=>{if(!GPU&&!detailOK())return woodMat(c,.45);const k='rk'+c;return mats[k]||(mats[k]=detailCoat(new THREE.MeshPhongMaterial({color:srgb(c),specular:srgb(0xffffff),shininess:14}),rockU,'rock'))};
 const carPaint=c=>{const k='cp'+c;return mats[k]||(mats[k]=glossCoat(new THREE.MeshPhongMaterial({color:srgb(c),map:paperTex,shininess:70,specular:srgb(0x8f8a82)}),true))};
 const brassMat=new THREE.MeshPhongMaterial({color:srgb(0xe2b14a),shininess:95,specular:srgb(0xfff1c4)});
 function bx(w,h,d,color,x,y,z,parent,mat){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat||lam(color));m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m}

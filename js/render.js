@@ -459,6 +459,11 @@ function timeScale(){if(slowT<=0)return 1;const t=SLOW.dur-slowT;if(t<SLOW.hold)
 const FPS={on:store.get('lr2-fps')==='1',n:0,t:0,worst:0};
 function fpsShow(){$('fps').hidden=!FPS.on;$('fpsb').setAttribute('aria-pressed',FPS.on);renderer.info.autoReset=!FPS.on;if(!FPS.on)renderer.info.reset()}
 function fpsToggle(){FPS.on=!FPS.on;store.set('lr2-fps',FPS.on?'1':'0');FPS.n=FPS.t=FPS.worst=0;fpsShow()}
+// The drawing engine: Classic is three's WebGL renderer, WebGPU its new one (still being built). The choice is kept as a
+// plain '1' so index.html can read it before any script of the game has loaded, and changing it reloads the page.
+{const b=$('gpub');b.textContent='Engine: '+(GPU?'WebGPU':'Classic');
+  b.onclick=()=>{try{if(GPU)localStorage.removeItem('lr2-gpu');else localStorage.setItem('lr2-gpu','1')}catch(e){}
+    const u=location.href.replace(/([?&])gpu=1(&|$)/,'$1').replace(/[?&]$/,'');if(u!==location.href)location.href=u;else location.reload()}}
 $('lensb').onclick=()=>{setLens(LENS.id==='wide'?'long':'wide');store.set('lr2-lens',LENS.id)};setLens(store.get('lr2-lens','wide'));
 $('fpsb').onclick=fpsToggle;addEventListener('keydown',e=>{if(e.code==='F3'){e.preventDefault();fpsToggle()}});fpsShow();
 function fpsTick(ms){

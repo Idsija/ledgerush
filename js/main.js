@@ -13,4 +13,5 @@ window.__game={get state(){return state},get cars(){return cars},get N(){return 
     out.forEach((c,n)=>place(c,j-n*6,0,-3));
     update(STEP)},get crates(){return crates},get stats(){return SD},statsDeath,sev,get leader(){return leader},get T(){return{PX,PZ,PY,TX,TZ,NX,NZ,HW,RAIL,CROSS,CROSSINGS,BRIDGE}},place,TRACKS,get track(){return curTrack},get trackMode(){return trackMode},get theme(){return themeId},setTheme,THEMES,set trackMode(v){trackMode=v;rollTrack();renderSlots()},deckAt,surfY};
 };
-if(GPU)gpuStart().then(boot);else boot();
+// Should the WebGPU engine fail to start on a device, the stored choice is dropped so the next load is the classic one.
+if(GPU)gpuStart().then(boot).catch(e=>{console.error(e);try{if(localStorage.getItem('lr2-gpu')==='1'){localStorage.removeItem('lr2-gpu');location.reload()}}catch(_){}});else boot();
