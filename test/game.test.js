@@ -1386,6 +1386,29 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('the frame budget: a smaller shadow map, no smoothing at two device pixels, a lighter Glow on phones, and a frame counter that can be switched on', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'glow' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const out = { lite: LITE, shadow: sun.shadow.mapSize.x, Q: QUALITY, aa: renderer.getContextAttributes().antialias, dpr: window.devicePixelRatio };
+      sync(1 / 60); out.glow = look === 'glow' ? { tilt: glowMat.uniforms.tilt.value, ao: glowMat.uniforms.ao.value, grain: glowMat.uniforms.grain.value } : null;
+      out.off = [$('fps').hidden, FPS.on, renderer.info.autoReset];
+      $('fpsb').click(); out.on = [$('fps').hidden, FPS.on, renderer.info.autoReset, $('fpsb').getAttribute('aria-pressed')];
+      sync(1 / 60); for (let k = 0; k < 40; k++) fpsTick(16); out.text = $('fps').textContent; out.calls = renderer.info.render.calls;
+      dispatchEvent(new KeyboardEvent('keydown', { code: 'F3' })); out.again = [$('fps').hidden, FPS.on, renderer.info.autoReset];
+      return out;
+    });
+    assert.ok(r.shadow === r.Q.shadow[r.lite ? 1 : 0] && r.Q.shadow[0] <= 2048 && r.Q.shadow[1] <= 1024, `the shadow map is ${r.shadow} px`);
+    assert.equal(r.aa, r.dpr < r.Q.smoothBelow, 'edges are smoothed only below two device pixels a pixel');
+    if (r.glow && !r.lite) assert.ok(r.glow.tilt > 0 && r.glow.ao > 0 && r.glow.grain > 0, 'the full Glow keeps its tilt blur, contact shade and grain');
+    if (r.glow && r.lite) assert.ok(r.glow.tilt === 0 && r.glow.ao === 0 && r.glow.grain === 0, 'the lite Glow leaves them out');
+    assert.deepEqual(r.off, [true, false, true], 'the counter is off to begin with');
+    assert.deepEqual(r.on, [false, true, false, 'true'], 'the FPS button switches it on');
+    assert.match(r.text, /^\d+ fps  worst \d+ ms\n\d+ draws  \d+k tris/, `it shows frames, the worst frame and what was drawn (${JSON.stringify(r.text)})`);
+    assert.deepEqual(r.again, [true, false, true], 'F3 switches it off again');
+    await page.close();
+  });
+
   test('grass stands in a field that follows the view, off the road and only where the land is green; a dry land has barrel cactus, shrubs and slab rock', async () => {
     const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'glow' });
     const r = await page.evaluate(() => {

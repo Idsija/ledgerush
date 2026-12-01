@@ -414,13 +414,13 @@ function glowDraw(multi){
     blurMat.uniforms.t.value=B[0].texture;blurMat.uniforms.d.value.set(k/B[0].width,0);glowPass(blurMat,B[1]);
     blurMat.uniforms.t.value=B[1].texture;blurMat.uniforms.d.value.set(0,k/B[0].height);glowPass(blurMat,B[0]);
   }
-  const u=glowMat.uniforms;u.t.value=glowRT.texture;u.b1.value=gQ[0].texture;u.b2.value=gE[0].texture;u.ex.value=renderer.toneMappingExposure*GLOW.lift;u.tilt.value=multi?0:GLOW.tilt;
+  const u=glowMat.uniforms;u.t.value=glowRT.texture;u.b1.value=gQ[0].texture;u.b2.value=gE[0].texture;u.ex.value=renderer.toneMappingExposure*GLOW.lift;u.tilt.value=multi||LITE?0:GLOW.tilt;u.grain.value=LITE?0:GLOW.grain;
   // the additions: grain that moves (still with reduced motion), a vignette that tightens with the leader's speed on a
   // shared view, the far haze in the colour of the horizon, and drops on the lens when it rains
   {const racing=state==='race'&&!multi&&typeof leader!=='undefined'&&leader&&!calmView,sp=racing?clamp(Math.hypot(leader.vx,leader.vz)/46-.55,0,.45)/.45:0;
     u.time.value=calmView?0:performance.now()*.001%1000;u.vig.value=GLOW.vig+GLOW.speedVig*sp;u.haze.value=multi?0:GLOW.haze;u.hazeC.value.copy(scene.fog.color);
     u.drops.value=TH.rain&&!calmView&&state!=='lobby'?GLOW.drops:0;
-    u.dep.value=glowRT.depthTexture;u.ao.value=multi?0:GLOW.ao;u.cam.value.set(camera.near,camera.far,Math.tan(HALF_FOV)*camera.aspect,Math.tan(HALF_FOV))}
+    u.dep.value=glowRT.depthTexture;u.ao.value=multi||LITE?0:GLOW.ao;u.cam.value.set(camera.near,camera.far,Math.tan(HALF_FOV)*camera.aspect,Math.tan(HALF_FOV))}
   renderer.setScissorTest(false);glowPass(glowMat,null);
 }
 const LOOKS=glowOK?['clean','glow','ps1']:['clean','ps1'],LOOKNAME={ps1:'Look: PS1',clean:'Look: Clean',glow:'Look: Glow'};
@@ -454,9 +454,20 @@ const SLOW={dur:1.25,hold:.55,low:.25};let slowT=0;
 function slowMo(){slowT=SLOW.dur}
 function timeScale(){if(slowT<=0)return 1;const t=SLOW.dur-slowT;if(t<SLOW.hold)return SLOW.low;
   const k=(t-SLOW.hold)/(SLOW.dur-SLOW.hold);return SLOW.low+(1-SLOW.low)*k*k}
+// The frame counter (the FPS button in the lobby, or F3): frames a second and the longest frame over the last half
+// second, then what one frame drew: draw calls and thousands of triangles. Off unless asked for.
+const FPS={on:store.get('lr2-fps')==='1',n:0,t:0,worst:0};
+function fpsShow(){$('fps').hidden=!FPS.on;$('fpsb').setAttribute('aria-pressed',FPS.on);renderer.info.autoReset=!FPS.on;if(!FPS.on)renderer.info.reset()}
+function fpsToggle(){FPS.on=!FPS.on;store.set('lr2-fps',FPS.on?'1':'0');FPS.n=FPS.t=FPS.worst=0;fpsShow()}
+$('fpsb').onclick=fpsToggle;addEventListener('keydown',e=>{if(e.code==='F3'){e.preventDefault();fpsToggle()}});fpsShow();
+function fpsTick(ms){
+  const i=renderer.info.render;FPS.n++;FPS.t+=ms;FPS.worst=Math.max(FPS.worst,ms);
+  if(FPS.t>=500){$('fps').textContent=Math.round(FPS.n*1000/FPS.t)+' fps  worst '+Math.round(FPS.worst)+' ms\n'+i.calls+' draws  '+Math.round(i.triangles/1000)+'k tris'+(LITE?'  lite':'');FPS.n=FPS.t=FPS.worst=0}
+  renderer.info.reset()}
 let acc=0,last=performance.now();
 function frame(now){
   requestAnimationFrame(frame);
+  if(FPS.on)fpsTick(now-last);
   const real=Math.min(.05,(now-last)/1000);last=now;
   const ts=state==='lobby'?(slowT=0,1):timeScale(),dt=real*ts;slowT=Math.max(0,slowT-real);acc+=dt;
   $('stage').classList.toggle('slow',ts<.99);
