@@ -24,11 +24,16 @@ function rivalAhead(c,lo,hi){
 // what weapon last hit a car, and whose: a knock-out within KO.window seconds of it (before the car starts to fall,
 // or first leaves the screen) counts as that weapon's, for the round-end call-out and for tools/kocheck.js
 const KO={window:2.5};
-// Weapon punch: pow scales every blast, round and Scattergun shot; a car hit within edge.zone metres of an open drop
-// (no wall, no road below) is also pushed out toward it by edge.push times the hit, so a hit near the edge ends a round
-// up: how much of a blast's sideways push, times the weapon's own share (LIFT), kicks a car up; spread: each push and kick
-// lands this much either side of its number, so no two hits are quite alike
-const WPN={pow:1.3,edge:{zone:4.5,push:.5},up:.535,spread:.2}; // tuned with tools/kocheck.js
+// Weapon punch: pow scales every blast, round and Scattergun shot; up: how much of a blast's sideways push, times the
+// weapon's own share (LIFT), kicks a car up; spread: each push and kick lands this much either side of its number, so
+// no two hits are quite alike. edge: a car hit within edge.zone metres of a drop (no wall, no road below) is also
+// pushed out toward it by edge.push times the hit.
+// Two sets of numbers (WPNSET). race, for every mode but battle: a dead-on blast throws a car sideways at about a third
+// of its top speed and as high as it always did, with no push toward a drop. That is half the old throw (the Mashed
+// games throw a car less still), because a hit there should cost places, not end the round on the spot.
+// arena, for battle, is the punch as it was: knocking a car off the road is the game there. Tuned with tools/kocheck.js.
+const WPNSET={race:{pow:.65,push:0,up:1.07},arena:{pow:1.3,push:.5,up:.535}},wpnSet=()=>WPNSET[typeof battle!=='undefined'&&battle?'arena':'race'];
+const WPN={get pow(){return wpnSet().pow},get up(){return wpnSet().up},edge:{zone:4.5,get push(){return wpnSet().push}},spread:.2};
 // How a blast splits between throwing a car sideways and kicking it up, as in the Mashed games: a mine lifts most, then
 // the barrel bomb, the Seeker and the Mortar; the Airstrike mostly shoves. With WPN.up a Seeker dead on throws a car
 // about a car length and a half into the air.

@@ -74,6 +74,31 @@ test.describe('browser', { skip }, () => {
     return page;
   }
 
+  test('a car has weight: it takes over two seconds to get up to speed, a bump shoves it a little, and a blast in a race throws it half as far as one in a battle, with no push toward a drop', async () => {
+    const page = await race('classic', [0, 1], 'race');
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const [c, o] = cars, pick = () => { for (let k = 60; k < N; k++) { let ok = true; for (let d = -4; d <= 40 && ok; d++) { const j = (k + d) % N; ok = Math.abs(slopeAt(j)) < .05 && !CROSS[j] && !BRIDGE[j]; } if (ok) return k; } return -1; }, i = pick();
+      o.alive = false; place(o, i + 300, 0);
+      // from a standstill, flat out on the level
+      place(c, i, 0); c.vx = c.vz = 0; let t = 0, t50 = 0, t90 = 0; const top = c.spec.maxV;
+      while (t < 6 && !t90) { drive(c, { thr: 1, steer: 0, hb: false, item: false }, STEP); c.x += c.vx * STEP; c.z += c.vz * STEP; t += STEP; const v = Math.hypot(c.vx, c.vz); if (!t50 && v >= .5 * top) t50 = t; if (v >= .9 * top) t90 = t; }
+      // a blast a third of a metre beside a parked car, twenty times: how fast it leaves, in a race and in a battle
+      const thrown = () => { let s = 0; for (let k = 0; k < 20; k++) { place(c, i, 0); c.vx = c.vz = 0; c.vy = 0; blast(c.x + NX[i] * .3, c.gy, c.z + NZ[i] * .3, 10, 1, null, 'missile'); s += Math.hypot(c.vx, c.vz) / 20; c.knockT = 0; c.w = 0; } return s; };
+      const out = { i, t50, t90, top, kick: FEEL.bumpKick, race: thrown(), racePush: WPN.edge.push, raceUp: WPN.up * WPN.pow };
+      battle = true; out.battle = thrown(); out.battlePush = WPN.edge.push; out.battleUp = WPN.up * WPN.pow; battle = false;
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.t50 > .5 && r.t50 < 1 && r.t90 > 2 && r.t90 < 2.8, `half its top speed after ${r.t50.toFixed(2)} s, nine tenths after ${r.t90.toFixed(2)} s`);
+    assert.ok(r.kick / r.top > .04 && r.kick / r.top < .08, `a bump shoves a car apart at ${(r.kick / r.top * 100).toFixed(0)}% of top speed`);
+    assert.ok(r.race / r.top > .25 && r.race / r.top < .4, `in a race a blast dead on throws a car sideways at ${(r.race / r.top * 100).toFixed(0)}% of top speed`);
+    assert.ok(Math.abs(r.battle / r.race - 2) < .25, `in a battle twice as hard (${r.battle.toFixed(1)} against ${r.race.toFixed(1)} m/s)`);
+    assert.deepEqual([r.racePush, r.battlePush > 0], [0, true], 'only a battle adds a push toward a drop');
+    assert.ok(Math.abs(r.raceUp / r.battleUp - 1) < 1e-9, 'and a blast lifts a car as high in both');
+    await page.close();
+  });
+
   test('every car gets close to its top speed on the level, never past it, and brakes to a stop', async () => {
     const page = await race('classic', [0, 1, 2, 3]);
     const rows = await page.evaluate(() => {
@@ -413,7 +438,7 @@ test.describe('browser', { skip }, () => {
     assert.ok(near(r.early.kick, -.5 * T.len) && near(r.all.kick, -T.len), 'wound up for longer than the window the engine bogs down, a quarter of a second at most');
     assert.equal(r.all.wind, 1, 'the wind-up stops at a second');
     assert.ok(r.best.d > r.late.d && r.late.d > r.none.d && r.none.d > r.early.d && r.early.d > r.all.d, 'best, late, none, early, held all the way: in that order after two seconds');
-    assert.ok(r.best.d - r.none.d > 6 && r.best.d - r.none.d < 14, `a turbo start is worth ${(r.best.d - r.none.d).toFixed(1)} m after two seconds`);
+    assert.ok(r.best.d - r.none.d > 8 && r.best.d - r.none.d < 20, `a turbo start is worth ${(r.best.d - r.none.d).toFixed(1)} m after two seconds`); // about three car lengths: more than it was, now that a car without one gets going more slowly
     assert.ok(r.none.d - r.all.d > 6 && r.none.d - r.all.d < 14, `bogging down costs ${(r.none.d - r.all.d).toFixed(1)} m`);
     assert.ok(r.rear.d > r.best.d + 2, 'the back of the grid is shoved harder');
     assert.equal(r.best.call, 1); assert.equal(r.all.call, 1); assert.deepEqual(r.names, [true, true], 'both starts are called out over the car');
@@ -2391,7 +2416,7 @@ test.describe('browser', { skip }, () => {
         return { gap, below, above, deck: Math.hypot(b.vx, b.vz) };
       });
       assert.ok(r.gap > 7, `the bridge is ${r.gap.toFixed(1)} above`);
-      assert.ok(r.below > 15, 'the car below is thrown');
+      assert.ok(r.below > 7, `the car below is thrown (${r.below.toFixed(1)} m/s)`);
       assert.equal(r.above, 0, 'the car on the bridge is not');
       assert.equal(r.deck, 0, 'rounds under the bridge miss the car on it');
       assert.deepEqual(page.errors, []);
