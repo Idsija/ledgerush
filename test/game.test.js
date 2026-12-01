@@ -1543,6 +1543,36 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('leaves thin out round a car behind a crown, and only there, so trees can stand closer to the road', async () => {
+    const page = await race('classic', [0, 1], 'race', { 'lr2-theme': 'forest/day/clear' });
+    const r = await page.evaluate(() => {
+      calmView = true;
+      while (state !== 'race') update(STEP);
+      const t = TREES.find(t => t.o.alive), out = { sight: Infinity };
+      for (const k of cars) { k.x = t.x + 3; k.z = t.z + 3; k.y = k.gy = t.y; k.vx = k.vz = 0; }
+      leader = cars[0]; camT.set(t.x, t.y, t.z); sync(0);
+      // how near the road the trees stand now (from the road's edge)
+      for (const u of TREES) for (let i = 0; i < PX.length; i += 3) out.sight = Math.min(out.sight, Math.hypot(u.x - PX[i], u.z - PZ[i]) - HW[i]);
+      const el = renderer.domElement, W = el.width, H = el.height, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d', { willReadFrequently: true });
+      const shot = on => { PEEK.on = on; sync(0); g.drawImage(el, 0, 0); return g.getImageData(0, 0, W, H).data; };
+      const a = shot(true), p = peekU.array[0].clone(), cx = p.x * W, cy = p.y * H, R = p.z * H;
+      out.entry = [p.z > 0, p.w > 0, peekU.array.filter(v => v.w > 0).length];
+      const b = shot(false); PEEK.on = true;
+      let near = 0, far = 0;
+      for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) { const i = (y * W + x) * 4, d = Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+        if (d > 24) { if (Math.hypot(x - cx, y - cy) < R * 1.05) near++; else far++; } }
+      out.near = near; out.far = far;
+      return out;
+    });
+    if (process.env.LR_SHOW) console.log('PEEK ' + JSON.stringify(r));
+    assert.deepEqual(r.entry, [true, true, 2], 'each car in the race is known to the leaves');
+    assert.ok(r.near > 40, `leaves round the cars are thinned (${r.near} pixels changed)`);
+    assert.ok(r.far < r.near / 10, `and nothing else changes (${r.far} pixels further out)`);
+    assert.ok(r.sight > 10 && r.sight < 20, `trees stand from about 12 m off the road (${r.sight.toFixed(1)} m)`);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
   test('the pieces of the picture are in place as node materials: grass, swaying trees, water, glossy paint, snow as squares, and a car under a bridge shows as a silhouette only where it is hidden', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'race', 'lr2-track': 'classic', 'lr2-theme': 'forest/day/clear' } });
     const r = await page.evaluate(() => {
@@ -1581,8 +1611,8 @@ test.describe('browser', { skip }, () => {
       for (let y = 0; y < 9; y++) { const c = [0, 0, 0]; for (let x = 0; x < 16; x++) for (let k = 0; k < 3; k++) c[k] += d[(y * 16 + x) * 4 + k] / 16; rows.push(c); }
       return rows;
     });
-    // what the game draws there since its light became two-toned and its haze runs across the picture; LR_SHOW=1 prints the bands as drawn
-    const a = [[152, 145, 147], [139, 102, 78], [95, 116, 100], [75, 102, 99], [132, 99, 83], [144, 102, 90], [203, 115, 86], [164, 103, 63], [125, 80, 74]];
+    // what the game draws there since its light became two-toned, its haze runs across the picture and its lens is long; LR_SHOW=1 prints the bands as drawn
+    const a = [[136, 102, 108], [160, 127, 65], [112, 135, 126], [51, 99, 104], [125, 101, 85], [168, 97, 77], [186, 100, 66], [111, 66, 82], [99, 82, 81]];
     if (process.env.LR_SHOW) console.log('ROWS ' + JSON.stringify(b.map(r => r.map(Math.round))));
     let d = 0, flip = 0;
     for (let y = 0; y < 9; y++) for (let c = 0; c < 3; c++) { d += Math.abs(a[y][c] - b[y][c]) / 27; flip += Math.abs(a[8 - y][c] - b[y][c]) / 27; }
@@ -1592,21 +1622,21 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('the Lens button switches to a long lens from farther away that frames the same road at the aim point, and who is out does not depend on it', async () => {
+  test('the game starts with a long lens from farther away that frames the same road at the aim point as the wide one the Lens button switches to, and who is out does not depend on it', async () => {
     const page = await race('classic', [0, 1], 'race', { 'lr2-theme': 'day' });
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
       const out = {}, half = () => { sync(1 / 60); const d = camera.position.distanceTo(new THREE.Vector3(camT.x, camT.y, camT.z)); return { d, w: d * Math.tan(camera.fov / 2 * Math.PI / 180), fov: camera.fov }; };
-      out.start = [LENS.id, $('lensb').textContent]; out.wide = half(); out.outWide = outAt(cars[1]);
-      $('lensb').click(); out.id = [LENS.id, $('lensb').textContent, store.get('lr2-lens')]; out.long = half(); out.outLong = outAt(cars[1]);
+      out.start = [LENS.id, $('lensb').textContent]; out.long = half(); out.outLong = outAt(cars[1]);
+      $('lensb').click(); out.id = [LENS.id, $('lensb').textContent, store.get('lr2-lens')]; out.wide = half(); out.outWide = outAt(cars[1]);
       $('lensb').click(); out.back = [LENS.id, camera.fov];
       return out;
     });
-    assert.deepEqual(r.start, ['wide', 'Lens: Wide']); assert.deepEqual(r.id, ['long', 'Lens: Long', 'long']);
+    assert.deepEqual(r.start, ['long', 'Lens: Long'], 'the game starts with the long lens'); assert.deepEqual(r.id, ['wide', 'Lens: Wide', 'wide']);
     assert.ok(r.long.fov < r.wide.fov - 15 && r.long.d > r.wide.d * 1.5, `the long lens is narrower and farther away (${r.long.fov} degrees at ${r.long.d.toFixed(0)} m, wide ${r.wide.fov} at ${r.wide.d.toFixed(0)} m)`);
     assert.ok(Math.abs(r.long.w / r.wide.w - 1) < .03, `both frame the same height at the aim point (${r.long.w.toFixed(1)}, ${r.wide.w.toFixed(1)})`);
     assert.equal(r.outLong, r.outWide, 'the distance that puts a car out is the same');
-    assert.deepEqual(r.back, ['wide', 54]);
+    assert.deepEqual(r.back, ['long', 36]);
     await page.close();
   });
 

@@ -13,8 +13,8 @@ function camPos(T,D,th,yaw){camP.set(T.x-Math.sin(yaw)*D*Math.cos(th),T.y+D*Math
 function aimCamera(dt,v){
   let dist;setNear(20);
   if(state==='lobby'){
-    lobbyAng+=dt*.05;const R=154;
-    camera.position.set(Math.sin(lobbyAng)*R,114,Math.cos(lobbyAng)*R);camera.lookAt(0,-10,0);dist=215;
+    lobbyAng+=dt*.05;const R=154*LENS.k;
+    camera.position.set(Math.sin(lobbyAng)*R,124*LENS.k-10,Math.cos(lobbyAng)*R);camera.lookAt(0,-10,0);dist=215*LENS.k;
   }else if(state==='podium'&&podium&&!v){
     podiumCamera(dt);setNear(2);dist=40;viewReach=40;
   }else if(v&&v.over){
@@ -95,11 +95,21 @@ function drawView(dt,v,multi){
       a=ct.x*rx+ct.z*rz,b=ct.x*ux+ct.y*uy+ct.z*uz,da=Math.round(a/px)*px-a,db=Math.round(b/px)*px-b;
     shTarget.set(ct.x+rx*da+ux*db,ct.y+uy*db,ct.z+rz*da+uz*db)}
   sun.position.set(shTarget.x+sa[0],shTarget.y+sa[1]-ct.y,shTarget.z+sa[2]);sun.target.position.copy(shTarget);
+  peekCars();
   // the view is drawn small into `rt`; the pixel pass at the end of the frame blows it up (below)
   {rawU.value=1;const t=rt,rw=t.width,rh=t.height,x=Math.round(VR.x*rw),y=Math.round((1-VR.y-VR.h)*rh);
     t.viewport.set(x,y,Math.round((VR.x+VR.w)*rw)-x,Math.round((1-VR.y)*rh)-y);t.scissor.copy(t.viewport);t.scissorTest=multi;
     renderer.setRenderTarget(t);renderer.render(scene,camera)}
 }
+// where each car is as this view sees it, for the leaves to thin out round it (PEEK, js/scene.js): its place on the
+// whole picture, how far round it (PEEK.reach car lengths, as a share of the picture's height) and its distance
+const pv0=new THREE.Vector3(),pv1=new THREE.Vector3(),pvR=new THREE.Vector3();
+function peekCars(){const P=peekU.array;pvR.setFromMatrixColumn(camera.matrixWorld,0);
+  for(let i=0;i<PEEK.n;i++){const c=cars[i],v=P[i];
+    if(!PEEK.on||!c||!c.alive||c.falling||state==='lobby'){v.set(0,0,0,-1);continue}
+    pv0.set(c.x,c.y+1,c.z);const d=-pv1.copy(pv0).applyMatrix4(camera.matrixWorldInverse).z;
+    pv1.copy(pv0).addScaledVector(pvR,CAM.len*PEEK.reach).project(camera);pv0.project(camera);
+    v.set(VR.x+(pv0.x*.5+.5)*VR.w,VR.y+(.5-pv0.y*.5)*VR.h,Math.hypot((pv1.x-pv0.x)*.5*camera.aspect,(pv1.y-pv0.y)*.5)*VR.h,d-2)}}
 const RIDE0={hz:2.2,damp:.4,roll:.1,pitch:.06,travel:.16};
 function ride(m,c,dt,jw){
   const R=m.ride||RIDE0,w=2*Math.PI*R.hz,z=R.damp,air=c.y-c.gy>.15,S=m.sus||(m.sus={r:0,rv:0,p:0,pv:0,h:0,hv:0,droop:0,yr:0,ph:c.h,fa:0,air:false,vy:0});
@@ -385,7 +395,7 @@ function timeScale(){if(slowT<=0)return 1;const t=SLOW.dur-slowT;if(t<SLOW.hold)
 const FPS={on:store.get('lr2-fps')==='1',n:0,t:0,worst:0};
 function fpsShow(){$('fps').hidden=!FPS.on;$('fpsb').setAttribute('aria-pressed',FPS.on);renderer.info.autoReset=!FPS.on;if(!FPS.on)renderer.info.reset()}
 function fpsToggle(){FPS.on=!FPS.on;store.set('lr2-fps',FPS.on?'1':'0');FPS.n=FPS.t=FPS.worst=0;fpsShow()}
-$('lensb').onclick=()=>{setLens(LENS.id==='wide'?'long':'wide');store.set('lr2-lens',LENS.id)};setLens(store.get('lr2-lens','wide'));
+$('lensb').onclick=()=>{setLens(LENS.id==='wide'?'long':'wide');store.set('lr2-lens',LENS.id)};setLens(store.get('lr2-lens','long'));
 $('fpsb').onclick=fpsToggle;addEventListener('keydown',e=>{if(e.code==='F3'){e.preventDefault();fpsToggle()}});fpsShow();
 function fpsTick(ms){
   const i=renderer.info.render;FPS.n++;FPS.t+=ms;FPS.worst=Math.max(FPS.worst,ms);
