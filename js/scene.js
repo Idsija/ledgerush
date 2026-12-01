@@ -18,7 +18,7 @@ const scene=new THREE.Scene(),SKY=0xefe0c2;
 scene.background=srgb(SKY);scene.fog=new THREE.Fog(srgb(SKY),145,440);
 const camera=new THREE.PerspectiveCamera(CAM.fov,1,20,1400);
 const sun=new THREE.DirectionalLight(srgb(0xffe8c2),1.32);
-// a computer gets a 4096 shadow map, so shadows stay crisp when the view pulls far back; phones and tablets keep 2048
+// a computer gets a 2048 shadow map, phones and tablets 1024; its edges are softened (shadow.radius, set with the shadow box in js/render.js)
 const SHADOW_PX=QUALITY.shadow[LITE?1:0];
 sun.castShadow=true;sun.shadow.mapSize.set(SHADOW_PX,SHADOW_PX);
 Object.assign(sun.shadow.camera,{left:-85,right:85,top:85,bottom:-85,near:1,far:290});
@@ -63,8 +63,12 @@ let BandLighting=null;
 // picture afterwards. So the renderer's own curves are off (js/scene.js top, pvInit in js/cars.js) and each material
 // does it itself. There is no tone curve: colours are drawn as they were chosen, as in folio-2025.
 const rawU=THREE.TSL.uniform(0); // 1 while the picture is drawn into the small picture, whose pixel pass does the curves at the end (js/render.js)
+// The haze is not one colour: it runs from hazeAU in the top left corner of the picture to hazeBU across it, as in
+// folio-2025 (Fog.js there), and the sky behind everything is that same haze, so far land and sky are one wash.
+const hazeAU=THREE.TSL.uniform(new THREE.Color()),hazeBU=THREE.TSL.uniform(new THREE.Color());
+const hazeColor=THREE.TSL.mix(hazeAU,hazeBU,THREE.TSL.screenUV.length().smoothstep(0,1));
 THREE.NodeMaterial.prototype.setupOutput=function(b,out){if(this.rawOut)return out; // rawOut: a full-screen pass of a look, which writes its colour as it is
-  const S=THREE.TSL,f=b.scene&&b.scene.fog,haze=c=>this.fog===true&&f&&f.isFog?S.mix(c,S.reference('color','color',f),S.rangeFogFactor(S.reference('near','float',f),S.reference('far','float',f))):c;
+  const S=THREE.TSL,f=b.scene&&b.scene.fog,haze=c=>this.fog===true&&f&&f.isFog?S.mix(c,hazeColor,S.rangeFogFactor(S.reference('near','float',f),S.reference('far','float',f))):c;
   const c=out.rgb;
   // for the small picture: no curves, and the haze mixed in before them
   out=S.vec4(S.select(rawU.greaterThan(.5),haze(out.rgb),haze(S.sRGBTransferOETF(c))),out.a);
@@ -617,7 +621,7 @@ function buildScenery(T){
     rockCoords.push([x,g.y,z]);
   }
   const rockIM=new THREE.InstancedMesh(rockG,rockMat(TH.rock),rockCoords.length);
-  rockIM.receiveShadow=true;
+  rockIM.castShadow=rockIM.receiveShadow=true;rockIM.userData.rocks=true;
   rockCoords.forEach(([x,gy,z],k)=>{
     const S=dress.rockSize,sx=(.85+r()*1.1)*S,sy=(.5+r()*.45)*S,sz=(.85+r()*1.1)*S;
     q.setFromEuler(eu.set((r()-.5)*.3,r()*Math.PI,(r()-.5)*.3));sv.set(sx,sy,sz);
@@ -916,7 +920,7 @@ function grassTick(cx,cz,far){
   grassU.uGW.value.w=calmView?0:GRASS.wind*(TH.rain?SWAY.rain:1)}
 const skyGeo=new THREE.SphereGeometry(950,16,10);
 skyGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(skyGeo.attributes.position.count*3),3));
-scene.add(new THREE.Mesh(skyGeo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false,depthWrite:false})));
+scene.add(new THREE.Mesh(skyGeo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,depthWrite:false}))); // in the haze: the sky is the haze (above)
 // horizon, a third of the way up, and straight overhead
 function paintSky(hor,midC,zen){
   const sp=skyGeo.attributes.position,sc=skyGeo.attributes.color.array,cH=srgb(hor),cM=srgb(midC),cZ=srgb(zen),cSky=new THREE.Color();

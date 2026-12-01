@@ -119,9 +119,9 @@ const beamTex=softTex((g,S)=>{const img=g.createImageData(S,S);
     img.data[k]=img.data[k+1]=img.data[k+2]=255;img.data[k+3]=a*255|0}
   g.putImageData(img,0,0)});
 const addM=(map,color,opacity)=>new THREE.MeshBasicMaterial({map,color:srgb(color),transparent:true,opacity,blending:THREE.AdditiveBlending,depthWrite:false,fog:false});
-const beamM=addM(beamTex,0xfff0c8,.5),brakeGlowM=addM(glowTex,0xff2a1c,.4),poolM=addM(glowTex,0xffbe6a,.32),bulbM=new THREE.MeshBasicMaterial({color:srgb(0xffe2a0)});
+const beamM=addM(beamTex,0xfff0c8,.5),brakeGlowM=addM(glowTex,0xff2a1c,.4),poolM=addM(glowTex,0xffbe6a,.32),bulbM=new THREE.MeshBasicMaterial({color:srgb(0xffe2a0).multiplyScalar(3)}); // brighter than white: the glow (GLOW in js/render.js) picks it up
 const tailGlow=new THREE.Color();
-const glowWindowM=new THREE.MeshBasicMaterial({color:srgb(0xffc45a)});
+const glowWindowM=new THREE.MeshBasicMaterial({color:srgb(0xffc45a).multiplyScalar(1.6)});
 // a trapezoid on the road, from just in front of the bumper to 17 units ahead
 const beamG=new THREE.BufferGeometry();
 beamG.setAttribute('position',new THREE.Float32BufferAttribute([-1.1,0,1.6, 1.1,0,1.6, 5.2,0,17, -1.1,0,1.6, 5.2,0,17, -5.2,0,17],3));
@@ -205,20 +205,21 @@ function themeDecor(T){
 
 // ---------- switching ----------
 // The mood of the light (see BandLighting in js/scene.js): `light` is the colour the sun gives (times k), `shade` the
-// colour of everything it does not reach, as folio-2025 has them by day and at night; haze: a colour the haze leans
-// toward, and how far.
+// colour of everything it does not reach, as folio-2025 has them by day and at night; haze: the two colours the haze
+// runs between across the picture (top left, then the rest, see hazeColor in js/scene.js), each mixed that far into
+// the look's own haze colour.
 const MOOD={
-  day:{light:0xffd2c2,k:1.2,shade:0x6d3fff,haze:[0xa89cff,.12]},
-  snow:{light:0xffe2d8,k:1.1,shade:0x8a78ff,haze:[0xa9a4ff,.1]},
-  rain:{light:0xe8e4f0,k:1,shade:0x6a62c0,haze:[0x8a90d8,.08]},
-  night:{light:0x3240ff,k:3.8,shade:0x2f00db,haze:[0x5a50ff,.1]}};
+  day:{light:0xffd2c2,k:1.2,shade:0x6d3fff,haze:[0x00ffff,0x9b89ff,.45]},
+  snow:{light:0xffe2d8,k:1.1,shade:0x8a78ff,haze:[0xa8f4ff,0xa9a4ff,.35]},
+  rain:{light:0xe8e4f0,k:1,shade:0x6a62c0,haze:[0x9fd4e0,0x8a90d8,.25]},
+  night:{light:0x3240ff,k:3.8,shade:0x2f00db,haze:[0x10266f,0x490a42,.6]}};
 function applyTheme(id){
   [sceneryId,timeId,weatherId]=parseLook(id);themeId=lookId(sceneryId,timeId,weatherId);TH=lookTheme(sceneryId,timeId,weatherId);
   refreshSurface();
   setDetail(landU,TH.snow?'snow':TH.dry?'sand':'grass'); // what the land is made of (js/detail.js)
   scene.background=srgb(TH.sky[0]);scene.fog.color=srgb(TH.fog);
   {const m=TH.lights?MOOD.night:TH.rain?MOOD.rain:TH.snow?MOOD.snow:MOOD.day;
-  sun.color=srgb(TH.sun[0]);sun.intensity=TH.sun[1];scene.fog.color=srgb(hexMix(TH.fog,...m.haze));
+  sun.color=srgb(TH.sun[0]);sun.intensity=TH.sun[1];const[ha,hb,hk]=m.haze;hazeAU.value.copy(srgb(hexMix(TH.fog,ha,hk)));hazeBU.value.copy(srgb(hexMix(TH.fog,hb,hk)));scene.fog.color.copy(hazeBU.value);
   twoLightU.value.copy(srgb(m.light)).multiplyScalar(m.k);twoShadeU.value.copy(srgb(m.shade));twoSunU.value.copy(sun.color).multiplyScalar(sun.intensity)}
   paintSky(...TH.sky);if(typeof curTrack!=='undefined')shapeGround(curTrack);paintGround(...TH.ground);
   waterMat.color=srgb(TH.water[0]);waterMat.specular=srgb(TH.water[1]);waterMat.shininess=TH.water[2];placeWater();

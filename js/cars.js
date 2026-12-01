@@ -106,6 +106,7 @@ function carMesh(id,color){
   const own=new Map(),mine=mt=>{let c=own.get(mt);if(!c){c=stencilMark(mt.clone());own.set(mt,c)}return c};
   const sil=[],silM=silMat(color);
   rig.traverse(o=>{if(o.isMesh&&!o.userData.sil){o.castShadow=o.geometry.attributes.position.count/3>=SIL_TRIS; // small parts cast no shadow of their own: it would fall inside the body's
+    o.receiveShadow=true; // a car under a tree, a bridge or another car is in its shade
     o.material=mine(o.material);if(o.geometry.attributes.color)o.material.vertexColors=true;o.userData.mat=o.material;
     let inBody=false;for(let p=o.parent;p;p=p.parent)if(p===body)inBody=true;
     if(!inBody||o.geometry.attributes.position.count/3<SIL_TRIS)return;
