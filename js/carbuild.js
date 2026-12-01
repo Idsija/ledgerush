@@ -257,9 +257,7 @@ function brakeGeos(){
 // so a windscreen seen from above is a piece of sky, pale by day and nearly black at night. GLASS: how strong, and how
 // much of that face on.
 const GLASS={gloss:.85,edge:.22};
-function glassCoat(m){if(GPU)return glossCoatGPU(m,false,[GLASS.gloss,GLASS.edge]);glossCoat(m);const coat=m.onBeforeCompile;
-  m.onBeforeCompile=sh=>{coat(sh);sh.fragmentShader=sh.fragmentShader.replace('sky*uGloss.x*(uGloss.y+(1.-uGloss.y)*fres)',`sky*${GLASS.gloss.toFixed(3)}*(${GLASS.edge.toFixed(3)}+${(1-GLASS.edge).toFixed(3)}*fres)`)};
-  m.customProgramCacheKey=()=>'glass'+GLASS.gloss+GLASS.edge;return m}
+const glassCoat=m=>glossCoat(m,false,[GLASS.gloss,GLASS.edge]);
 const PAPER_CAR={glass:()=>glassCoat(new THREE.MeshPhongMaterial({color:srgb(0x1c2836),shininess:110,specular:srgb(0xc4d6e8)})),
   wheel:()=>new THREE.MeshPhongMaterial({color:srgb(0xffffff),vertexColors:true,shininess:26,specular:srgb(0x3a3630)}),
   trim:()=>lam(0x2e2a27),under:()=>lam(0x26221f),tyre:()=>lam(0x26221f),barrel:()=>lam(0x3a3531),chrome:()=>new THREE.MeshPhongMaterial({color:srgb(0xd8d4cc),shininess:80,specular:srgb(0xffffff)}),

@@ -127,9 +127,9 @@ const beamG=new THREE.BufferGeometry();
 beamG.setAttribute('position',new THREE.Float32BufferAttribute([-1.1,0,1.6, 1.1,0,1.6, 5.2,0,17, -1.1,0,1.6, 5.2,0,17, -5.2,0,17],3));
 beamG.setAttribute('uv',new THREE.Float32BufferAttribute([0,0, 1,0, 1,1, 0,0, 1,1, 0,1],2));
 const flatG=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
-// Dots of a set size (stars, snowflakes): three's points on the classic engine. WebGPU has no points wider than one
-// pixel, so there each dot is a small square of its own, placed by the same list of positions.
-function dots(g,o){if(!GPU)return new THREE.Points(g,new THREE.PointsMaterial(o));
+// Dots of a set size (stars, snowflakes). WebGPU has no points wider than one pixel, so each dot is a small square of
+// its own, placed by the same list of positions.
+function dots(g,o){
   const a=g.attributes.position,ia=new THREE.InstancedBufferAttribute(a.array,3);g.setAttribute('position',ia); // the game keeps writing to g's positions
   const m=new THREE.PointsNodeMaterial(o);m.positionNode=THREE.TSL.instancedDynamicBufferAttribute(ia);
   const s=new THREE.Sprite(m);s.count=a.count;s.frustumCulled=false;return s}

@@ -4,17 +4,14 @@
 // side of the shadow map, full and lite; at two device pixels per pixel the edges are fine enough without smoothing,
 // so antialiasing is on only below that.
 const LITE=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,QUALITY={shadow:[2048,1024],smoothBelow:2};
-// With GPU the renderer is three's WebGPURenderer: WebGPU where the browser has it, WebGL 2 where not (?gl=1 forces
-// that, to compare). It has to be started before it can draw (gpuStart, awaited in js/main.js), and it has no
-// `capabilities` or `extensions` of its own, so the few questions the game asks of them get plain answers here.
-const renderer=GPU?new THREE.WebGPURenderer({antialias:(window.devicePixelRatio||1)<QUALITY.smoothBelow,stencil:true,forceWebGL:/[?&]gl=1(&|$)/.test(location.search)})
-  :new THREE.WebGLRenderer({antialias:(window.devicePixelRatio||1)<QUALITY.smoothBelow,stencil:true});
-if(GPU){renderer.capabilities={isWebGL2:false,maxTextureSize:8192};renderer.extensions={has:()=>false}}
-const gpuInits=GPU?[renderer.init()]:[],gpuStart=()=>Promise.all(gpuInits);
+// The renderer is three's WebGPURenderer: WebGPU where the browser has it, WebGL 2 where not (?gl=1 forces that, to
+// compare). It has to be started before it can draw (gpuStart, awaited in js/main.js).
+const renderer=new THREE.WebGPURenderer({antialias:(window.devicePixelRatio||1)<QUALITY.smoothBelow,stencil:true,forceWebGL:/[?&]gl=1(&|$)/.test(location.search)});
+const gpuInits=[renderer.init()],gpuStart=()=>Promise.all(gpuInits);
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
-renderer.outputColorSpace=GPU?THREE.LinearSRGBColorSpace:THREE.SRGBColorSpace;
-renderer.toneMapping=GPU?THREE.NoToneMapping:THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.96; // with GPU the materials do both curves themselves (setupOutput below)
+renderer.outputColorSpace=THREE.LinearSRGBColorSpace;
+renderer.toneMapping=THREE.NoToneMapping;renderer.toneMappingExposure=.96; // the materials do both curves themselves (setupOutput below)
 $('stage').appendChild(renderer.domElement);
 const srgb=c=>new THREE.Color(c).convertSRGBToLinear();
 const scene=new THREE.Scene(),SKY=0xefe0c2;
@@ -23,7 +20,7 @@ const camera=new THREE.PerspectiveCamera(CAM.fov,1,20,1400);
 const hemi=new THREE.HemisphereLight(srgb(0xeef6ff),srgb(0x7c5e3c),.72);scene.add(hemi);
 const sun=new THREE.DirectionalLight(srgb(0xffe8c2),1.32);
 // a computer gets a 4096 shadow map, so shadows stay crisp when the view pulls far back; phones and tablets keep 2048
-const SHADOW_PX=Math.min(renderer.capabilities.maxTextureSize,QUALITY.shadow[LITE?1:0]);
+const SHADOW_PX=QUALITY.shadow[LITE?1:0];
 sun.castShadow=true;sun.shadow.mapSize.set(SHADOW_PX,SHADOW_PX);
 Object.assign(sun.shadow.camera,{left:-85,right:85,top:85,bottom:-85,near:1,far:290});
 sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;scene.add(sun,sun.target);
@@ -33,18 +30,12 @@ sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;scene.add(sun,sun.target);
 // the rest. flat: how much of that replaces the plain fade (0: none); gain: full light on every lit face is brighter
 // overall, this evens it out. It is patched into three's own shading, for every Lambert and Phong material.
 const LIGHT={flat:.8,band:[-.08,.42],gain:.8};
-if(!GPU){const C=THREE.ShaderChunk,f=n=>n.toFixed(3);
-  C.common+=`\nfloat sunBand(float d){return mix(clamp(d,0.,1.),smoothstep(${f(LIGHT.band[0])},${f(LIGHT.band[1])},d)*${f(LIGHT.gain)},${f(LIGHT.flat)});}\n`;
-  // a spot lamp fades evenly out to its range, as the game's lamps were tuned (three's own falls off with the square of the distance)
-  C.lights_pars_begin=C.lights_pars_begin.replace('float distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );','if ( cutoffDistance > 0.0 && decayExponent > 0.0 ) return pow( saturate( - lightDistance / cutoffDistance + 1.0 ), decayExponent );\n\tfloat distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );');
-  // three's lamps are a factor pi dimmer than in the version the game's numbers were tuned on: put it back
-  for(const k of['lights_lambert_pars_fragment','lights_phong_pars_fragment'])C[k]=C[k].split('BRDF_Lambert(').join('PI * BRDF_Lambert(').split('BRDF_BlinnPhong(').join('PI * BRDF_BlinnPhong(')
-    .replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );','float dotNL = sunBand( dot( geometryNormal, directLight.direction ) );')}
-// The same three things on the WebGPU engine, where shading is built from nodes instead of patched shader text: the
-// light band in the lighting model of every Lambert and Phong material, and the even fade of a spot lamp. (The factor
-// pi is in js/core.js, on the lamps themselves.)
+// Shading is built from nodes: the light band is in the lighting model of every Lambert and Phong material, and a spot
+// lamp fades evenly out to its range, as the game's lamps were tuned (three's own falls off with the square of the
+// distance). three's lamps are also a factor pi dimmer than in the version the game's numbers were tuned on; that is
+// put back in js/core.js, on the lamps themselves.
 let BandLighting=null;
-if(GPU){const S=THREE.TSL,band=d=>S.mix(d.clamp(),S.smoothstep(LIGHT.band[0],LIGHT.band[1],d).mul(LIGHT.gain),LIGHT.flat);
+{const S=THREE.TSL,band=d=>S.mix(d.clamp(),S.smoothstep(LIGHT.band[0],LIGHT.band[1],d).mul(LIGHT.gain),LIGHT.flat);
   BandLighting=class extends THREE.PhongLightingModel{
     constructor(specular,shine){super(specular);this.shine=shine||S.materialSpecularStrength} // shine: how much of the mirror light a surface shows
     direct({lightDirection,lightColor,reflectedLight}){
@@ -58,16 +49,16 @@ if(GPU){const S=THREE.TSL,band=d=>S.mix(d.clamp(),S.smoothstep(LIGHT.band[0],LIG
   THREE.SpotLightNode.prototype.setupDirect=function(builder){
     const v=this.getLightVector(builder),dir=v.normalize(),cone=this.getSpotAttenuation(builder,dir.dot(S.lightTargetDirection(this.light)));
     return{lightColor:this.colorNode.mul(cone).mul(v.length().div(this.cutoffDistanceNode).oneMinus().clamp().pow(this.decayExponentNode)),lightDirection:dir}}}
-// The end of every material on the WebGPU engine, in the order the classic engine has it: the tone curve, then the
+// The end of every material, in the order the game's colours were chosen on: the tone curve, then the
 // sRGB curve, then the haze laid over that finished colour (the haze colours were chosen that way), where three's own
 // WebGPU pipeline would mix the haze in first and run both curves over the whole picture afterwards. So the renderer's
-// own curves are off there (js/scene.js top, pvInit in js/cars.js) and each material does them itself; a material
-// with toneMapped off skips the tone curve, as on the classic engine.
-const rawU=GPU?THREE.TSL.uniform(0):null; // 1 while the picture is drawn into the small picture, whose pixel pass does the curves at the end (js/render.js)
-if(GPU)THREE.NodeMaterial.prototype.setupOutput=function(b,out){if(this.rawOut)return out; // rawOut: a full-screen pass of a look, which writes its colour as it is
+// own curves are off (js/scene.js top, pvInit in js/cars.js) and each material does them itself; a material
+// with toneMapped off skips the tone curve.
+const rawU=THREE.TSL.uniform(0); // 1 while the picture is drawn into the small picture, whose pixel pass does the curves at the end (js/render.js)
+THREE.NodeMaterial.prototype.setupOutput=function(b,out){if(this.rawOut)return out; // rawOut: a full-screen pass of a look, which writes its colour as it is
   const S=THREE.TSL,f=b.scene&&b.scene.fog,haze=c=>this.fog===true&&f&&f.isFog?S.mix(c,S.reference('color','color',f),S.rangeFogFactor(S.reference('near','float',f),S.reference('far','float',f))):c;
   let c=out.rgb;if(this.toneMapped!==false)c=S.toneMapping(THREE.ACESFilmicToneMapping,S.toneMappingExposure,c);
-  // for the small picture: no curves, and the haze mixed in before them, as the classic engine draws into a picture
+  // for the small picture: no curves, and the haze mixed in before them
   out=S.vec4(S.select(rawU.greaterThan(.5),haze(out.rgb),haze(S.sRGBTransferOETF(c))),out.a);
   return this.premultipliedAlpha===true?this.setupPremultipliedAlpha(b,out):out};
 const rimLight=new THREE.DirectionalLight(srgb(0xb4d6f4),.36);rimLight.position.set(-90,50,-70);scene.add(rimLight);
@@ -108,8 +99,8 @@ const woodMat=(c,r=.38)=>{const k='W'+c+'_'+r;return mats[k]||(mats[k]=new THREE
 // PAINT.fade: the painted colour itself runs from bright at the roof to a darker, cooler tone at the sills (from and to
 // which height in the car's own metres, and the tone at the bottom); glass does not.
 const PAINT={gloss:.4,edge:.02,ground:.3,fade:[.3,1.2],low:[.6,.5,.74],high:1.1},paintU={uSkyH:{value:srgb(0xdfe9f2)},uSkyM:{value:srgb(0x9cc4e8)},uSkyZ:{value:srgb(0x5b9bd8)},uGloss:{value:new THREE.Vector3(PAINT.gloss,PAINT.edge,PAINT.ground)}};
-// The coat on the WebGPU engine, as nodes. `glass` is [how strong, how much face on] for glass (GLASS in js/carbuild.js).
-function glossCoatGPU(m,fade,glass){const S=THREE.TSL,n=nodeMat(m),H=S.uniform(paintU.uSkyH.value),M=S.uniform(paintU.uSkyM.value),Z=S.uniform(paintU.uSkyZ.value),k=glass||[PAINT.gloss,PAINT.edge];
+// The coat, as nodes. `glass` is [how strong, how much face on] for glass (GLASS in js/carbuild.js).
+function glossCoat(m,fade,glass){const S=THREE.TSL,n=nodeMat(m),H=S.uniform(paintU.uSkyH.value),M=S.uniform(paintU.uSkyM.value),Z=S.uniform(paintU.uSkyZ.value),k=glass||[PAINT.gloss,PAINT.edge];
   n.setupLighting=function(b){let o=Object.getPrototypeOf(this).setupLighting.call(this,b);
     const nW=S.normalWorld,vW=S.cameraPosition.sub(S.positionWorld).normalize(),ry=S.reflect(vW.negate(),nW).y.toVar();
     const sky=S.select(ry.greaterThan(0),S.mix(H,S.mix(M,Z,S.smoothstep(.35,1,ry)),S.smoothstep(0,.35,ry)),H.mul(S.mix(1,PAINT.ground,ry.mul(-3).clamp())));
@@ -118,47 +109,24 @@ function glossCoatGPU(m,fade,glass){const S=THREE.TSL,n=nodeMat(m),H=S.uniform(p
     return o.add(sky.mul(k[0]).mul(fres.mul(1-k[1]).add(k[1])))};
   n.clone=function(){const c=Object.getPrototypeOf(this).clone.call(this);c.setupLighting=this.setupLighting;c.clone=this.clone;return c};
   return n}
-function glossCoat(m,fade){
-  if(GPU)return glossCoatGPU(m,fade);
-  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,paintU);
-    if(fade)sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vPaintY;').replace('#include <begin_vertex>','#include <begin_vertex>\nvPaintY=position.y;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uSkyH,uSkyM,uSkyZ,uGloss;'+(fade?`\nvarying float vPaintY;`:''))
-      .replace('#include <envmap_fragment>',(fade?`outgoingLight*=mix(vec3(${PAINT.low.map(v=>v.toFixed(3))}),vec3(${PAINT.high.toFixed(3)}),smoothstep(${PAINT.fade[0].toFixed(3)},${PAINT.fade[1].toFixed(3)},vPaintY));\n`:'')+`{vec3 nW=inverseTransformDirection(normal,viewMatrix),vW=inverseTransformDirection(normalize(vViewPosition),viewMatrix),rW=reflect(-vW,nW);
-        vec3 sky=rW.y>0.?mix(uSkyH,mix(uSkyM,uSkyZ,smoothstep(.35,1.,rW.y)),smoothstep(0.,.35,rW.y)):uSkyH*mix(1.,uGloss.z,clamp(-rW.y*3.,0.,1.));
-        float fres=pow(1.-clamp(dot(nW,vW),0.,1.),4.);outgoingLight+=sky*uGloss.x*(uGloss.y+(1.-uGloss.y)*fres);}
-      #include <envmap_fragment>`)};
-  m.customProgramCacheKey=()=>fade?'glossF':'gloss';
-  const clone=m.clone;m.clone=function(){const c=clone.call(this);c.onBeforeCompile=this.onBeforeCompile;c.customProgramCacheKey=this.customProgramCacheKey;c.clone=this.clone;return c};
-  return m;
-}
 // The world moves a little. SWAY: the crowns of the trees lean to and fro in the wind, each tree in its own time and
 // more the higher up (amp x height squared: about 0.3 m at the top of a pine), a good deal more in the rain.
 // SHADE: wide soft patches of shade drift over the land as clouds pass the sun (below, by the clouds).
 // Both stand still with the system's reduced motion setting (worldTick in js/render.js).
 const SWAY={amp:.0034,rate:1,rain:1.7},swayU={value:new THREE.Vector2(0,SWAY.amp)}; // x: the time of the wind, y: how far
-// On the WebGPU engine the sway is a node: the same lean, by a tree's height before it is placed, with every tree
+// The sway is a node: the same lean, by a tree's height before it is placed, with every tree
 // of a mesh in its own time by its number in the mesh.
-const swayNode=GPU?THREE.TSL.Fn(b=>{const S=THREE.TSL,p=S.positionLocal;if(!b.object.isInstancedMesh)return p;
+const swayNode=THREE.TSL.Fn(b=>{const S=THREE.TSL,p=S.positionLocal;if(!b.object.isInstancedMesh)return p;
   const u=swayNode.u||(swayNode.u=S.uniform(swayU.value)),ph=S.float(S.instanceIndex).mul(2.399),y=S.positionGeometry.y,far=y.mul(y).mul(u.y);
-  return p.add(S.vec3(S.sin(u.x.mul(1.1).add(ph)).mul(far),0,S.cos(u.x.mul(.83).add(ph.mul(1.3))).mul(far).mul(.7)))}):null;
+  return p.add(S.vec3(S.sin(u.x.mul(1.1).add(ph)).mul(far),0,S.cos(u.x.mul(.83).add(ph.mul(1.3))).mul(far).mul(.7)))});
 const swayMat=c=>{const k='sw'+c;if(mats[k])return mats[k];
-  if(GPU){const n=nodeMat(woodMat(c,.36));n.positionNode=swayNode();return mats[k]=n}
-  const m=woodMat(c,.36).clone();
-  m.onBeforeCompile=sh=>{sh.uniforms.uSway=swayU;
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform vec2 uSway;').replace('#include <begin_vertex>',`#include <begin_vertex>
-#ifdef USE_INSTANCING
-  {float ph=instanceMatrix[3].x*.21+instanceMatrix[3].z*.17,far=transformed.y*transformed.y*uSway.y;
-   transformed.x+=sin(uSway.x*1.1+ph)*far;transformed.z+=cos(uSway.x*.83+ph*1.3)*far*.7;}
-#endif`)};
-  m.customProgramCacheKey=()=>'sway';return mats[k]=m};
+  const n=nodeMat(woodMat(c,.36));n.positionNode=swayNode();return mats[k]=n};
 // Leaves: a crown or a bush is a handful of lumps (leafBall below) lit as if it were one ball, and its vertex colours
 // run from a cool shade underneath to a warm yellow where the sun lands. It sways like the pines.
 const leafMat=c=>{const k='lf'+c;if(mats[k])return mats[k];
-  if(GPU){const n=new THREE.MeshLambertNodeMaterial({color:srgb(c),vertexColors:true});n.positionNode=swayNode();return mats[k]=n}
-  const m=new THREE.MeshLambertMaterial({color:srgb(c),vertexColors:true}),sw=swayMat(c);
-  m.onBeforeCompile=sw.onBeforeCompile;m.customProgramCacheKey=()=>'leaf';return mats[k]=m};
-// a boulder: rock all over (js/detail.js); without WebGL 2 the lacquered look it had
-const rockMat=c=>{if(!GPU&&!detailOK())return woodMat(c,.45);const k='rk'+c;return mats[k]||(mats[k]=detailCoat(new THREE.MeshPhongMaterial({color:srgb(c),specular:srgb(0xffffff),shininess:14}),rockU,'rock'))};
+  const n=new THREE.MeshLambertNodeMaterial({color:srgb(c),vertexColors:true});n.positionNode=swayNode();return mats[k]=n};
+// a boulder: rock all over (js/detail.js)
+const rockMat=c=>{const k='rk'+c;return mats[k]||(mats[k]=detailCoat(new THREE.MeshPhongMaterial({color:srgb(c),specular:srgb(0xffffff),shininess:14}),rockU,'rock'))};
 const carPaint=c=>{const k='cp'+c;return mats[k]||(mats[k]=glossCoat(new THREE.MeshPhongMaterial({color:srgb(c),map:paperTex,shininess:70,specular:srgb(0x8f8a82)}),true))};
 const brassMat=new THREE.MeshPhongMaterial({color:srgb(0xe2b14a),shininess:95,specular:srgb(0xfff1c4)});
 function bx(w,h,d,color,x,y,z,parent,mat){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat||lam(color));m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m}
@@ -763,8 +731,8 @@ function paintGround(shore,valley,mid,hill){
 // deep, dark blue. A white line of foam lies where it meets the land, and thin rings of ripples run in to the shore
 // along the lines of equal depth, broken up so they come and go. When it snows, plates of ice lie on it near the shore
 // and drift loose further out. All of it is worked out per pixel from one small picture of the depth (one value per
-// point of the land's grid), so nothing is see-through and it costs a phone two texture reads. Without WebGL 2 the
-// water keeps its plain blue picture. Numbers in SEA: above and span say what depths the picture holds (from `above`
+// point of the land's grid), so nothing is see-through and it costs a phone two texture reads.
+// Numbers in SEA: above and span say what depths the picture holds (from `above`
 // metres over the water down to span-above under it); tints are the colours at the depths in `at`, and bed is how
 // much of the first is mixed into the shore's own colour; foam is how wide the white line is, in metres of depth;
 // rings: how many per metre of depth, how fast they run, how deep they still show, how much of each ring is drawn;
@@ -774,8 +742,7 @@ const depthTex=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2),GROUND_SE
 depthTex.magFilter=depthTex.minFilter=THREE.LinearFilter;depthTex.needsUpdate=true;
 const seaU={uSeaD:{value:depthTex},uSeaN:{value:detailTex.ice},uSeaT:{value:0},uSeaIce:{value:0},uSeaBed:{value:new THREE.Color()},
   uSeaA:{value:srgb(SEA.tints[1])},uSeaB:{value:srgb(SEA.tints[2])}};
-// the same water on the WebGPU engine, as nodes
-function waterCoatGPU(m){m.map=null;
+function waterCoat(m){m.map=null;
   const S=THREE.TSL,n=nodeMat(m),u=k=>S.uniform(seaU[k].value).onRenderUpdate(()=>seaU[k].value),T=u('uSeaT'),ice=u('uSeaIce'),bed=u('uSeaBed'),A=u('uSeaA'),B=u('uSeaB');
   const tD=S.texture(seaU.uSeaD.value),tN=S.texture(seaU.uSeaN.value),W=S.positionWorld.xz,G=GROUND_SEG;
   const sD=tD.sample(W.div(GROUND_SIZE).add(.5).mul(G/(G+1)).add(.5/(G+1))).r.mul(SEA.span).sub(SEA.above).toVar();
@@ -786,24 +753,6 @@ function waterCoatGPU(m){m.map=null;
   const sP=ice.mul(S.smoothstep(.36,.44,sM.a)).mul(S.max(S.smoothstep(SEA.ice[0]*.6,SEA.ice[0],sD).oneMinus(),S.step(1-SEA.ice[2],tN.sample(W.mul(.004).add(.3)).a.mul(1.25).sub(.1)))).toVar();
   n.colorNode=S.materialColor.mul(S.vec4(S.mix(S.mix(sC,S.vec3(.86,.92,.96).mul(sM.b.mul(.2).add(.9)),sP),S.vec3(1),sW.mul(sP.oneMinus())),1));
   return n}
-function waterCoat(m){
-  if(GPU)return waterCoatGPU(m);
-  if(!detailOK())return m;
-  m.map=null;
-  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,seaU);
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vSeaW;').replace('#include <project_vertex>','#include <project_vertex>\nvSeaW=(modelMatrix*vec4(transformed,1.)).xyz;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-uniform sampler2D uSeaD,uSeaN;uniform float uSeaT,uSeaIce;uniform vec3 uSeaBed,uSeaA,uSeaB;varying vec3 vSeaW;`)
-      .replace('#include <color_fragment>',`#include <color_fragment>
-float sG=${GROUND_SEG}.,sD=texture2D(uSeaD,(vSeaW.xz/${GROUND_SIZE}.+.5)*sG/(sG+1.)+.5/(sG+1.)).r*${SEA.span.toFixed(1)}-${SEA.above.toFixed(1)};
-vec4 sN=texture2D(uSeaN,vSeaW.xz*.011+vec2(uSeaT*.006,0.)),sM=texture2D(uSeaN,vSeaW.xz/${SEA.ice[1].toFixed(1)});
-vec3 sC=mix(mix(uSeaBed,uSeaA,smoothstep(0.,${SEA.at[0].toFixed(2)},sD)),uSeaB,smoothstep(${SEA.at[0].toFixed(2)},${SEA.at[1].toFixed(2)},sD));
-float sRing=fract(sD*${SEA.rings[0].toFixed(2)}+uSeaT*${SEA.rings[1].toFixed(2)}+sN.a*1.7);
-float sW=max(1.-smoothstep(${(SEA.foam*.6).toFixed(3)},${SEA.foam.toFixed(3)},sD),step(1.-${SEA.rings[3].toFixed(2)}*(.35+sN.b),sRing)*(1.-smoothstep(${(SEA.rings[2]*.3).toFixed(2)},${SEA.rings[2].toFixed(2)},sD))*step(${SEA.foam.toFixed(3)},sD));
-float sP=uSeaIce*smoothstep(.36,.44,sM.a)*max(1.-smoothstep(${(SEA.ice[0]*.6).toFixed(2)},${SEA.ice[0].toFixed(2)},sD),step(1.-${SEA.ice[2].toFixed(2)},texture2D(uSeaN,vSeaW.xz*.004+.3).a*1.25-.1));
-sC=mix(sC,vec3(.86,.92,.96)*(.9+.2*sM.b),sP);
-diffuseColor.rgb*=mix(sC,vec3(1.),sW*(1.-sP));`)};
-  return m}
 const waterMat=waterCoat(new THREE.MeshPhongMaterial({color:srgb(0xffffff),map:waterTex,specular:srgb(0xc6ecff),shininess:70}));
 const water=new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE,GROUND_SIZE,4,4),waterMat);
 water.rotation.x=-Math.PI/2;water.position.y=WATER_Y;water.receiveShadow=true;scene.add(water);
@@ -814,7 +763,7 @@ water.rotation.x=-Math.PI/2;water.position.y=WATER_Y;water.receiveShadow=true;sc
 // in others. None grow where the land is not green (sand, rock, snow, the desert), on the road or its rough ground,
 // in the water, or at the rim of the square, where they shrink away to nothing. The graphics card does all of it from
 // three small pictures: the land's height and colour (one value per point of its grid, made by paintGround) and where
-// the road is (grassRoad, called when a track is built). Needs WebGL 2; without it there is no field.
+// the road is (grassRoad, called when a track is built).
 // Numbers in GRASS: size is the side of the square in metres and step the distance between blades (phones get the
 // second, wider one); tall and wide are a blade's size, wind how far its tip sways, foot and tip its shade at either
 // end, px the size of the road picture, clear the metres kept bare beside a road that has no rough ground.
@@ -842,7 +791,7 @@ function grassRise(dt){if(!tracksLow)return;tracksWait+=dt;if(tracksWait<PRESS.e
   tracksLow=low;grassT.needsUpdate=true}
 function grassClear(){grassT.image.data.fill(255);tracksLow=false;grassT.needsUpdate=true}
 const grassU={uGH:{value:grassH},uGC:{value:grassC},uGM:{value:grassM},uGP:{value:new THREE.Vector4()},uGW:{value:new THREE.Vector4(0,0,-999,0)},uGT:{value:grassT}};
-// The blades on the WebGPU engine: the same sums as in the classic shader below, as nodes.
+// The blades, as nodes.
 function grassNodeMat(S_){const S=THREE.TSL,W=GROUND_SEG+1,P=S.uniform(grassU.uGP.value),Wd=S.uniform(grassU.uGW.value),sw=S.uniform(swayU.value);
   const tH=S.texture(grassH),tC=S.texture(grassC),tM=S.texture(grassM),tT=S.texture(grassT),blade=S.attribute('aBlade','vec3'),pos=S.positionGeometry;
   const gAt=c=>tH.sample(c.add(.5).div(W)).level(0),gY=t=>t.r.mul(255*256).add(t.g.mul(255)).div(65535).mul(GRASS.hi[1]-GRASS.hi[0]).add(GRASS.hi[0]);
@@ -860,33 +809,12 @@ function grassNodeMat(S_){const S=THREE.TSL,W=GROUND_SEG+1,P=S.uniform(grassU.uG
   n.colorNode=S.vec4(S.varying(tC.sample(gg.add(.5).div(W)).level(0).rgb.mul(S.mix(GRASS.foot,GRASS.tip,pos.y)).mul(blade.z.mul(.2).add(.9))),1);
   return n}
 const grassField=(()=>{
-  if(!GPU&&!detailOK())return null;
   const phone=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,step=GRASS.step[phone?1:0],n=Math.round(GRASS.size/step),S=n*step,rg=mulberry(77);
   const pos=new Float32Array(n*n*9),bl=new Float32Array(n*n*9),nor=new Float32Array(n*n*9);
   for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++){const x=(i+rg())*step,z=(j+rg())*step,h=rg();
     for(const[cx,cy]of[[-.5,0],[.5,0],[0,1]]){pos[k]=cx;pos[k+1]=cy;pos[k+2]=0;bl[k]=x;bl[k+1]=z;bl[k+2]=h;nor[k+1]=1;k+=3}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('aBlade',new THREE.BufferAttribute(bl,3));
-  const m=GPU?grassNodeMat(S):new THREE.MeshLambertMaterial({side:THREE.DoubleSide});
-  if(!GPU)m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,grassU,{uSway:swayU});
-    const W=GROUND_SEG+1;
-    sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
-uniform sampler2D uGH,uGC,uGM,uGT;uniform vec4 uGP,uGW;uniform vec2 uSway;attribute vec3 aBlade;varying vec3 vGrass;
-vec4 gAt(vec2 c){return texture2D(uGH,(c+.5)/${W}.);}
-float gY(vec4 t){return(t.r*255.*256.+t.g*255.)/65535.*${(GRASS.hi[1]-GRASS.hi[0]).toFixed(1)}+${GRASS.hi[0].toFixed(1)};}`)
-    .replace('#include <begin_vertex>',`float gS=${S.toFixed(3)};vec2 gp=mod(aBlade.xy-uGP.xy,gS)-gS*.5+uGP.xy;
-vec2 gg=(gp/${GROUND_SIZE}.+.5)*${GROUND_SEG}.,gi=floor(gg),gf=gg-gi;
-vec4 ta=gAt(gi),tb=gAt(gi+vec2(0.,1.)),tc=gAt(gi+vec2(1.,1.)),td=gAt(gi+vec2(1.,0.));
-float ya=gY(ta),yb=gY(tb),yc=gY(tc),yd=gY(td); // the land is two triangles per square of its grid: stand on the one the blade is over
-float gy=gf.x+gf.y<=1.?ya+(yd-ya)*gf.x+(yb-ya)*gf.y:yc+(yb-yc)*(1.-gf.x)+(yd-yc)*(1.-gf.y);
-float grow=mix(mix(ta.b,td.b,gf.x),mix(tb.b,tc.b,gf.x),gf.y);
-vec2 gd=abs(gp-uGP.xy)/(gS*.5);
-float gk=smoothstep(.45,.8,grow)*smoothstep(.3,.75,texture2D(uGM,gp/${GROUND_SIZE}.+.5).r)*(1.-smoothstep(.8,1.,max(gd.x,gd.y)))*step(uGW.z+.35,gy);
-float gt=${GRASS.tall.toFixed(2)}*(.55+.9*aBlade.z)*gk*texture2D(uGT,gp/${PRESS.span.toFixed(1)}).r*(.75+.5*fract(aBlade.z*7.3+gp.x*.05));
-float bend=position.y*gt;
-vec3 transformed=vec3(gp.x+position.x*${GRASS.wide.toFixed(2)}*uGP.z,gy+bend-.03,gp.y+position.x*${GRASS.wide.toFixed(2)}*uGP.w);
-transformed.xz+=bend*uGW.w*vec2(sin(uSway.x*1.7+gp.x*.21+gp.y*.13),cos(uSway.x*1.3+gp.y*.19));
-vGrass=texture2D(uGC,(gg+.5)/${W}.).rgb*mix(${GRASS.foot.toFixed(2)},${GRASS.tip.toFixed(2)},position.y)*(.9+.2*aBlade.z);`);
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vGrass;').replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vGrass;')};
+  const m=grassNodeMat(S);
   const f=new THREE.Mesh(g,m);f.frustumCulled=false;f.receiveShadow=true;f.visible=false;scene.add(f);return f})();
 // where the road and its rough ground are, for the grass to keep off (called when a track is built)
 function grassRoad(T){

@@ -8,7 +8,7 @@
 // the `top` picture on what faces up, the rock on what is steep. The slope tilts the light, so stones, blades,
 // ripples and layers catch the sun and throw a little shade; the height says how much a spot shines; and the same
 // picture, sampled again very large, puts broad patches over the fine pattern so the repeat does not show from high
-// up (`tint` colours those patches: grass goes from fresh to dry). It needs WebGL 2; without it the surfaces stay flat.
+// up (`tint` colours those patches: grass goes from fresh to dry).
 // Numbers in DETAIL: tile is how many metres one repeat covers, bump how strong the relief is, shine and gloss how
 // much a surface mirrors the sun (flat and by height), patch how strong the broad patches are.
 // DETAIL.calm: how much of all that a surface actually shows, as [tone, relief] between 0 (a flat painted colour)
@@ -83,44 +83,12 @@ function detailUniforms(top,road){const R=DETAIL.rock,u={uDetTop:{value:null},uD
   u.uDetP.calm=DETAIL.calm[road?'road':top==='rock'?'rock':'land'];setDetail(u,top);return u}
 function setDetail(u,top,shineK=1){const D=DETAIL[top],calm=u.uDetP.calm;u.uDetTop.value=detailTex[top];u.uDetP.value.set(D.tile,D.bump*calm[1],D.patch,calm[0]);u.uDetC.value.set(...D.tint);
   u.uDetS.value.set(D.shine*shineK,D.gloss*shineK,DETAIL.rock.shine,DETAIL.rock.gloss);if(u.n)u.n.top.value=detailTex[top]}
-const detailOK=()=>renderer.capabilities.isWebGL2;
 // Coat a Phong material. On a road (uDetR.z) the surface goes only on the deck (the faces its mesh marks with aDeck):
 // paint, curbs and wooden trim keep most of their own flat colour, and nothing on it gets the rock.
-function detailCoat(m,u,key){
-  if(GPU)return detailCoatGPU(m,u,key);
-  if(!detailOK())return m;
-  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,u);
-    const road=key==='road'; // a road says with aDeck which of its faces are the driving surface
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vDetW,vDetN;'+(road?'attribute float aDeck;varying float vDeck;':'')).replace('#include <project_vertex>',`#include <project_vertex>${road?'\nvDeck=aDeck;':''}
-#ifdef USE_INSTANCING
-  vDetW=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;vDetN=mat3(modelMatrix)*(mat3(instanceMatrix)*objectNormal);
-#else
-  vDetW=(modelMatrix*vec4(transformed,1.)).xyz;vDetN=mat3(modelMatrix)*objectNormal;
-#endif`);
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-uniform sampler2D uDetTop,uDetSide;uniform vec4 uDetP,uDetS;uniform vec3 uDetR,uDetC,uDetRC;uniform float uDetK;varying vec3 vDetW,vDetN;${road?'varying float vDeck;':''}`)
-      .replace('#include <color_fragment>',`#include <color_fragment>
-vec3 dN=normalize(vDetN);float dUp=smoothstep(.55,.85,abs(dN.y)),dSteep=(1.-dUp)*(1.-uDetR.z),dWx=abs(dN.x)/(abs(dN.x)+abs(dN.z)+1e-4);
-vec2 dUv=vDetW.xz/uDetP.x;
-vec4 dTop=texture2D(uDetTop,dUv),dSa=texture2D(uDetSide,vDetW.xy/uDetR.x),dSb=texture2D(uDetSide,vDetW.zy/uDetR.x),dSide=mix(dSa,dSb,dWx);
-vec4 dMid=texture2D(uDetTop,dUv*.19+.37);float dBroad=dMid.a-.5+(texture2D(uDetTop,dUv*.047+.11).a-.5),dH=mix(dTop.a,dSide.a,dSteep);
-vec3 dCol=mix(dTop.b*2.*(1.+dBroad*uDetP.z)*(1.+(dMid.b-.5)*1.1)*(1.+uDetC*dBroad*2.),dSide.b*2.*(1.+uDetRC*(dSide.a-.5)),dSteep);
-float dK=${road?'mix(.2,1.,vDeck)*dUp':'1.'};
-// which way the fine surface slopes, in the world: the top picture lies along x and z, the rock stands along y
-vec3 dTilt=mix(uDetP.y*vec3(dTop.r-.5,0.,dTop.g-.5),uDetR.y*vec3((dSa.r-.5)*(1.-dWx),dSide.g-.5,(dSb.r-.5)*dWx),dSteep)*2.*dK;
-diffuseColor.rgb*=mix(vec3(1.),dCol,dK*mix(uDetP.w,uDetK,dSteep));`)
-      .replace('#include <specularmap_fragment>',`#include <specularmap_fragment>
-specularStrength=mix(uDetS.x+uDetS.y*dH,uDetS.z+uDetS.w*dH,dSteep)*dK;`)
-      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-normal=normalize(normal-(viewMatrix*vec4(dTilt,0.)).xyz);`)};
-  m.customProgramCacheKey=()=>'detail'+key;
-  return m;
-}
-
-// The same coat on the WebGPU engine, written as nodes (three's shading language, TSL) instead of patched shader text.
+// It is written as nodes (three's shading language, TSL).
 // nodeMat turns one of three's classic materials into its node twin, which is what can carry nodes of the game's own.
 const nodeMat=m=>{const n=new THREE[m.type.replace('Material','NodeMaterial')]();for(const k in m)if(k!=='uuid'&&k!=='type'&&k!=='version')n[k]=m[k];return n};
-function detailCoatGPU(m,u,key){
+function detailCoat(m,u,key){
   const S=THREE.TSL,road=key==='road',n=nodeMat(m);
   const N=u.n||(u.n={top:S.texture(u.uDetTop.value),side:S.texture(u.uDetSide.value),P:S.uniform(u.uDetP.value),Sh:S.uniform(u.uDetS.value),C:S.uniform(u.uDetC.value),R:S.uniform(u.uDetR.value),RC:S.uniform(u.uDetRC.value),K:S.uniform(u.uDetK.value)});
   const W=S.positionWorld,dN=S.normalWorldGeometry.normalize(),ax=dN.x.abs(),az=dN.z.abs();
