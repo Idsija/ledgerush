@@ -1697,6 +1697,30 @@ test.describe('browser', { skip }, () => {
     assert.deepEqual(r.back, [true, true, true], 'a new round builds them again');
     await page.close();
   });
+
+  test('an explosion is a ball of fire with a brighter heart that burns out, a black mark left on the ground for a while, clods of earth thrown up and smoke', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'forest/day/clear' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const c = cars[0], lit = () => fires.filter(f => f.m.visible), marks = () => scorches.filter(q => q.m.visible), clods = () => chips.filter(p => p.life > 0).length, smoke = () => puffs.filter(p => p.life > 0 && !p.grav).length;
+      const out = { before: [lit().length, marks().length, clods()] }, s0 = smoke();
+      FX.mine(c.x + 6, c.z, 11); const tick = t => { for (let n = 0; n < t * 60; n++) { chipTick(1 / 60); boomTick(1 / 60); } };
+      tick(.1); const f = lit();
+      out.fire = { n: f.length, sizes: f.map(q => q.m.scale.x).sort((a, b) => a - b), hot: f.map(q => q.m.material.color.r > .9).every(Boolean), over: Math.abs(f[0].m.position.x - c.x - 6) < 1e-6 };
+      out.mark = { n: marks().length, r: marks()[0].m.scale.x, y: marks()[0].m.position.y - baseY(c.x + 6, c.z) }; out.clods = clods(); out.smoke = smoke() - s0;
+      tick(.5); out.burnt = lit().length; out.stays = marks().length;
+      tick(BOOM.scorch[0]); out.after = [lit().length, marks().length, clods()];
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.deepEqual(r.before, [0, 0, 0]);
+    assert.ok(r.fire.n === 2 && r.fire.sizes[0] < r.fire.sizes[1] && r.fire.sizes[1] < 11 * .5 && r.fire.hot && r.fire.over, `a ball of fire with a smaller heart stands over the blast (${r.fire.sizes.map(v => v.toFixed(1))})`);
+    assert.ok(r.mark.n === 1 && r.mark.r > 3 && r.mark.r < 6 && r.mark.y > 0 && r.mark.y < .2, `a black mark lies on the ground under it (${r.mark.r.toFixed(1)} m)`);
+    assert.ok(r.clods >= 9 && r.smoke >= 6, `clods fly and smoke rises (${r.clods}, ${r.smoke})`);
+    assert.ok(r.burnt === 0 && r.stays === 1, 'the fire burns out in half a second and the mark stays');
+    assert.deepEqual(r.after, [0, 0, 0], 'until it fades too');
+    await page.close();
+  });
   test('things beside the road can be hit: a car goes through a bush, which bursts and costs it speed; a boulder stops it and dents it; a new round puts the bushes back', async () => {
     const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
     const r = await page.evaluate(() => {

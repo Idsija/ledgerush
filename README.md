@@ -450,7 +450,7 @@ There is no build step. `index.html` holds the page markup and loads `style.css`
 | `js/net.js` | Effects (`emit`, which the host plays and passes on) and network play (`NETCFG`, pairing, hosting, joining, messages) |
 | `js/bots.js` | CPU drivers: the difficulty levels (`BOTLEVEL`, the lobby's CPU button), the plan worked out from the track data (`makePlan`: racing line, corner speeds, crests, drift bends, ridge shortcuts), and driving and power-up choices (`botInput`, `botWantsItem`) |
 | `js/physics.js` | `drive`, `collide`, `track` (moving, falling and landing), `trackProg` (laps) |
-| `js/items.js` | Weapons and gadgets: the pickup rows (`GEM`, `rollPickup`), ammo and the item key (`useItem` on a press, `heldItems` while held, `releaseItem` on letting go, `dropItem`), and updating rounds, missiles, mortar shells, oil and mines (`blast` is the shared explosion) |
+| `js/items.js` | Weapons and gadgets: the pickup rows (`GEM`, `rollPickup`), ammo and the item key (`useItem` on a press, `heldItems` while held, `releaseItem` on letting go, `dropItem`), and updating rounds, missiles, mortar shells, oil and mines (`blast` is the shared explosion; it is drawn by `boom` in `js/props.js`: a ball of fire with a brighter heart, a black mark left on the ground, clods of earth and smoke) |
 | `js/round.js` | Round flow: the classic camera, eliminations, respawns, `update` (one fixed step) |
 | `js/battle.js` | Battle scoring and one view per player |
 | `js/render.js` | Drawing: syncing meshes, tags and badges, the pixel filter, the frame loop |

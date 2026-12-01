@@ -125,7 +125,8 @@ chipIM.frustumCulled=false;chipIM.castShadow=true;chipIM.instanceMatrix.setUsage
 {const z=new THREE.Matrix4().makeScale(0,0,0),c=new THREE.Color(1,1,1);for(let k=0;k<CHIPS.n;k++){chipIM.setMatrixAt(k,z);chipIM.setColorAt(k,c);chips.push({life:0,k,col:new THREE.Color(),e:new THREE.Euler(),s:new THREE.Vector3()})}}
 let chipNext=0;
 // the boards of one thing at (x, y, z), thrown along (vx, vz): list holds [long, high, thick, colour, how many] per kind of board
-function scatter(x,y,z,vx,vz,list){const sp=Math.hypot(vx,vz),R=Math.random;
+// spread: thrown outward all round at about that speed as well (a blast)
+function scatter(x,y,z,vx,vz,list,spread=0){const sp=Math.hypot(vx,vz)+spread*2.5,R=Math.random;
   for(const[l,h,t,color,n]of list)for(let i=0;i<n;i++){const p=chips[chipNext=(chipNext+1)%chips.length],w=()=>(R()-.5)*CHIPS.spin;
     p.col.setHex(color).convertSRGBToLinear();p.s.set(l,h,t);p.e.set(R()*6,R()*6,R()*6);
     Object.assign(p,{x:x+(R()-.5)*1.4,y:y+.3+R()*1.1,z:z+(R()-.5)*1.4,vx:vx*(.5+R()*.6)+(R()-.5)*(4+sp*.3),vy:3+R()*5+sp*.22,vz:vz*(.5+R()*.6)+(R()-.5)*(4+sp*.3),wx:w(),wy:w(),wz:w(),floor:y+Math.min(l,h,t)*.5+.03,life:CHIPS.life*(.8+R()*.4),rest:false})}}
@@ -139,6 +140,26 @@ function chipTick(dt){let any=false;
     const k=Math.min(1,p.life/.4); // shrinks away at the end
     chipIM.setMatrixAt(p.k,puffM4.compose(puffV.set(p.x,p.y,p.z),puffQ.setFromEuler(p.e),puffS.copy(p.s).multiplyScalar(k)));chipIM.setColorAt(p.k,p.col)}
   if(any){chipIM.instanceMatrix.needsUpdate=true;chipIM.instanceColor.needsUpdate=true}}
+// An explosion, drawn: a ball of fire that swells and burns out from white through yellow and orange to soot, a black
+// mark it leaves on the ground for a while, clods of earth thrown up, and smoke that rises after it. BOOM: fire is how
+// long the ball lasts (seconds), how large it gets (a share of the blast's reach) and how large the brighter heart
+// inside it is (a share of the ball), scorch how long the mark stays and how large it is,
+// clods how many are thrown, smoke how many puffs and how long they hang.
+const BOOM={fire:[.42,.36,.6],scorch:[9,.42],clods:9,smoke:[9,1.7],hot:[0xfffbe0,0xffd23a,0xff7a1c,0x3a2c26]};
+const fireG=new THREE.IcosahedronGeometry(1,2),fires=[],scorchG=new THREE.CircleGeometry(1,20),scorches=[];scorchG.rotateX(-Math.PI/2);
+for(let k=0;k<8;k++){const m=new THREE.Mesh(fireG,new THREE.MeshBasicMaterial({color:srgb(0xffffff),transparent:true,depthWrite:false}));m.visible=false;m.renderOrder=3;scene.add(m);fires.push({m,t:0})}
+for(let k=0;k<8;k++){const m=new THREE.Mesh(scorchG,new THREE.MeshBasicMaterial({color:srgb(0x15110f),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}));m.visible=false;scene.add(m);scorches.push({m,t:0})}
+const boomHot=BOOM.hot.map(h=>srgb(h));let fireNext=0,scorchNext=0;
+function boom(x,y,z,R){
+  for(const heart of[0,1]){const f=fires[fireNext=(fireNext+1)%fires.length];f.t=BOOM.fire[0];f.R=R*BOOM.fire[1]*(heart?BOOM.fire[2]:1);f.heart=heart;f.m.renderOrder=3+heart;f.m.position.set(x,y+R*BOOM.fire[1]*.45,z);f.m.scale.setScalar(.1);f.m.visible=true}
+  const s=scorches[scorchNext=(scorchNext+1)%scorches.length];s.t=BOOM.scorch[0];s.m.position.set(x,y+.06,z);s.m.scale.setScalar(R*BOOM.scorch[1]);s.m.rotation.y=Math.random()*6;s.m.visible=true;
+  scatter(x,y,z,0,0,[[.42,.3,.36,TH.snow?0xe9eef2:TH.ground[0],BOOM.clods]],R*.55);
+  for(let k=0;k<BOOM.smoke[0];k++){const a=Math.random()*6.283,d=Math.random()*R*.25;puff(x+Math.cos(a)*d,y+1+Math.random()*2,z+Math.sin(a)*d,k%3?0x2b2622:0x4a403a,Math.cos(a)*1.5,2.5+Math.random()*3,Math.sin(a)*1.5,BOOM.smoke[1]*(.6+Math.random()*.5),.9+Math.random()*.9,0)}}
+function boomTick(dt){
+  for(const f of fires){if(f.t<=0)continue;f.t-=dt;if(f.t<=0){f.m.visible=false;continue}
+    const k=1-f.t/BOOM.fire[0],q=f.heart?k*1.6:.9+k*2.1,i=Math.min(2,Math.floor(q));f.m.scale.setScalar(f.R*(1-(1-k)**3));
+    f.m.material.color.copy(boomHot[i]).lerp(boomHot[i+1],q-i);f.m.material.opacity=k<.55?1:1-(k-.55)/.45}
+  for(const s of scorches){if(s.t<=0)continue;s.t-=dt;if(s.t<=0){s.m.visible=false;continue}s.m.material.opacity=.62*Math.min(1,s.t/(BOOM.scorch[0]*.5))}}
 function burst(x,z,color,n,speed,y=1){for(let k=0;k<n;k++)puff(x,y,z,k%3?color:0xffffff,(Math.random()-.5)*speed,5+Math.random()*speed*.5,(Math.random()-.5)*speed,.5+Math.random()*.6,.25+Math.random()*.3,30)}
 // The call-out when a car takes a pickup: the item's name in big letters in its colour, right there on the road for a
 // moment, so everyone on the screen sees who got what. A few sprites are reused; each name is drawn once.
@@ -196,7 +217,7 @@ function updateFx(dt){
   for(const c of calls){if(c.t<=0)continue;c.t-=dt;if(c.t<=0){c.m.visible=false;continue}
     const k=1-c.t/GEM.call,s=(14+6*Math.min(1,k*5))*c.s;c.m.scale.set(s,s/4,1);c.m.position.y=c.y+k*2.5;if(c.car){c.m.position.x=c.car.x;c.m.position.z=c.car.z}c.m.material.opacity=Math.min(1,(1-k)*2.5)} // pops up, rises and fades
   for(const c of cables)if(c.t>0&&(c.t-=dt)<=0)c.m.visible=false;
-  chipTick(dt);
+  chipTick(dt);boomTick(dt);
   {let any=false;const haze=scene.fog.color;
     for(const p of puffs){if(p.life<=0)continue;p.life-=dt;any=true;
       if(p.life<=0){puffIM.setMatrixAt(p.k,puffM4.makeScale(0,0,0));continue}
