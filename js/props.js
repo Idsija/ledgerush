@@ -144,8 +144,9 @@ function chipTick(dt){let any=false;
 // mark it leaves on the ground for a while, clods of earth thrown up, and smoke that rises after it. BOOM: fire is how
 // long the ball lasts (seconds), how large it gets (a share of the blast's reach) and how large the brighter heart
 // inside it is (a share of the ball), scorch how long the mark stays and how large it is,
-// clods how many are thrown, smoke how many puffs and how long they hang.
-const BOOM={fire:[.42,.36,.6],scorch:[9,.42],clods:9,smoke:[9,1.7],hot:[0xfffbe0,0xffd23a,0xff7a1c,0x3a2c26]};
+// clods how many are thrown, smoke how many puffs and how long they hang; hot the colours it burns through, glow how
+// much brighter than those it is drawn, so that it glows (GLOW in js/render.js).
+const BOOM={fire:[.42,.36,.6],scorch:[9,.42],clods:9,smoke:[9,1.7],hot:[0xfffbe0,0xffd23a,0xff7a1c,0x3a2c26],glow:2.4};
 const fireG=new THREE.IcosahedronGeometry(1,2),fires=[],scorchG=new THREE.CircleGeometry(1,20),scorches=[];scorchG.rotateX(-Math.PI/2);
 for(let k=0;k<8;k++){const m=new THREE.Mesh(fireG,new THREE.MeshBasicMaterial({color:srgb(0xffffff),transparent:true,depthWrite:false}));m.visible=false;m.renderOrder=3;scene.add(m);fires.push({m,t:0})}
 for(let k=0;k<8;k++){const m=new THREE.Mesh(scorchG,new THREE.MeshBasicMaterial({color:srgb(0x15110f),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}));m.visible=false;scene.add(m);scorches.push({m,t:0})}
@@ -158,7 +159,7 @@ function boom(x,y,z,R){
 function boomTick(dt){
   for(const f of fires){if(f.t<=0)continue;f.t-=dt;if(f.t<=0){f.m.visible=false;continue}
     const k=1-f.t/BOOM.fire[0],q=f.heart?k*1.6:.9+k*2.1,i=Math.min(2,Math.floor(q));f.m.scale.setScalar(f.R*(1-(1-k)**3));
-    f.m.material.color.copy(boomHot[i]).lerp(boomHot[i+1],q-i);f.m.material.opacity=k<.55?1:1-(k-.55)/.45}
+    f.m.material.color.copy(boomHot[i]).lerp(boomHot[i+1],q-i).multiplyScalar(BOOM.glow);f.m.material.opacity=k<.55?1:1-(k-.55)/.45}
   for(const s of scorches){if(s.t<=0)continue;s.t-=dt;if(s.t<=0){s.m.visible=false;continue}s.m.material.opacity=.62*Math.min(1,s.t/(BOOM.scorch[0]*.5))}}
 function burst(x,z,color,n,speed,y=1){for(let k=0;k<n;k++)puff(x,y,z,k%3?color:0xffffff,(Math.random()-.5)*speed,5+Math.random()*speed*.5,(Math.random()-.5)*speed,.5+Math.random()*.6,.25+Math.random()*.3,30)}
 // The call-out when a car takes a pickup: the item's name in big letters in its colour, right there on the road for a

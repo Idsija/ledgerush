@@ -1455,7 +1455,7 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('a plain sheet is shaded by the two-tone light (the light colour where the sun lands, the shade colour where it does not, a soft turn between), lamps add their light, there is no tone curve, haze has the colour meant, and the ground is coated', async () => {
+  test('a plain sheet is shaded by the two-tone light (the light colour where the sun lands, the shade colour where it does not, a soft turn between), lamps add their light, there is no tone curve, haze has the colours meant and runs across the picture, and the ground is coated', async () => {
     const shade = () => {
       const home = [sun.position.clone(), sun.target.position.clone()], aim = (x, y) => { sun.position.set(x, y, 0); sun.target.position.set(0, 0, 0); };
       twoLightU.value.setRGB(.8, .8, .8); twoShadeU.value.setRGB(.2, .2, .2);
@@ -1466,7 +1466,8 @@ test.describe('browser', { skip }, () => {
         spot: sc => { twoShadeU.value.setRGB(0, 0, 0); const d = new THREE.SpotLight(0xffffff, 2.4, 46, .5, .55, 1); d.position.set(0, 8, 0); d.target.position.set(3, 0, 0); sc.add(d, d.target); },
         sprite: sc => { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(.6, .3, .1) }); return m; },
         shiny: sc => { twoShadeU.value.setRGB(.2, .2, .2); aim(0, 10); sc.add(sun, sun.target); return new THREE.MeshPhongMaterial({ color: new THREE.Color(.5, .5, .5), specular: new THREE.Color(.3, .3, .3), shininess: 20 }); },
-        haze: sc => { aim(0, -10); sc.add(sun, sun.target); sc.fog = new THREE.Fog(new THREE.Color(.5, .3, .1), 1, 19); },
+        haze: sc => { aim(0, -10); sc.add(sun, sun.target); sc.fog = new THREE.Fog(0xffffff, 1, 19); hazeAU.value.setRGB(.5, .3, .1); hazeBU.value.setRGB(.5, .3, .1); },
+        across: sc => { aim(0, -10); sc.add(sun, sun.target); sc.fog = new THREE.Fog(0xffffff, 1, 2); hazeAU.value.setRGB(1, 0, 0); hazeBU.value.setRGB(0, 0, 1); },
       };
       const out = {}, cv = document.createElement('canvas'); cv.width = cv.height = 8; const g = cv.getContext('2d', { willReadFrequently: true });
       for (const k in cases) {
@@ -1475,7 +1476,7 @@ test.describe('browser', { skip }, () => {
         sc.add(new THREE.Mesh(geo, m)); const cam = new THREE.PerspectiveCamera(50, 1, .1, 100); cam.position.set(0, 10, 0); cam.lookAt(0, 0, 0);
         renderer.setViewport(0, 0, innerWidth, innerHeight); renderer.setScissorTest(false); renderer.render(sc, cam);
         const W = renderer.domElement.width, H = renderer.domElement.height;
-        out[k] = [.5, .62].map(x => { g.drawImage(renderer.domElement, Math.round(W * x), Math.round(H / 2), 1, 1, 0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3); });
+        out[k] = (k === 'across' ? [[.03, .03], [.97, .97]] : [[.5, .5], [.62, .5]]).map(([x, y]) => { g.drawImage(renderer.domElement, Math.round(W * x), Math.round(H * y), 1, 1, 0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3); });
       }
       scene.add(sun, sun.target); sun.position.copy(home[0]); sun.target.position.copy(home[1]); applyTheme(themeId);
       return out;
@@ -1491,8 +1492,49 @@ test.describe('browser', { skip }, () => {
     for (const k in a) for (let i = 0; i < a[k].length; i++) for (let c = 0; c < 3; c++) assert.ok(Math.abs(a[k][i][c] - b[k][i][c]) <= 3, `${k}: meant ${a[k][i]}, drawn ${b[k][i]}`);
     assert.ok(b.spot[1][0] > b.spot[0][0] + 8 && b.spot[0][0] > 120, `a spot lamp lights its pool, brightest toward its target (${b.spot})`);
     assert.ok(b.shiny[0][0] > g(.4) + 6, `paint shines in the sun (${b.shiny[0]})`);
+    assert.ok(b.across[0][0] > 200 && b.across[0][2] < 60 && b.across[1][2] > 200 && b.across[1][0] < 60, `the haze runs from its first colour in the top left corner to its second across the picture (${b.across})`);
     const r = await page.evaluate(() => ({ ground: [ground.material.isNodeMaterial === true, !!ground.material.colorNode, !!ground.material.normalNode], road: roadMat.isNodeMaterial === true }));
     assert.deepEqual(r, { ground: [true, true, true], road: true });
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('the finish: the picture is kept in half floats, what is brighter than white glows, the top and bottom are a little out of focus, the haze starts behind the cars, the sky is the haze, cars take shadows and rocks cast them', async () => {
+    const page = await race('classic', [0, 1], 'race', { 'lr2-theme': 'forest/day/clear' });
+    const r = await page.evaluate(() => {
+      calmView = true; // no camera shake between the two frames compared below
+      while (state !== 'race') update(STEP);
+      for (let i = 0; i < 120; i++) update(STEP);
+      sync(1 / 60);
+      const v = new THREE.Vector3(camT.x, camT.y, camT.z).applyMatrix4(camera.matrixWorldInverse);
+      const out = { half: rt.texture.type === THREE.HalfFloatType, aim: -v.z, near: scene.fog.near, far: scene.fog.far,
+        across: hazeAU.value.getHex() !== hazeBU.value.getHex(), sky: scene.children.some(o => o.isMesh && o.geometry === skyGeo && o.material.fog === true),
+        blur: [BLUR.on === !LITE, BLUR.amount > 0, BLUR.from < BLUR.to], soft: sun.shadow.radius,
+        cars: cars.map(c => { let n = 0, all = 0; c.mesh.body.traverse(o => { if (o.isMesh && !o.userData.sil) { all++; if (o.receiveShadow) n++; } }); return n === all && all > 3; }),
+        rocks: sceneryGroup.children.filter(o => o.userData.rocks && o.count).map(o => o.castShadow) };
+      // a lamp brighter than white just above the aim point: the pixels around it are lit with the glow on, not with it off
+      const R = 1.2, ball = new THREE.Mesh(new THREE.SphereGeometry(R, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 6, 6), fog: false }));
+      ball.position.set(camT.x, camT.y + 3, camT.z); scene.add(ball);
+      const el = renderer.domElement, W = el.width, H = el.height, cv = document.createElement('canvas'); cv.width = cv.height = 1; const g = cv.getContext('2d', { willReadFrequently: true });
+      const at = p => { const q = p.clone().project(camera); return [(q.x * .5 + .5) * W, (-q.y * .5 + .5) * H]; };
+      const c0 = at(ball.position), side = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), r = Math.hypot(...at(ball.position.clone().addScaledVector(side, R)).map((x, i) => x - c0[i]));
+      const read = k => { g.drawImage(el, Math.round(c0[0] + r * k), Math.round(c0[1]), 1, 1, 0, 0, 1, 1); const d = g.getImageData(0, 0, 1, 1).data; return d[0] + d[1] + d[2]; };
+      const frame = s => { GLOW.node.strength.value = s; sync(0); return [1.6, 2.4, 12].map(read); };
+      out.glow = { on: frame(GLOW.strength), off: frame(0), r };
+      GLOW.node.strength.value = GLOW.strength; scene.remove(ball);
+      return out;
+    });
+    assert.ok(r.half, 'the picture is drawn into half floats');
+    assert.ok(r.near > r.aim * 1.1 && r.far > r.near * 1.5, `the haze starts behind the cars (${r.near.toFixed(0)} to ${r.far.toFixed(0)}, the cars ${r.aim.toFixed(0)} away)`);
+    assert.ok(r.across && r.sky, 'the haze runs between two colours, and the sky is drawn in it');
+    assert.deepEqual(r.blur, [true, true, true]);
+    assert.ok(r.soft >= 1, `shadow edges are softened (${r.soft})`);
+    assert.deepEqual(r.cars, [true, true], 'every part of a car body takes shadows');
+    assert.ok(r.rocks.length && r.rocks.every(Boolean), 'rocks cast shadows');
+    if (process.env.LR_SHOW) console.log('GLOW ' + JSON.stringify(r.glow) + ' HAZE ' + JSON.stringify([r.aim, r.near, r.far]));
+    const { on, off } = r.glow;
+    assert.ok(on[0] > off[0] + 12 && on[1] > off[1] + 4, `a lamp brighter than white glows (${on} with the glow, ${off} without; ${r.glow.r.toFixed(1)} pixels across)`);
+    assert.ok(Math.abs(on[2] - off[2]) < 6, `and the glow stays near it (${on[2]}, ${off[2]})`);
     assert.deepEqual(page.errors, []);
     await page.close();
   });
@@ -1535,8 +1577,8 @@ test.describe('browser', { skip }, () => {
       for (let y = 0; y < 9; y++) { const c = [0, 0, 0]; for (let x = 0; x < 16; x++) for (let k = 0; k < 3; k++) c[k] += d[(y * 16 + x) * 4 + k] / 16; rows.push(c); }
       return rows;
     });
-    // what the game draws there since its light became two-toned (warm light, violet shade, no tone curve); LR_SHOW=1 prints the bands as drawn
-    const a = [[159, 142, 147], [139, 101, 79], [96, 116, 100], [76, 102, 99], [131, 99, 83], [144, 102, 91], [205, 115, 82], [165, 103, 62], [125, 80, 74]];
+    // what the game draws there since its light became two-toned and its haze runs across the picture; LR_SHOW=1 prints the bands as drawn
+    const a = [[152, 145, 147], [139, 102, 78], [95, 116, 100], [75, 102, 99], [132, 99, 83], [144, 102, 90], [203, 115, 86], [164, 103, 63], [125, 80, 74]];
     if (process.env.LR_SHOW) console.log('ROWS ' + JSON.stringify(b.map(r => r.map(Math.round))));
     let d = 0, flip = 0;
     for (let y = 0; y < 9; y++) for (let c = 0; c < 3; c++) { d += Math.abs(a[y][c] - b[y][c]) / 27; flip += Math.abs(a[8 - y][c] - b[y][c]) / 27; }

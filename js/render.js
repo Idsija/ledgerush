@@ -68,6 +68,14 @@ function placeTags(dt,list){
 // Haze in a race starts this far behind what the camera looks at and is full this far behind it: the middle of the
 // picture stays clear and only the far land fades into the sky.
 const FOGS=[80,330];
+// The haze as folio-2025 lays it (Fog.js there): from the nearest ground the corners of the view show to the farthest,
+// it starts HAZE.near of the way across and is whole at HAZE.far, so the top of the picture always fades into it however
+// far the camera has pulled back. Ground farther than `cap`, or sky, counts as `cap` away. The lobby keeps FOGS.
+const HAZE={near:.4,far:1.6},hv=new THREE.Vector3();
+function groundSpan(y,cap){let n=Infinity,f=0;
+  for(const[sx,sy]of[[1,-1],[-1,-1],[1,1],[-1,1]]){hv.set(sx,sy,.5).unproject(camera).sub(camera.position);
+    const t=(y-camera.position.y)/hv.y,d=hv.y<0?Math.min(cap,hv.length()*t):cap;n=Math.min(n,d);f=Math.max(f,d)}
+  return n<cap?[n,f]:null}
 function drawView(dt,v,multi){
   const W=innerWidth,Hh=innerHeight;
   VR.x=v?v.x:0;VR.y=v?v.y:0;VR.w=v?v.w:1;VR.h=v?v.h:1;
@@ -75,12 +83,13 @@ function drawView(dt,v,multi){
   if(v&&v.over)v.H=Math.max(v.bx/(1.9*Math.tan(HALF_FOV)*camera.aspect),v.bz/(1.72*Math.tan(HALF_FOV)));
   const dist=aimCamera(dt,v);
   const tl=multi?(v.car?[v.car]:[]):cars.slice();tl.multi=multi;placeTags(dt,tl);
-  scene.fog.near=(dist+(state==='lobby'?140:FOGS[0]))*TH.fogK;scene.fog.far=(dist+(state==='lobby'?420:FOGS[1]))*TH.fogK;
-  const ct=state==='lobby'?origin:v?v.t:camT;
+  const ct=state==='lobby'?origin:v?v.t:camT,span=state==='lobby'?null:groundSpan(ct.y,dist+FOGS[1]);
+  if(span){const a=Math.max(span[1]-span[0],dist*.5);scene.fog.near=(span[0]+HAZE.near*a)*TH.fogK;scene.fog.far=(span[0]+HAZE.far*a)*TH.fogK}
+  else{scene.fog.near=(dist+(state==='lobby'?140:FOGS[0]))*TH.fogK;scene.fog.far=(dist+(state==='lobby'?420:FOGS[1]))*TH.fogK}
   // the shadow box covers what the view shows, in steps of 10 so it does not breathe with every bit of zoom, and it
   // moves in whole shadow-map pixels, so shadow edges do not crawl as the camera follows the cars
   const sa=SUN_AT,sc=sun.shadow.camera,e=state==='lobby'?170:Math.ceil((v&&v.over?Math.min(280,v.H*1.3):Math.min(280,Math.max(60,viewReach*1.05)))/10)*10;
-  if(sc.right!==e){sc.left=-e;sc.right=e;sc.top=e;sc.bottom=-e;sc.updateProjectionMatrix()}
+  if(sc.right!==e){sc.left=-e;sc.right=e;sc.top=e;sc.bottom=-e;sc.updateProjectionMatrix();sun.shadow.radius=Math.max(1,SOFT/e)} // edges as soft as SOFT/60 map pixels in a box of 60
   {const px=2*e/sun.shadow.mapSize.x,L=Math.hypot(sa[0],sa[2])||1,rx=sa[2]/L,rz=-sa[0]/L, // rx,rz: across the light, on the ground
       D=Math.hypot(sa[0],sa[1],sa[2]),ux=-sa[0]*sa[1]/(L*D),uy=L/D,uz=-sa[2]*sa[1]/(L*D),            // u: up the light's picture
       a=ct.x*rx+ct.z*rz,b=ct.x*ux+ct.y*uy+ct.z*uz,da=Math.round(a/px)*px-a,db=Math.round(b/px)*px-b;
@@ -306,12 +315,13 @@ function sync(dt){
   if(clock){const left=Math.max(0,Math.ceil(battleWin-roundTime)),s=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
     if(clock.textContent!==s){clock.textContent=s;clock.parentElement.classList.toggle('low',left<=10)}}
 }
-const origin=new THREE.Vector3(),shTarget=new THREE.Vector3(),SUN_AT=[78,56,-48]; // a low sun: long shadows
+const origin=new THREE.Vector3(),shTarget=new THREE.Vector3(),SUN_AT=[78,56,-48],SOFT=180; // a low sun: long shadows
 // The picture is drawn into `rt` and a last pass puts it on the screen. At the top of the Pixels slider (PXROWS below)
 // that picture is as sharp as the screen and the pass only finishes the colours: crisp and smooth, which is how the
 // game starts. Further down the slider the scene is drawn small and blown up with hard pixels, ordered dithering and
 // 15-bit-style colour, from fine to chunky.
-const rt=new THREE.RenderTarget(320,180,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
+// It holds half floats: the shade stays smooth in the dark, and light brighter than white is kept for the glow.
+const rt=new THREE.RenderTarget(320,180,{type:THREE.HalfFloatType,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
 // depth and stencil: the stencil keeps see-through car silhouettes off the cars' own visible pixels
 rt.stencilBuffer=true;rt.depthTexture=new THREE.DepthTexture(320,180);rt.depthTexture.format=THREE.DepthStencilFormat;rt.depthTexture.type=THREE.UnsignedInt248Type;
 const postScene=new THREE.Scene(),postCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
@@ -322,10 +332,25 @@ function fsNodeMat(uniforms,build){const S=THREE.TSL,m=new THREE.NodeMaterial(),
   for(const k in uniforms){const v=uniforms[k].value,node=n[k]=v===null||v&&v.isTexture?S.texture(v||blankTex):S.uniform(v);
     m.uniforms[k]={get value(){return node.value},set value(x){node.value=x}}}
   m.fragmentNode=build(n,S);return m}
+// The finish, after folio-2025 (Rendering.js and Passes/cheapDOF.js there): GLOW, three's bloom, a soft glow around
+// whatever is brighter than white (a lamp, fire, the sun on pale stone), fewer steps of it on a phone; and BLUR, the top
+// and bottom of the sharp picture a little out of focus, as a photo of a model would be: from `from` to `to` of the
+// way from the middle to the edge it fades in, to `amount` of the picture's size, the mean of `taps` reads around
+// each pixel at random (three's hashBlur). A phone and the hard-pixel look go without it.
+const GLOW={threshold:1,strength:.25,radius:.5,smooth:1,mips:[5,2]},BLUR={from:.2,to:.5,amount:.004,taps:25,on:!LITE};
 const postMat=fsNodeMat({t:{value:rt.texture},res:{value:new THREE.Vector2(320,180)},crisp:{value:1}},(n,S)=>{
   const b2=a=>{const q=a.floor();return S.fract(q.x.div(2).add(q.y.mul(q.y).mul(.75)))},b4=a=>b2(a.mul(.5)).mul(.25).add(b2(a));
-  const px=S.uv().mul(n.res).floor().toVar(),c0=S.sRGBTransferOETF(n.t.sample(px.add(.5).div(n.res).flipY()).level(0).rgb).toVar();
-  const c=c0.clamp();
+  const px=S.uv().mul(n.res).floor().toVar(),at=uv=>n.t.sample(uv.flipY()).level(0).rgb;
+  const glow=THREE.bloom(S.texture(rt.texture,S.uv().flipY()),GLOW.strength,GLOW.radius,GLOW.threshold);glow.smoothWidth.value=GLOW.smooth;glow._nMips=GLOW.mips[LITE?1:0];GLOW.node=glow;
+  glow.updateBeforeType=THREE.NodeUpdateType.RENDER; // made again for every picture this pass draws, not on three's own frame clock
+  const lin=S.Fn(()=>{const uv=px.add(.5).div(n.res),c=at(uv).toVar();
+    if(BLUR.on){const k=uv.y.sub(.5).abs().smoothstep(BLUR.from,BLUR.to).mul(n.crisp);
+      S.If(k.greaterThan(0),()=>{const amt=k.mul(BLUR.amount),sum=S.vec3(0).toVar();
+        S.Loop({start:0,end:BLUR.taps,type:'float'},({i})=>{const ang=i.div(BLUR.taps).mul(Math.PI*2);
+          sum.addAssign(at(uv.add(S.vec2(S.cos(ang),S.sin(ang)).mul(S.rand(S.vec2(i,uv.x.add(uv.y))).add(amt)).mul(amt))))});
+        c.assign(S.mix(c,sum.div(BLUR.taps),k))})}
+    return c.add(glow.rgb)})();
+  const c=S.sRGBTransferOETF(lin).clamp();
   return S.vec4(S.select(n.crisp.greaterThan(.5),c,c.add(b4(px).sub(.5).div(22)).clamp().mul(28).add(.5).floor().div(28)),1)});
 const postQuad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMat);postScene.add(postQuad);
 // Pixels setting: how many rows of pixels the picture has (the Pixels slider in the corner). The top of the slider

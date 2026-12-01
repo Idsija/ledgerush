@@ -12,10 +12,13 @@ const dir = path.join(root, 'node_modules', 'three');
 const version = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version;
 const licence = fs.readFileSync(path.join(dir, 'LICENSE'), 'utf8').trim().split('\n').map(l => ' * ' + l).join('\n');
 // js/three.js is three's WebGPU build: the renderer that uses WebGPU where a device has it and WebGL 2 where not,
-// with the node materials and the shading language TSL as THREE.TSL.
+// with the node materials and the shading language TSL as THREE.TSL. ADDONS are the few pieces of three's examples
+// the game uses as well, added to THREE under their own names: bloom, the glow around what is brighter than white.
+const ADDONS = { bloom: 'tsl/display/BloomNode.js' };
 for (const [entry, name] of [['three.webgpu.js', 'three.js']]) {
+  const contents = `export * from 'three/webgpu';\n` + Object.entries(ADDONS).map(([k, f]) => `export { ${k} } from 'three/addons/${f}';`).join('\n');
   esbuild.buildSync({
-    entryPoints: [path.join(dir, 'build', entry)], bundle: true, format: 'iife', globalName: 'THREE', minify: true, legalComments: 'none',
+    stdin: { contents, resolveDir: root, sourcefile: entry }, bundle: true, format: 'iife', globalName: 'THREE', minify: true, legalComments: 'none',
     banner: { js: `/* three.js ${version} (${entry}), built as a plain script by tools/three-global.js. Do not edit.\n *\n${licence}\n */` },
     outfile: path.join(root, 'js', name),
   });
