@@ -266,7 +266,7 @@ function pvShot(id,slot,w,h,ang,s,thumb){
 const carThumb=(id,slot)=>PV.thumbs[id+slot]||(PV.thumbs[id+slot]=pvShot(id,slot,138,88,-.75,1,true).toDataURL());
 function pvTick(dt){ // spin the cars on the lobby cards
   const cvs=document.querySelectorAll('#slots canvas[data-k]');if(!cvs.length)return;
-  const px=true,w=192,h=120; // small, as the picture itself is drawn
+  const px=!crisp(),w=px?192:384,h=px?120:240; // small and blown up with the pixel look, sharp with the sharp picture
   for(const cv of cvs){
     if(cv.width!==w){cv.width=w;cv.height=h}cv.classList.toggle('px',px);
     const g=cv.getContext('2d');

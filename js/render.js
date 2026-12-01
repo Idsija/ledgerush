@@ -307,8 +307,10 @@ function sync(dt){
     if(clock.textContent!==s){clock.textContent=s;clock.parentElement.classList.toggle('low',left<=10)}}
 }
 const origin=new THREE.Vector3(),shTarget=new THREE.Vector3(),SUN_AT=[66,84,-41];
-// The picture has one look. Pixel pass: draw the scene small, then blow it up with hard pixels, ordered dithering and
-// 15-bit-style colour. How small is the player's choice (the Pixels slider, PXROWS below), from chunky to fine.
+// The picture is drawn into `rt` and a last pass puts it on the screen. At the top of the Pixels slider (PXROWS below)
+// that picture is as sharp as the screen and the pass only finishes the colours: crisp and smooth, which is how the
+// game starts. Further down the slider the scene is drawn small and blown up with hard pixels, ordered dithering and
+// 15-bit-style colour, from fine to chunky.
 const rt=new THREE.RenderTarget(320,180,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
 // depth and stencil: the stencil keeps see-through car silhouettes off the cars' own visible pixels
 rt.stencilBuffer=true;rt.depthTexture=new THREE.DepthTexture(320,180);rt.depthTexture.format=THREE.DepthStencilFormat;rt.depthTexture.type=THREE.UnsignedInt248Type;
@@ -320,22 +322,26 @@ function fsNodeMat(uniforms,build){const S=THREE.TSL,m=new THREE.NodeMaterial(),
   for(const k in uniforms){const v=uniforms[k].value,node=n[k]=v===null||v&&v.isTexture?S.texture(v||blankTex):S.uniform(v);
     m.uniforms[k]={get value(){return node.value},set value(x){node.value=x}}}
   m.fragmentNode=build(n,S);return m}
-const postMat=fsNodeMat({t:{value:rt.texture},res:{value:new THREE.Vector2(320,180)}},(n,S)=>{
+const postMat=fsNodeMat({t:{value:rt.texture},res:{value:new THREE.Vector2(320,180)},crisp:{value:1}},(n,S)=>{
   const b2=a=>{const q=a.floor();return S.fract(q.x.div(2).add(q.y.mul(q.y).mul(.75)))},b4=a=>b2(a.mul(.5)).mul(.25).add(b2(a));
   const px=S.uv().mul(n.res).floor().toVar(),c=S.sRGBTransferOETF(S.acesFilmicToneMapping(n.t.sample(px.add(.5).div(n.res).flipY()).level(0).rgb,S.float(1.02)));
-  return S.vec4(c.add(b4(px).sub(.5).div(22)).clamp().mul(28).add(.5).floor().div(28),1)});
+  return S.vec4(S.select(n.crisp.greaterThan(.5),c,c.add(b4(px).sub(.5).div(22)).clamp().mul(28).add(.5).floor().div(28)),1)});
 const postQuad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMat);postScene.add(postQuad);
-// Pixels setting: how many rows of pixels the small picture has (the Pixels slider in the corner).
-// 180 is the chunkiest; the old fixed look was 300 rows on most screens. A window shorter than the setting
-// simply draws at its own height, so it never gets blown up from more rows than it has.
-const PXROWS={min:180,max:720,step:20,def:360};
-let pxRows=+store.get('lr2-pxrows',PXROWS.def);
+// Pixels setting: how many rows of pixels the picture has (the Pixels slider in the corner). The top of the slider
+// (PXROWS.max) is the sharp picture: every pixel of the screen, edges smoothed, no dithering. Below that it is the
+// pixel look, down to 180 rows, the chunkiest. A window shorter than the setting simply draws at its own height, so
+// it never gets blown up from more rows than it has.
+const PXROWS={min:180,max:740,step:20,def:740};
+let pxRows=+store.get('lr2-pixels',PXROWS.def);
 if(!(pxRows>=PXROWS.min&&pxRows<=PXROWS.max))pxRows=PXROWS.def;
-function setPxRows(n){pxRows=Math.max(PXROWS.min,Math.min(PXROWS.max,Math.round(n/PXROWS.step)*PXROWS.step));store.set('lr2-pxrows',pxRows);resize()}
+const crisp=()=>pxRows>=PXROWS.max;
+function setPxRows(n){pxRows=Math.max(PXROWS.min,Math.min(PXROWS.max,Math.round(n/PXROWS.step)*PXROWS.step));store.set('lr2-pixels',pxRows);resize()}
 function resize(){
   renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-  const h=Math.max(1,Math.min(pxRows,Math.round(innerHeight))),w=Math.max(1,Math.round(h*camera.aspect));
-  rt.setSize(w,h);postMat.uniforms.res.value.set(w,h);
+  const c=crisp(),ratio=renderer.getPixelRatio(),h=Math.max(1,c?Math.round(innerHeight*ratio):Math.min(pxRows,Math.round(innerHeight))),w=Math.max(1,c?Math.round(innerWidth*ratio):Math.round(h*camera.aspect));
+  const smooth=c&&ratio<QUALITY.smoothBelow?4:0;if(rt.samples!==smooth){rt.samples=smooth;rt.dispose()} // sharp picture: smoothed edges, as the screen itself would have
+  rt.setSize(w,h);postMat.uniforms.res.value.set(w,h);postMat.uniforms.crisp.value=c?1:0;
+  $('stage').classList.toggle('px',!c);
   const r=$('pxr');if(+r.value!==pxRows)r.value=pxRows;
 }
 {const r=$('pxr');r.min=PXROWS.min;r.max=PXROWS.max;r.step=PXROWS.step;r.value=pxRows;

@@ -1102,10 +1102,10 @@ test.describe('browser', { skip }, () => {
     });
   }
 
-  test('the picture has one look: drawn small and blown up with hard pixels in every scenery, with no Look button, and the Pixels slider always there', async () => {
+  test('the picture starts crisp and smooth, as sharp as the screen, in every scenery, with no Look button, and the Pixels slider always there', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-track': 'classic' } });
     const r = await page.evaluate(() => {
-      const out = { button: !!document.getElementById('fx'), slider: !document.getElementById('pxs').hidden, px: document.getElementById('stage').classList.contains('px'), rows: [rt.height, pxRows], names: [typeof look, typeof LOOKS, typeof glowMat] };
+      const out = { button: !!document.getElementById('fx'), slider: !document.getElementById('pxs').hidden, px: document.getElementById('stage').classList.contains('px'), rows: [rt.height, rt.width, rt.samples, postMat.uniforms.crisp.value, pxRows === PXROWS.max], names: [typeof look, typeof LOOKS, typeof glowMat] };
       slots = [0, 1].map(car => ({ src: 'cpu' + car, car, mode: 'turn' })); startMatch(); __game.sim(1);
       const lit = () => { sync(1 / 60); const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4 * 16); let sum = 0;
         for (const [x, y] of [[.5, .5], [.3, .6], [.7, .4]]) { gl.readPixels(w * x | 0, h * y | 0, 4, 4, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let k = 0; k < 64; k += 4) sum += px[k] + px[k + 1] + px[k + 2]; }
@@ -1115,9 +1115,9 @@ test.describe('browser', { skip }, () => {
       return out;
     });
     assert.deepEqual(page.errors, []);
-    assert.equal(r.button, false, 'no Look button'); assert.equal(r.slider, true); assert.equal(r.px, true);
+    assert.equal(r.button, false, 'no Look button'); assert.equal(r.slider, true); assert.equal(r.px, false, 'no hard pixels');
     assert.deepEqual(r.names, ['undefined', 'undefined', 'undefined'], 'the other looks are gone');
-    assert.equal(r.rows[0], Math.min(r.rows[1], 640), 'the small picture has the rows the slider says');
+    assert.deepEqual(r.rows, [640, 1000, 4, 1, true], 'every pixel of the window, with smoothed edges and no dithering');
     assert.ok(r.day > .05, `the picture is lit (${r.day})`);
     assert.ok(r.night && r.forest && r.mountain && r.desert);
     await page.close();
@@ -1719,20 +1719,22 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('the Pixels slider sets how many rows the small picture has, and is kept between visits', async () => {
-    const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-pxrows': 240 } });
+  test('the Pixels slider turns the sharp picture into hard pixels, sets how many rows they have, and is kept between visits', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-pixels': 240 } });
     const r = await page.evaluate(() => {
       const res = () => postMat.uniforms.res.value.y, r = document.getElementById('pxr'), shown = () => !document.getElementById('pxs').hidden;
-      const out = { start: res(), slider: +r.value, shown: shown() };
+      const look = () => [postMat.uniforms.crisp.value, rt.samples, document.getElementById('stage').classList.contains('px')];
+      const out = { start: res(), slider: +r.value, shown: shown(), chunky: look() };
       r.value = 500; r.dispatchEvent(new Event('input'));
-      out.moved = res(); out.saved = localStorage.getItem('lr2-pxrows');
-      setPxRows(9999); out.capped = res(); // 720 rows, but the 640 tall window only has 640
+      out.moved = res(); out.saved = localStorage.getItem('lr2-pixels');
+      setPxRows(720); out.capped = res(); // 720 rows, but the 640 tall window only has 640
+      setPxRows(9999); out.top = [res(), ...look()]; // the top of the slider: the sharp picture
       setPxRows(5); out.floor = pxRows;
       return out;
     });
-    assert.deepEqual(r, { start: 240, slider: 240, shown: true, moved: 500, saved: '500', capped: 640, floor: 180 });
+    assert.deepEqual(r, { start: 240, slider: 240, shown: true, chunky: [0, 0, true], moved: 500, saved: '500', capped: 640, top: [640, 1, 4, false], floor: 180 });
     const fresh = await openGame(browser, server.url + '/', {});
-    assert.equal(await fresh.evaluate(() => postMat.uniforms.res.value.y), 360, 'a first visit starts a little smoother than the old 300 rows');
+    assert.deepEqual(await fresh.evaluate(() => [postMat.uniforms.res.value.y, postMat.uniforms.crisp.value]), [640, 1], 'a first visit starts with the sharp picture');
     assert.deepEqual(page.errors, []); assert.deepEqual(fresh.errors, []);
     await page.close(); await fresh.close();
   });
