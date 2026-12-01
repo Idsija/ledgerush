@@ -10,9 +10,11 @@ for(const g of ghostMats)stencilMark(g);
 // ---------- seeing a car through a bridge deck ----------
 // stencilMark: drawing this material writes 1 to the stencil buffer wherever it is visible.
 function stencilMark(mt){return Object.assign(mt,{stencilWrite:true,stencilRef:1,stencilFunc:THREE.AlwaysStencilFunc,stencilZPass:THREE.ReplaceStencilOp,stencilFail:THREE.KeepStencilOp,stencilZFail:THREE.KeepStencilOp})}
-// silMat: the car drawn flat in its player colour, only where something is in front of it (depth test reversed)
+// silMat: the car drawn flat in its player colour, only where something is in front of it (depth test reversed).
+// Only the large shapes of the body are drawn so (SIL_TRIS triangles and up): they give the car's outline, and the
+// wheels and small parts would each cost a draw for a few pixels.
 // and where none of the car's own pixels are showing (stencil not 1), so it never paints over the visible car.
-const silMats={};
+const silMats={},SIL_TRIS=150;
 function silMat(color){return silMats[color]||(silMats[color]=new THREE.MeshBasicMaterial({color:srgb(color).multiplyScalar(1.38),transparent:true,opacity:.78,toneMapped:false,depthWrite:false,depthFunc:THREE.GreaterDepth,
   stencilWrite:true,stencilWriteMask:0,stencilRef:1,stencilFunc:THREE.NotEqualStencilFunc,stencilZPass:THREE.KeepStencilOp,stencilFail:THREE.KeepStencilOp,stencilZFail:THREE.KeepStencilOp}))}
 function showSil(m,on){if(!m.sil||m.silOn===on)return;m.silOn=on;for(const g of m.sil)g.visible=on}
@@ -103,7 +105,10 @@ function carMesh(id,color){
   // buffer, so its see-through silhouette is only drawn where the car itself is hidden (under a bridge deck)
   const own=new Map(),mine=mt=>{let c=own.get(mt);if(!c){c=stencilMark(mt.clone());own.set(mt,c)}return c};
   const sil=[],silM=silMat(color);
-  rig.traverse(o=>{if(o.isMesh&&!o.userData.sil){o.castShadow=true;o.material=mine(o.material);if(o.geometry.attributes.color)o.material.vertexColors=true;o.userData.mat=o.material;
+  rig.traverse(o=>{if(o.isMesh&&!o.userData.sil){o.castShadow=o.geometry.attributes.position.count/3>=SIL_TRIS; // small parts cast no shadow of their own: it would fall inside the body's
+    o.material=mine(o.material);if(o.geometry.attributes.color)o.material.vertexColors=true;o.userData.mat=o.material;
+    let inBody=false;for(let p=o.parent;p;p=p.parent)if(p===body)inBody=true;
+    if(!inBody||o.geometry.attributes.position.count/3<SIL_TRIS)return;
     const g=new THREE.Mesh(o.geometry,silM);g.userData.sil=true;g.renderOrder=10;g.visible=false;g.frustumCulled=false;o.add(g);sil.push(g)}});
   const shield=new THREE.Group();shield.add(new THREE.Mesh(shieldG,shellM),new THREE.Mesh(shieldG,shellM));shield.position.y=1;shield.visible=false;rig.add(shield);
   const spring=springMesh();spring.position.y=.22;rig.add(spring);

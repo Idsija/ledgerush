@@ -1409,6 +1409,25 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('a frame stays inside its draw budget: a wheel and its brake are one mesh each, only the large body shapes have a silhouette, the clouds are one mesh', async () => {
+    const page = await race('ridge', [0, 1, 2, 3], 'race', { 'lr2-theme': 'forest/day/clear', 'lr2-look': 'clean' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      for (let k = 0; k < 120; k++) update(STEP);
+      renderer.info.autoReset = false; renderer.info.reset(); sync(1 / 60);
+      const m = cars[0].mesh, n = o => { let k = 0; o.traverse(q => { if (q.isMesh && !q.userData.sil) k++; }); return k; };
+      let car = 0; m.root.traverse(o => { if (o.isMesh) { let v = true; for (let p = o; p; p = p.parent) if (!p.visible) v = false; if (v) car++; } });
+      return { calls: renderer.info.render.calls, wheel: n(m.wheels[0]), pivot: n(m.pivots[0]), sil: m.sil.length, car, clouds: cloudGroup.children.length, tones: m.wheels[0].children[0].geometry.attributes.color.array.slice(0, 3).join() !== m.wheels[0].children[0].geometry.attributes.color.array.slice(-3).join(), cars: cars.length };
+    });
+    assert.equal(r.cars, 4);
+    assert.ok(r.wheel === 1 && r.pivot === 2 && r.tones, `a wheel is one mesh in several tones and its brake another (${r.wheel}, ${r.pivot})`);
+    assert.ok(r.sil >= 3 && r.sil <= 10, `only the large shapes have a silhouette (${r.sil})`);
+    assert.ok(r.car <= 50, `a car is at most 50 draws (${r.car})`);
+    assert.equal(r.clouds, 1, 'the clouds are one mesh');
+    assert.ok(r.calls < 330, `a frame with four cars on Ridge is under 330 draw calls (${r.calls})`);
+    await page.close();
+  });
+
   test('grass stands in a field that follows the view, off the road and only where the land is green; a dry land has barrel cactus, shrubs and slab rock', async () => {
     const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'glow' });
     const r = await page.evaluate(() => {
@@ -2481,7 +2500,7 @@ test.describe('browser', { skip }, () => {
         for (let k = 0; k < n; k++) { park(a, i + 200); park(b, i); blast(b.x + NX[i] * 2, b.gy, b.z + NZ[i] * 2, 10, 1, a, kind); const h = Math.hypot(b.vx, b.vz); side += h / n; up += b.vy / n; lo = Math.min(lo, h); hi = Math.max(hi, h); }
         out[kind] = { ratio: up / side, want: LIFT[kind] * WPN.up, side, up, range: hi / lo };
       }
-      park(a, i + 200); park(b, i); blast(b.x + NX[i] * .3, b.gy, b.z + NZ[i] * .3, MIS.R, MIS.pow, a, 'missile'); out.seeker = b.vy * b.vy / (2 * G) / CAM.len; // how high a Seeker dead on throws a car, in car lengths
+      out.seeker = 0; for (let k = 0; k < 40; k++) { park(a, i + 200); park(b, i); blast(b.x + NX[i] * .3, b.gy, b.z + NZ[i] * .3, MIS.R, MIS.pow, a, 'missile'); out.seeker += b.vy * b.vy / (2 * G) / CAM.len / 40; } // the mean of 40, because each blast lands WPN.spread either side of its number // how high a Seeker dead on throws a car, in car lengths
       return out;
     });
     for (const kind of ['mine', 'drum', 'missile', 'mortar', 'strike']) {
@@ -2490,7 +2509,7 @@ test.describe('browser', { skip }, () => {
       assert.ok(v.range > 1.2 && v.range <= (1 + r.spread) / (1 - r.spread) + .01, `${kind}: no two hits alike, within a fifth either side (${v.range.toFixed(2)})`);
     }
     assert.ok(r.mine.ratio > r.drum.ratio && r.drum.ratio > r.missile.ratio && r.missile.ratio > r.mortar.ratio && r.mortar.ratio > r.strike.ratio, 'a mine lifts most, then the barrel bomb, the Seeker, the Mortar and the Airstrike');
-    assert.ok(r.seeker > .95 && r.seeker < 2.2, `a Seeker dead on throws a car ${r.seeker.toFixed(3)} car lengths up`);
+    assert.ok(r.seeker > 1.2 && r.seeker < 1.9, `a Seeker dead on throws a car ${r.seeker.toFixed(3)} car lengths up`);
     assert.deepEqual(page.errors, []);
     await page.close();
   });
@@ -2828,7 +2847,7 @@ test.describe('browser', { skip }, () => {
         return [...px] };
       return { sil, on, under: pixel(true), hidden: pixel(false), deck: deckAt(a.x, a.z, a.gy + 2, a.gy + 60) >= 0 };
     });
-    assert.ok(r.sil > 10 && r.on, 'every part of a racing car has a silhouette, switched on');
+    assert.ok(r.sil >= 3 && r.sil <= 10 && r.on, `the large shapes of a racing car's body have a silhouette, switched on (${r.sil})`);
     assert.ok(r.deck, 'the car is under the bridge');
     assert.ok(r.under[0] > r.hidden[0] + 40, 'under the deck the car shows up red: ' + JSON.stringify(r));
     assert.deepEqual(page.errors, []);
