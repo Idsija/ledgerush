@@ -292,16 +292,17 @@ function makeCabin(wallCol,roofCol,s=1){
   const out=new THREE.Group();out.add(body,win);return out;
 }
 const trunkG=new THREE.CylinderGeometry(.48,.7,2.8,7);
-// Rocks are soft: rounded lumps with smooth shading, not faceted blocks. ROCK.round is how finely a rock is divided
-// (2: 320 triangles), lump how far its surface swells in and out (a share of its size), crag the same for the crags.
-const ROCK={round:2,lump:.1,crag:.2};
+// Crags are soft: rounded lumps with smooth shading. ROCK.round is how finely a crag is divided (2: 320 triangles)
+// and crag how far its surface swells in and out (a share of its size). A boulder or a loose stone is a cut stone:
+// few, flat faces (stone: how finely it is divided, 1: 80 triangles) pushed in and out by chip.
+const ROCK={round:2,crag:.2,stone:1,chip:.16};
 // smooth shading for loose triangles: every corner gets the average of the faces that meet at its place
 function smoothNormals(g){g.computeVertexNormals();const p=g.attributes.position,n=g.attributes.normal,sum=new Map(),key=i=>Math.round(p.getX(i)*500)+','+Math.round(p.getY(i)*500)+','+Math.round(p.getZ(i)*500);
   for(let i=0;i<p.count;i++){const k=key(i),v=sum.get(k)||[0,0,0];v[0]+=n.getX(i);v[1]+=n.getY(i);v[2]+=n.getZ(i);sum.set(k,v)}
   for(let i=0;i<p.count;i++){const v=sum.get(key(i)),l=Math.hypot(v[0],v[1],v[2])||1;n.setXYZ(i,v[0]/l,v[1]/l,v[2]/l)}return g}
-const rockG=(()=>{const g=new THREE.IcosahedronGeometry(1.75,ROCK.round),p=g.attributes.position;
-  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),d=1+ROCK.lump*(Math.sin(x*1.9+1)*Math.sin(y*2.3+2)*Math.sin(z*2.1+.5)*2+Math.sin((x-y+z)*1.3)*.6);p.setXYZ(i,x*d,y*d*.9,z*d)}
-  return smoothNormals(g)})();
+const rockG=(()=>{const g=new THREE.IcosahedronGeometry(1.75,ROCK.stone),p=g.attributes.position;
+  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),d=1+ROCK.chip*(Math.sin(x*1.9+1)*Math.sin(y*2.3+2)*Math.sin(z*2.1+.5)*2+Math.sin((x-y+z)*1.3)*.6);p.setXYZ(i,x*d,y*d*.9,z*d)}
+  g.computeVertexNormals();return g})(); // loose triangles: every face is flat, a cut stone
 // Rock that stands up out of the land (buildScenery). A crag is a rough boulder about a metre across before it is
 // scaled, flat on its foot, darker low down and lighter on top; three shapes are made once. CRAGS says how they are
 // set out: clusters beside the road (one big crag with smaller ones round its foot), no nearer the road than `clear`
@@ -823,8 +824,8 @@ water.rotation.x=-Math.PI/2;water.position.y=WATER_Y;water.receiveShadow=true;sc
 // the road is (grassRoad, called when a track is built).
 // Numbers in GRASS: size is the side of the square in metres and step the distance between blades (phones get the
 // second, wider one); tall and wide are a blade's size, wind how far its tip sways, foot and tip its shade at either
-// end, px the size of the road picture, clear the metres kept bare beside a road that has no rough ground.
-const GRASS={size:104,step:[.42,.6],tall:.6,wide:.42,wind:.16,foot:.56,tip:1.02,px:512,clear:1.2,hi:[-40,220]};
+// end, sun the colour its tip takes and how much of it, px the size of the road picture, clear the metres kept bare beside a road that has no rough ground.
+const GRASS={size:104,step:[.42,.6],tall:.82,wide:.44,wind:.2,foot:.42,tip:1.05,sun:[0xc4d84a,.2],px:512,clear:1.2,hi:[-40,220]};
 const grassH=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2*4),GROUND_SEG+1,GROUND_SEG+1,THREE.RGBAFormat),
   grassC=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2*4),GROUND_SEG+1,GROUND_SEG+1,THREE.RGBAFormat),
   grassM=new THREE.DataTexture(new Uint8Array(GRASS.px**2).fill(255),GRASS.px,GRASS.px,THREE.RedFormat);
@@ -863,7 +864,7 @@ function grassNodeMat(S_){const S=THREE.TSL,W=GROUND_SEG+1,P=S.uniform(grassU.uG
   const n=new THREE.MeshLambertNodeMaterial({side:THREE.DoubleSide});
   n.positionNode=S.vec3(gp.x.add(pos.x.mul(GRASS.wide).mul(P.z)).add(wind.mul(S.sin(sw.x.mul(1.7).add(gp.x.mul(.21)).add(gp.y.mul(.13))))),gy.add(bend).sub(.03),
     gp.y.add(pos.x.mul(GRASS.wide).mul(P.w)).add(wind.mul(S.cos(sw.x.mul(1.3).add(gp.y.mul(.19))))));
-  n.colorNode=S.vec4(S.varying(tC.sample(gg.add(.5).div(W)).level(0).rgb.mul(S.mix(GRASS.foot,GRASS.tip,pos.y)).mul(blade.z.mul(.2).add(.9))),1);
+  const sun=srgb(GRASS.sun[0]);n.colorNode=S.vec4(S.varying(S.mix(tC.sample(gg.add(.5).div(W)).level(0).rgb,S.vec3(sun.r,sun.g,sun.b),pos.y.mul(pos.y).mul(GRASS.sun[1])).mul(S.mix(GRASS.foot,GRASS.tip,pos.y)).mul(blade.z.mul(.2).add(.9))),1);
   return n}
 const grassField=(()=>{
   const phone=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,step=GRASS.step[phone?1:0],n=Math.round(GRASS.size/step),S=n*step,rg=mulberry(77);
