@@ -793,9 +793,10 @@ function paintGround(shore,valley,mid,hill){
 // Numbers in SEA: above and span say what depths the picture holds (from `above`
 // metres over the water down to span-above under it); tints are the colours at the depths in `at`, and bed is how
 // much of the first is mixed into the shore's own colour; foam is how wide the white line is, in metres of depth;
-// rings: how many per metre of depth, how fast they run, how deep they still show, how much of each ring is drawn;
+// rings: how many per metre of depth, how fast they run, how deep they still show, how much of each ring is drawn,
+// and wave how far they wander from the lines of equal depth (a share of the gap between two);
 // ice: how deep the solid plates reach, how large a plate is, how much of the open water carries loose ones.
-const SEA={above:3,span:12,tints:[0x63c7bd,0x2f9cc4,0x1a5f93],at:[1.4,6],bed:.62,foam:.22,rings:[1.5,.3,2.6,.26],ice:[2.6,13,.34]};
+const SEA={above:3,span:12,tints:[0x6fd0b4,0x23959a,0x10525e],at:[1.4,6],bed:.62,foam:.22,rings:[1.6,.3,1.5,.22],wave:.22,ice:[2.6,13,.34]};
 const depthTex=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2),GROUND_SEG+1,GROUND_SEG+1,THREE.RedFormat);
 depthTex.magFilter=depthTex.minFilter=THREE.LinearFilter;depthTex.needsUpdate=true;
 const seaU={uSeaD:{value:depthTex},uSeaN:{value:detailTex.ice},uSeaT:{value:0},uSeaIce:{value:0},uSeaBed:{value:new THREE.Color()},
@@ -806,7 +807,7 @@ function waterCoat(m){m.map=null;
   const sD=tD.sample(W.div(GROUND_SIZE).add(.5).mul(G/(G+1)).add(.5/(G+1))).r.mul(SEA.span).sub(SEA.above).toVar();
   const sN=tN.sample(W.mul(.011).add(S.vec2(T.mul(.006),0))).toVar(),sM=tN.sample(W.div(SEA.ice[1])).toVar();
   const sC=S.mix(S.mix(bed,A,S.smoothstep(0,SEA.at[0],sD)),B,S.smoothstep(SEA.at[0],SEA.at[1],sD));
-  const ring=S.fract(sD.mul(SEA.rings[0]).add(T.mul(SEA.rings[1])).add(sN.a.mul(1.7)));
+  const ring=S.fract(sD.mul(SEA.rings[0]).add(T.mul(SEA.rings[1])).add(S.sin(W.x.mul(.37).add(T.mul(.5))).mul(S.sin(W.y.mul(.31).sub(T.mul(.4)))).mul(SEA.wave)));
   const sW=S.max(S.smoothstep(SEA.foam*.6,SEA.foam,sD).oneMinus(),S.step(sN.b.add(.35).mul(SEA.rings[3]).oneMinus(),ring).mul(S.smoothstep(SEA.rings[2]*.3,SEA.rings[2],sD).oneMinus()).mul(S.step(SEA.foam,sD)));
   const sP=ice.mul(S.smoothstep(.36,.44,sM.a)).mul(S.max(S.smoothstep(SEA.ice[0]*.6,SEA.ice[0],sD).oneMinus(),S.step(1-SEA.ice[2],tN.sample(W.mul(.004).add(.3)).a.mul(1.25).sub(.1)))).toVar();
   n.colorNode=S.materialColor.mul(S.vec4(S.mix(S.mix(sC,S.vec3(.86,.92,.96).mul(sM.b.mul(.2).add(.9)),sP),S.vec3(1),sW.mul(sP.oneMinus())),1));
