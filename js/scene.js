@@ -304,7 +304,53 @@ const slabG=(()=>{const parts=[],cols=[],rs=mulberry(61);let y=0;
   for(const[x,z,r]of[[1.7,.5,.34],[-1.5,-.9,.28],[.6,1.5,.22]]){const b=new THREE.DodecahedronGeometry(r).toNonIndexed();b.scale(1.2,.7,1);b.translate(x,r*.4,z);parts.push(b);cols.push((py,ny)=>new THREE.Color().setScalar(ny>.4?1.15:.78))}
   const g=mergeGs(parts,cols);g.computeVertexNormals();return g})();
 const dryM=new THREE.MeshLambertMaterial({vertexColors:true});
-const SHARED_ARENA_GEOS=new Set([turnedPineG,trunkG,rockG,roundTreeG,cactusG,barrelG,slabG,...cragGs]);
+// Things on the rough ground beside the road that a car can hit (OBST, set out by buildObstacles with the scenery,
+// the same on every device since it follows from the track). A soft one is a bush, or a small cactus in a dry land:
+// a car goes through it, it bursts apart, and the car loses a little speed. A hard one is a boulder: it stops the
+// car like a wall does, throws it back a little, and a hard hit dents the car where it struck (js/cars.js). All are
+// whole again when a round starts. OBS: r is the size of each for a hit, slow the share of its speed a car keeps
+// through a soft one, every the metres of road per one (on average), bounce how hard a boulder throws back, dent how
+// a hit on one counts against a knock from a car; clear keeps the road by the grid free, `in` is how far from the
+// road the nearest may stand. Battle arenas have none.
+const OBS={soft:{r:.95,slow:.8,every:20},hard:{r:1.3,every:55,bounce:1.25,dent:1.6},clear:45,in:2.4,bank:3.4};
+const bushG=(()=>{const g=new THREE.IcosahedronGeometry(1,1);g.scale(1,.72,1);g.translate(0,.55,0);return g})();
+let OBST=[];const obstB=new Map(),obstM=new THREE.Matrix4(),obstZ=new THREE.Matrix4().makeScale(0,0,0);
+function buildObstacles(T,nearTrack,r){
+  OBST=[];obstB.clear();
+  if(typeof EL==='undefined'||!EL||EL.length!==T.n||(typeof ARENA!=='undefined'&&ARENA))return;
+  const q=new THREE.Quaternion(),eu=new THREE.Euler(),sv=new THREE.Vector3(),pv=new THREE.Vector3();
+  for(let i=OBS.clear;i<T.n-OBS.clear;i++)for(const s of[-1,1]){
+    if((s<0?EL:ER)[i]<2||CROSS[i]||BRIDGE[i])continue;
+    const u=r(),kind=u<SPACING/OBS.hard.every?'hard':u<SPACING/OBS.hard.every+SPACING/OBS.soft.every?'soft':'';if(!kind)continue;
+    const off=T.hw[i]+OBS.in+r()*(VERGE-OBS.in-OBS.bank),x=T.px[i]+T.nx[i]*s*off,z=T.pz[i]+T.nz[i]*s*off;
+    if(nearTrack(x,z,1.2)||OBST.some(o=>Math.hypot(o.x-x,o.z-z)<4.5))continue;
+    OBST.push({x,z,y:T.py[i]-.04,r:OBS[kind].r,hard:kind==='hard',alive:true,i,sc:.8+r()*.45,yaw:r()*6.28})}
+  for(const hard of[false,true]){const list=OBST.filter(o=>o.hard===hard);if(!list.length)continue;
+    const g=hard?rockG:TH.dry?cactusG:bushG,m=hard?rockMat(TH.rock):woodMat(TH.dry?TH.pine[0]:TH.pine[1],.36),im=new THREE.InstancedMesh(g,m,list.length);
+    list.forEach((o,k)=>{const sc=o.sc*(hard?.78:TH.dry?.3:1);q.setFromEuler(eu.set(hard?o.yaw:0,o.yaw,0));sv.set(sc,sc*(hard?.8:1),sc);
+      o.mx=new THREE.Matrix4().compose(pv.set(o.x,o.y+(hard?.45*sc:0),o.z),q,sv);o.im=im;o.k=k;im.setMatrixAt(k,o.mx)});
+    im.castShadow=im.receiveShadow=true;sceneryGroup.add(im)}
+  for(const o of OBST){const b=o.i>>4;if(!obstB.has(b))obstB.set(b,[]);obstB.get(b).push(o)}
+}
+function obstReset(){for(const o of OBST)if(!o.alive){o.alive=true;o.im.setMatrixAt(o.k,o.mx);o.im.instanceMatrix.needsUpdate=true}}
+// A car against the things beside the road. mode 2: the host's physics, all of it. 1: a guest's own car between the
+// host's messages, pushed off a boulder so it does not sink into it. 0: only what shows (a soft thing bursts).
+function obstHit(b,mode,at=b.idx){
+  if(!OBST.length||b.crate||b.falling||!b.alive)return;
+  const nb=(N>>4)+1,b0=(at|0)>>4;
+  for(let d=-1;d<=1;d++){const L=obstB.get(((b0+d)%nb+nb)%nb);if(!L)continue;
+    for(const o of L){if(!o.alive)continue;const dx=b.x-o.x,dz=b.z-o.z,R=o.r+(b.rr||1),d2=dx*dx+dz*dz;if(d2>=R*R||b.y-o.y>1.6)continue;
+      if(!o.hard){o.alive=false;o.im.setMatrixAt(o.k,obstZ);o.im.instanceMatrix.needsUpdate=true;
+        if(typeof burst==='function')burst(o.x,o.z,TH.snow?0xf4f7fa:TH.dry?TH.pine[0]:TH.pine[1],12,9,o.y+.8);
+        if(mode===2){b.vx*=OBS.soft.slow;b.vz*=OBS.soft.slow;if(typeof rumble==='function')rumble(b,.4,120);emit('snd',1,b.x,b.z,7)}
+        continue}
+      if(!mode)continue;
+      const dist=Math.sqrt(d2)||.01,nx=dx/dist,nz=dz/dist,vn=-(b.vx*nx+b.vz*nz);
+      b.x=o.x+nx*R;b.z=o.z+nz*R;
+      if(vn>0){b.vx+=nx*vn*OBS.hard.bounce;b.vz+=nz*vn*OBS.hard.bounce;
+        if(mode===2&&vn>6){bodyHit(b,o.x,o.z,vn*OBS.hard.dent);shake=Math.min(1,shake+vn/40);rumble(b,vn/25,160);emit('snd',1,b.x,b.z,vn);emit('sparks',b.x-nx*(b.rr||1),b.z-nz*(b.rr||1))}}}}
+}
+const SHARED_ARENA_GEOS=new Set([turnedPineG,trunkG,rockG,roundTreeG,cactusG,barrelG,slabG,bushG,...cragGs]);
 function disposeGroup(grp){
   for(const o of[...grp.children]){
     grp.remove(o);
@@ -467,6 +513,7 @@ function buildScenery(T){
     put(barrelG,dryM,spots.barrels,DRY.barrel,.04,()=>white);
     put(slabG,dryM,spots.slabs,DRY.slab,.08,k=>str[k%2]);
     put(tuftG,tuftM,spots.shrubs,[1.6,3],.03,()=>shrub)}
+  buildObstacles(T,nearTrack,mulberry(1213+(T.seed||0)*23)); // bushes and boulders a car can hit
   themeDecor(T); // lamps, snow banks and the like for the current theme (js/theme.js)
 }
 // The stepped birch-plywood valley, the cerulean water plane and the gradient sky dome.

@@ -211,8 +211,18 @@ function unwreck(m){if(!m.wreck)return;m.wreck=null;m.rig.position.y=0;for(const
 function bodyHit(b,px,pz,hard){
   if(b.crate||!b.mesh||!b.mesh.panels)return;
   const dx=px-b.x,dz=pz-b.z,s=Math.sin(b.h),c=Math.cos(b.h);
-  b.hitA=Math.atan2(dx*c-dz*s,dx*s+dz*c);b.hitK=clamp((hard-7)/22,0,.45);if(b.hitK>.02)b.hits=(b.hits|0)+1;
+  b.hitA=Math.atan2(dx*c-dz*s,dx*s+dz*c);b.hitK=clamp((hard-7)/22,0,.45);if(b.hitK>.02){b.hits=(b.hits|0)+1;hurtAdd(b,b.hitA,b.hitK)}
 }
+// Damage is felt a little (HURT). The car itself counts what the picture of it shows (dentCar): how hurt its engine
+// is (hurtE) and how much each side has taken (hurtL, hurtR). An engine that smokes loses up to HURT.top of its top
+// speed as it gets worse, and a side with bent wheels pulls the steering that way by HURT.pull of full lock. Never
+// enough to decide a round alone. A guest counts the same from the knocks the host reports, for its own car.
+const HURT={top:.07,pull:.03};
+function hurtAdd(b,a,k){if(k<DMG.tap)return;const z=dmgZone(a);
+  if(z==='front')b.hurtE=Math.min(1,(b.hurtE||0)+k);else if(z==='left'){b.hurtL=(b.hurtL||0)+k;b.hurtE=Math.min(1,(b.hurtE||0)+k*DMG.side)}else if(z==='right'){b.hurtR=(b.hurtR||0)+k;b.hurtE=Math.min(1,(b.hurtE||0)+k*DMG.side)}}
+const hurtTop=b=>1-HURT.top*clamp(((b.hurtE||0)-DMG.smoke)/(1-DMG.smoke),0,1),
+  hurtPull=b=>HURT.pull*(((b.hurtR||0)>=DMG.bend?1:0)-((b.hurtL||0)>=DMG.bend?1:0));
+function hurtReset(b){b.hurtE=b.hurtL=b.hurtR=0}
 // ================= car previews =================
 // A second small renderer draws the real car models: a turntable on each lobby card, and a still thumbnail for the race chips.
 const PV={r:null,scene:new THREE.Scene(),cam:new THREE.PerspectiveCamera(28,1.6,1,80),cars:{},spin:[0,0,0,0],pop:[0,0,0,0],last:[-1,-1,-1,-1],thumbs:{}};

@@ -1354,6 +1354,57 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('damage is felt a little: a smoking engine loses some top speed, bent wheels pull to their side, and a fresh car has neither', async () => {
+    const page = await race('classic', [0], 'practice');
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const c = cars[0], out = { H: HURT };
+      // on the straight, flat out with the wheel let go: where the car ends up to its own right after two seconds, and how fast
+      const run = () => { const i = 60; c.x = PX[i]; c.z = PZ[i]; c.y = c.gy = PY[i]; c.idx = i; c.h = Math.atan2(TX[i], TZ[i]); c.vx = TX[i] * 20; c.vz = TZ[i] * 20; c.w = 0; c.steer = 0; c.falling = false; c.alive = true;
+        const rx = Math.cos(c.h), rz = -Math.sin(c.h), x0 = c.x, z0 = c.z; for (let k = 0; k < 480; k++) { drive(c, { steer: 0, thr: 1, hb: false }, STEP); track(c, STEP); } return { side: (c.x - x0) * rx + (c.z - z0) * rz, v: Math.hypot(c.vx, c.vz) }; };
+      hurtReset(c); out.fresh = run(); out.top0 = hurtTop(c);
+      hurtReset(c); bodyHit(c, c.x + Math.cos(c.h) * 1.2, c.z - Math.sin(c.h) * 1.2, 30); out.zone = dmgZone(c.hitA); out.pull = hurtPull(c); out.right = run();
+      hurtReset(c); bodyHit(c, c.x - Math.cos(c.h) * 1.2, c.z + Math.sin(c.h) * 1.2, 30); out.left = run();
+      hurtReset(c); c.hurtE = 1; out.top1 = hurtTop(c); c.hurtE = DMG.smoke; out.topSmoke = hurtTop(c);
+      hurtReset(c); bodyHit(c, c.x - Math.sin(c.h) * 2.4, c.z - Math.cos(c.h) * 2.4, 40); out.rear = [c.hurtE, hurtPull(c)];
+      resetLook(c); out.reset = [c.hurtE, c.hurtL, c.hurtR];
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(Math.abs(r.fresh.side) < .3 && r.top0 === 1, `a whole car runs straight (${r.fresh.side.toFixed(2)} m)`);
+    assert.ok(r.zone === 'right' && r.pull > 0 && r.right.side > r.fresh.side + 1, `bent wheels on the right pull the car to the right (${r.right.side.toFixed(1)} m in two seconds)`);
+    assert.ok(r.left.side < r.fresh.side - 1, `and on the left to the left (${r.left.side.toFixed(1)} m)`);
+    assert.ok(r.right.side < 12, 'not so much that it cannot be held');
+    assert.ok(Math.abs(r.top1 - (1 - r.H.top)) < 1e-9 && r.topSmoke === 1 && r.H.top <= .1, 'an engine at its worst loses a little top speed, one that only just smokes none');
+    assert.deepEqual(r.rear, [0, 0], 'a knock on the tail hurts neither'); assert.deepEqual(r.reset, [0, 0, 0]);
+    await page.close();
+  });
+
+  test('things beside the road can be hit: a car goes through a bush, which bursts and costs it speed; a boulder stops it and dents it; a new round puts the bushes back', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const c = cars[0], soft = OBST.find(o => !o.hard), hard = OBST.find(o => o.hard), out = { n: OBST.length, soft: OBST.filter(o => !o.hard).length, hard: OBST.filter(o => o.hard).length };
+      out.onVerge = OBST.every(o => { const lat = Math.abs((o.x - PX[o.i]) * NX[o.i] + (o.z - PZ[o.i]) * NZ[o.i]); return lat > HW[o.i] + 2 && lat < HW[o.i] + VERGE - 2 && (lat > 0) && o.i >= OBS.clear; });
+      // drive at o from the road side, along the road's normal
+      const ram = (o, v) => { const s = Math.sign((o.x - PX[o.i]) * NX[o.i] + (o.z - PZ[o.i]) * NZ[o.i]), nx = NX[o.i] * s, nz = NZ[o.i] * s; c.x = o.x - nx * 3.2; c.z = o.z - nz * 3.2; c.idx = o.i; c.y = c.gy = PY[o.i]; c.vy = 0; c.h = Math.atan2(nx, nz); c.vx = nx * v; c.vz = nz * v; c.falling = false; c.alive = true;
+        let min = 1e9; for (let k = 0; k < 120; k++) { track(c, STEP); min = Math.min(min, Math.hypot(c.x - o.x, c.z - o.z)); } return { min, v: c.vx * nx + c.vz * nz }; };
+      const h0 = c.hits | 0;
+      out.bush = ram(soft, 14); out.bushGone = !soft.alive; out.bushHits = (c.hits | 0) - h0;
+      out.rock = ram(hard, 14); out.rockThere = hard.alive; out.rockHits = (c.hits | 0) - h0; out.zone = dmgZone(c.hitA); out.R = hard.r + c.rr;
+      startRound(0); out.back = soft.alive;
+      setTheme('desert/day/clear'); out.desert = OBST.length;
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.soft >= 8 && r.hard >= 3 && r.onVerge, `bushes and boulders stand on the rough ground, clear of the grid (${r.soft} and ${r.hard})`);
+    assert.ok(r.bushGone && r.bush.min < 1 && r.bush.v > 8 && r.bush.v < 14 * .9 && r.bushHits === 0, `a car goes through a bush, slower, without a dent (${r.bush.v.toFixed(1)} m/s)`);
+    assert.ok(r.rockThere && r.rock.min > r.R - .05 && r.rock.v < 1, `a boulder stops it (${r.rock.min.toFixed(2)} m, ${r.rock.v.toFixed(1)} m/s)`);
+    assert.ok(r.rockHits === 1 && r.zone === 'front', 'and dents its nose');
+    assert.ok(r.back, 'a new round puts the bush back'); assert.ok(r.desert > 8, 'the desert has its own');
+    await page.close();
+  });
+
   test('an open edge has a glowing rim and a strip of grit that slows a car; walls, land edges and crossroads have neither', async () => {
     const page = await race('classic', [0]);
     const r = await page.evaluate(() => {

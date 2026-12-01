@@ -31,6 +31,8 @@ const detailTex=(()=>{
   const sst=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
   // broken stone: cells across the picture, each a block; returns how far a pixel is from the joint between two blocks, and its block's own number
   const cells=(G,s,sx=1,sy=1)=>{const C=N/G,sites=[];for(let j=0;j<G;j++)for(let i=0;i<G;i++)sites.push([(i+.15+.7*h2(i,j,s))*C,(j+.15+.7*h2(i,j,s+1))*C,h2(i,j,s+2)]);
+    if(G>5)return(x,y)=>{let d1=1e9,d2=1e9,id=0;const ci=Math.floor(x/C),cj=Math.floor(y/C); // many cells: only those near the pixel can hold its two nearest
+      for(let b=-2;b<=2;b++)for(let a=-2;a<=2;a++){const q=sites[((cj+b)%G+G)%G*G+((ci+a)%G+G)%G];let dx=Math.abs(x-q[0]),dy=Math.abs(y-q[1]);if(dx>N/2)dx=N-dx;if(dy>N/2)dy=N-dy;const d=Math.sqrt(dx*dx*sx+dy*dy*sy);if(d<d1){d2=d1;d1=d;id=q[2]}else if(d<d2)d2=d}return[d2-d1,id]};
     return(x,y)=>{let d1=1e9,d2=1e9,id=0;for(const q of sites){let dx=Math.abs(x-q[0]),dy=Math.abs(y-q[1]);if(dx>N/2)dx=N-dx;if(dy>N/2)dy=N-dy;const d=Math.sqrt(dx*dx*sx+dy*dy*sy);if(d<d1){d2=d1;d1=d;id=q[2]}else if(d<d2)d2=d}return[d2-d1,id]}};
   // a picture: fn gives [tint, height] for every pixel; `after` may draw on top (m: tints, h: heights)
   const make=(name,fn,after)=>{const m=new Float32Array(N*N),h=new Float32Array(N*N),data=new Uint8Array(N*N*4),q=v=>Math.max(0,Math.min(255,Math.round(v*255)));

@@ -129,6 +129,7 @@ function sync(dt){
   for(const c of cars.concat(crates)){
     const m=c.mesh,r=m.root;if(m.sil)showSil(m,r.visible&&state!=='lobby'&&c.alive&&!c.falling&&!c.crashed);if(!r.visible)continue;
     r.position.set(c.x,c.y,c.z);
+    if(c.spec&&state==='race')obstHit(c,0); // a bush a car has gone through bursts on every device
     if(m.panels&&(c.hits|0)!==m.hits){if((c.hits|0)>m.hits&&!c.crashed)dentCar(m,c.hitA||0,c.hitK||0);m.hits=c.hits|0} // crumple after a hard knock
     if(c.crashed){
       const k=Math.min(1,c.crashT/.14),sq=Math.sin(k*Math.PI*.5);

@@ -569,7 +569,7 @@ function netSnap(m){
     const ox=c.x,oz=c.z,fell=c.falling,wreck=c.crashed,item=ITEMKEYS[a[15]-1]||null,alive=!!(a[7]&1);
     c.x=a[0];c.y=a[1];c.z=a[2];c.h=a[3];c.vx=a[4];c.vz=a[5];c.w=a[6];c.falling=!!(a[7]&2);c.off=!!(a[7]&4);c.crashed=!!(a[7]&8);c.overRoad=!!(a[7]&32);
     c.steer=a[8];c.vr=a[9];c.vf=a[10];c.slip=Math.abs(a[9]);c.charge=a[11];c.boostT=a[12];c.shieldT=a[13];c.slickT=a[14];c.left=a[17];c.idx=wrapI(a[18]);if(!c.falling&&!c.crashed)c.gy=surfY(c.idx,c.x,c.z);
-    c.ammo=a[21];c.springT=a[22];c.vy=a[23];if(a.length>=27){c.hitA=a[24];c.hitK=a[25];c.hits=a[26]}
+    c.ammo=a[21];c.springT=a[22];c.vy=a[23];if(a.length>=27){const h0=c.hits|0;c.hitA=a[24];c.hitK=a[25];c.hits=a[26];if((c.hits|0)>h0)hurtAdd(c,c.hitA,c.hitK)}
     if(a.length>=29)c.knockT=a[28];
     if(a.length>=31){c.flameT=a[29];c.blindT=a[30]}
     if(a.length>=33){c.leanR=a[31];c.leanF=a[32]}
@@ -674,6 +674,7 @@ function netGlide(c,dt){
   if(bar&&Math.abs(lat)>lim&&y0-sy<2){const sg=Math.sign(lat),push=Math.abs(lat)-lim;
     c.x-=NX[i]*sg*push;c.z-=NZ[i]*sg*push;
     const vn=(c.vx*NX[i]+c.vz*NZ[i])*sg;if(vn>0){c.vx-=NX[i]*sg*vn*1.35;c.vz-=NZ[i]*sg*vn*1.35}}
+  if(!air&&c.rough)obstHit(c,1);
   const g=airG();
   if(!air){const vr=clamp((sy-y0)/dt,-40,40);if(sy<y0-1e-4&&vr<c.vy-g*dt){c.vy-=g*dt;c.y=y0+c.vy*dt}else{c.y=sy;c.vy=vr}}
   else{c.vy-=g*dt;c.y+=c.vy*dt;if(c.y<=sy){c.y=sy;c.vy=(c.vx*TX[i]+c.vz*TZ[i])*slopeAt(i)}}
