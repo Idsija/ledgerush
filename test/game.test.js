@@ -1602,7 +1602,7 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('open land: a car on it keeps at most half its top speed, trees and rocks stop it, a cactus bursts, and water ends the round for it', async () => {
+  test('open land: a car on it keeps at most half its top speed, rocks and, below the speed that knocks one over, trees stop it, a cactus bursts, and water ends the round for it', async () => {
     const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
@@ -1616,7 +1616,7 @@ test.describe('browser', { skip }, () => {
       out.cruise = { v: Math.hypot(c.vx, c.vz), land: land / n, fell: c.falling };
       // into a tree
       const tree = OBST.filter(o => o.scenery && o.hard && o.r < 1.2 && !OBST.some(q => q !== o && Math.hypot(q.x - o.x, q.z - o.z) < q.r + 9)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
-      put(tree.x - 5, tree.z, 1, 0, 14); const h0 = c.hits | 0; let min = 1e9; for (let t = 0; t < 1; t += STEP) { c.idx = nearest(c.x, c.z, c.idx, 25); obstHit(c, 2); c.x += c.vx * STEP; c.z += c.vz * STEP; min = Math.min(min, Math.hypot(c.x - tree.x, c.z - tree.z)); }
+      put(tree.x - 5, tree.z, 1, 0, 9); const h0 = c.hits | 0; let min = 1e9; for (let t = 0; t < 1; t += STEP) { c.idx = nearest(c.x, c.z, c.idx, 25); obstHit(c, 2); c.x += c.vx * STEP; c.z += c.vz * STEP; min = Math.min(min, Math.hypot(c.x - tree.x, c.z - tree.z)); }
       out.tree = { min, R: tree.r + c.rr, hits: (c.hits | 0) - h0, v: c.vx };
       // into the water
       let w = null; for (let i = 0; i < N && !w; i += 5) for (const s of [-1, 1]) for (let d = 14; d < 80 && !w; d += 4) { const x = PX[i] + NX[i] * s * (HW[i] + d), z = PZ[i] + NZ[i] * s * (HW[i] + d); if (landY(x, z) < waterLevel() - .4 && landY(x - NX[i] * s * 8, z - NZ[i] * s * 8) > waterLevel() + .2 && !BRIDGE[i]) w = [x - NX[i] * s * 8, z - NZ[i] * s * 8, NX[i] * s, NZ[i] * s]; }
