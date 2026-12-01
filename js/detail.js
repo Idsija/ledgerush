@@ -14,7 +14,7 @@
 // DETAIL.calm: how much of all that a surface actually shows, as [tone, relief] between 0 (a flat painted colour)
 // and 1 (the full picture): the land and the rock are kept quiet, so the picture reads as shapes and colour; a road
 // keeps more, because its surface passing under the car is what shows speed.
-const DETAIL={px:256,calm:{land:[.4,.4],road:[.5,.5],rock:[.3,.3]},
+const DETAIL={px:256,calm:{land:[.25,.2],road:[.3,.18],rock:[.25,.2]},
   asphalt:{tile:6.5,bump:.55,shine:.012,gloss:.07,patch:.22,tint:[0,0,0]},
   grass:{tile:9,bump:1,shine:0,gloss:.02,patch:.35,tint:[.13,.02,-.12]},
   sand:{tile:15,bump:.9,shine:.01,gloss:.05,patch:.25,tint:[.06,0,-.08]},

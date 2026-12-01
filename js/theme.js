@@ -7,7 +7,7 @@ const THEMES={
   day:{name:'Day',road:'gravel',strata:[0xa58d6c,0x8a7359],
     sky:[0xf6dcb4,0xcfdde2,0x7fb0d2],fog:0xf0d6ae,fogK:1.05,
     hemi:[0xfff0dc,0x8a6238,.64],sun:[0xffd9a0,1.46],rim:.3,
-    ground:[0xc4a46b,0x6b965a,0x7aa664,0x90ba76],water:[0xffffff,0xc6ecff,70],cloud:[0xfaf2e2,.72],
+    ground:[0xc99a5c,0x5c9c4a,0x6cae54,0x84c062],water:[0xffffff,0xc6ecff,70],cloud:[0xfaf2e2,.72],
     pine:[0x2a5a38,0x356c42,0x224c30,0x1e4028],trunk:0xd8ae78,rock:0xa49b8c,roof:0x2d333b,window:0xf7ecd4},
   night:{name:'Night',road:'gravel',strata:[0x3b4652,0x303a45],
     sky:[0x1d2a4a,0x111a33,0x050913],fog:0x0e1426,fogK:.78,
@@ -208,7 +208,7 @@ function themeDecor(T){
 // the sky light and the light off the ground (`shade`) lean violet and are turned down (`fill`), the sun leans peach
 // (`light`) and is turned up (`sun`). k: how far a look's own colours move toward these; fog: how far the haze does.
 const MOOD={
-  day:{shade:[0xb4abff,0x6a48d8],light:0xffc8a8,k:.7,fill:.84,sun:1.5,rim:.4,fog:.1},
+  day:{shade:[0xa89cff,0x5a34e0],light:0xffbe90,k:.8,fill:.8,sun:1.5,rim:.4,fog:.12},
   snow:{shade:[0xa9a4ff,0x7a6ae0],light:0xffd2b8,k:.45,fill:.95,sun:1.2,rim:.7,fog:.1},
   rain:{shade:[0x8a90d8,0x5a52a8],light:0xe2e2f0,k:.3,fill:1,sun:1,rim:1,fog:.08},
   night:{shade:[0x5a50ff,0x2f10c0],light:0x8f9cff,k:.4,fill:.95,sun:1.25,rim:1,fog:.1}};
