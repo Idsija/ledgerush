@@ -1,6 +1,11 @@
 // Ledge Rush · Renderer, 3-point lighting, Scandinavian Wooden Playset terrain & scenery.
 // ================= renderer & scene =================
-const renderer=new THREE.WebGLRenderer({antialias:true});
+// What the picture costs. LITE: a phone or tablet (a coarse pointer) gets the lighter picture. QUALITY.shadow: the
+// side of the shadow map, full and lite; at two device pixels per pixel the edges are fine enough without smoothing,
+// so antialiasing is on only below that. The Glow look leaves out its tilt blur, grain and contact shade when lite
+// (js/render.js).
+const LITE=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,QUALITY={shadow:[2048,1024],smoothBelow:2};
+const renderer=new THREE.WebGLRenderer({antialias:(window.devicePixelRatio||1)<QUALITY.smoothBelow});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.outputEncoding=THREE.sRGBEncoding;
@@ -13,7 +18,7 @@ const camera=new THREE.PerspectiveCamera(CAM.fov,1,20,1400);
 const hemi=new THREE.HemisphereLight(srgb(0xeef6ff),srgb(0x7c5e3c),.72);scene.add(hemi);
 const sun=new THREE.DirectionalLight(srgb(0xffe8c2),1.32);
 // a computer gets a 4096 shadow map, so shadows stay crisp when the view pulls far back; phones and tablets keep 2048
-const SHADOW_PX=renderer.capabilities.maxTextureSize>=4096&&!(typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches)?4096:2048;
+const SHADOW_PX=Math.min(renderer.capabilities.maxTextureSize,QUALITY.shadow[LITE?1:0]);
 sun.castShadow=true;sun.shadow.mapSize.set(SHADOW_PX,SHADOW_PX);
 Object.assign(sun.shadow.camera,{left:-85,right:85,top:85,bottom:-85,near:1,far:290});
 sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;scene.add(sun,sun.target);
