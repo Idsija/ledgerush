@@ -11,7 +11,10 @@
 // up (`tint` colours those patches: grass goes from fresh to dry). It needs WebGL 2; without it the surfaces stay flat.
 // Numbers in DETAIL: tile is how many metres one repeat covers, bump how strong the relief is, shine and gloss how
 // much a surface mirrors the sun (flat and by height), patch how strong the broad patches are.
-const DETAIL={px:256,
+// DETAIL.calm: how much of all that a surface actually shows, as [tone, relief] between 0 (a flat painted colour)
+// and 1 (the full picture): the land and the rock are kept quiet, so the picture reads as shapes and colour; a road
+// keeps more, because its surface passing under the car is what shows speed.
+const DETAIL={px:256,calm:{land:[.4,.4],road:[.5,.5],rock:[.3,.3]},
   asphalt:{tile:6.5,bump:.55,shine:.012,gloss:.07,patch:.22,tint:[0,0,0]},
   grass:{tile:9,bump:1,shine:0,gloss:.02,patch:.35,tint:[.13,.02,-.12]},
   sand:{tile:15,bump:.9,shine:.01,gloss:.05,patch:.25,tint:[.06,0,-.08]},
@@ -76,9 +79,9 @@ const detailTex=(()=>{
 // The uniforms of one coated surface: which pictures, and the numbers of the `top` one. setDetail swaps the top
 // picture of a surface (the land is grass, sand or snow by the look, js/theme.js).
 function detailUniforms(top,road){const R=DETAIL.rock,u={uDetTop:{value:null},uDetSide:{value:detailTex.rock},uDetP:{value:new THREE.Vector4()},uDetS:{value:new THREE.Vector4()},uDetC:{value:new THREE.Vector3()},
-    uDetR:{value:new THREE.Vector3(R.tile,R.bump,road?1:0)},uDetRC:{value:new THREE.Vector3(...R.tint)}};
-  setDetail(u,top);return u}
-function setDetail(u,top,shineK=1){const D=DETAIL[top];u.uDetTop.value=detailTex[top];u.uDetP.value.set(D.tile,D.bump,D.patch,0);u.uDetC.value.set(...D.tint);
+    uDetR:{value:new THREE.Vector3(R.tile,R.bump*DETAIL.calm.rock[1],road?1:0)},uDetRC:{value:new THREE.Vector3(...R.tint)},uDetK:{value:DETAIL.calm.rock[0]}};
+  u.uDetP.calm=DETAIL.calm[road?'road':top==='rock'?'rock':'land'];setDetail(u,top);return u}
+function setDetail(u,top,shineK=1){const D=DETAIL[top],calm=u.uDetP.calm;u.uDetTop.value=detailTex[top];u.uDetP.value.set(D.tile,D.bump*calm[1],D.patch,calm[0]);u.uDetC.value.set(...D.tint);
   u.uDetS.value.set(D.shine*shineK,D.gloss*shineK,DETAIL.rock.shine,DETAIL.rock.gloss)}
 const detailOK=()=>renderer.capabilities.isWebGL2;
 // Coat a Phong material. On a road (uDetR.z) the surface goes only on the deck (the faces its mesh marks with aDeck):
@@ -94,7 +97,7 @@ function detailCoat(m,u,key){
   vDetW=(modelMatrix*vec4(transformed,1.)).xyz;vDetN=mat3(modelMatrix)*objectNormal;
 #endif`);
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-uniform sampler2D uDetTop,uDetSide;uniform vec4 uDetP,uDetS;uniform vec3 uDetR,uDetC,uDetRC;varying vec3 vDetW,vDetN;${road?'varying float vDeck;':''}`)
+uniform sampler2D uDetTop,uDetSide;uniform vec4 uDetP,uDetS;uniform vec3 uDetR,uDetC,uDetRC;uniform float uDetK;varying vec3 vDetW,vDetN;${road?'varying float vDeck;':''}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
 vec3 dN=normalize(vDetN);float dUp=smoothstep(.55,.85,abs(dN.y)),dSteep=(1.-dUp)*(1.-uDetR.z),dWx=abs(dN.x)/(abs(dN.x)+abs(dN.z)+1e-4);
 vec2 dUv=vDetW.xz/uDetP.x;
@@ -104,7 +107,7 @@ vec3 dCol=mix(dTop.b*2.*(1.+dBroad*uDetP.z)*(1.+(dMid.b-.5)*1.1)*(1.+uDetC*dBroa
 float dK=${road?'mix(.2,1.,vDeck)*dUp':'1.'};
 // which way the fine surface slopes, in the world: the top picture lies along x and z, the rock stands along y
 vec3 dTilt=mix(uDetP.y*vec3(dTop.r-.5,0.,dTop.g-.5),uDetR.y*vec3((dSa.r-.5)*(1.-dWx),dSide.g-.5,(dSb.r-.5)*dWx),dSteep)*2.*dK;
-diffuseColor.rgb*=mix(vec3(1.),dCol,dK);`)
+diffuseColor.rgb*=mix(vec3(1.),dCol,dK*mix(uDetP.w,uDetK,dSteep));`)
       .replace('#include <specularmap_fragment>',`#include <specularmap_fragment>
 specularStrength=mix(uDetS.x+uDetS.y*dH,uDetS.z+uDetS.w*dH,dSteep)*dK;`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>

@@ -31,19 +31,22 @@ function canvasTex(size,draw,nearest,isLinear){
   return t;
 }
 const rnd=mulberry(7);
+// TEX: how strongly the small hand-made pictures below are drawn on their pale ground (1: as first drawn). Low,
+// so paint, land and wood read as clean colour with only a breath of texture.
+const TEX={paper:.3,wood:.6,grass:.3,grain:.5};
 // subtle fine lacquer/wood grain for cars, pines and cabins
 const paperTex=canvasTex(128,(g,S)=>{
   g.fillStyle='#f7f5f0';g.fillRect(0,0,S,S);
-  for(let y=0;y<S;y+=2){g.fillStyle=`rgba(60,40,20,${.018+Math.abs(Math.sin(y*.12))*.025})`;g.fillRect(0,y,S,1)}
-  for(let k=0;k<420;k++){const v=rnd()<.5?0:255;g.fillStyle=`rgba(${v},${v},${v},${.016+rnd()*.022})`;g.fillRect(rnd()*S|0,rnd()*S|0,2+(rnd()*4|0),1)}
+  for(let y=0;y<S;y+=2){g.fillStyle=`rgba(60,40,20,${(.018+Math.abs(Math.sin(y*.12))*.025)*TEX.paper})`;g.fillRect(0,y,S,1)}
+  for(let k=0;k<420;k++){const v=rnd()<.5?0:255;g.fillStyle=`rgba(${v},${v},${v},${(.016+rnd()*.022)*TEX.paper})`;g.fillRect(rnd()*S|0,rnd()*S|0,2+(rnd()*4|0),1)}
 });
 const woodTex=canvasTex(256,(g,S)=>{
   g.fillStyle='#f5efe4';g.fillRect(0,0,S,S);
   for(let y=0;y<S;y+=2){
     const w=Math.abs(Math.sin(y*.055)+Math.sin(y*.14+1.2)*.5);
-    g.fillStyle=`rgba(92,56,22,${.05+w*.07})`;g.fillRect(0,y,S,1.5);
+    g.fillStyle=`rgba(92,56,22,${(.05+w*.07)*TEX.wood})`;g.fillRect(0,y,S,1.5);
   }
-  for(let k=0;k<360;k++){g.fillStyle=`rgba(85,50,18,${.04+rnd()*.08})`;g.fillRect(rnd()*S,rnd()*S,10+rnd()*24,1.2)}
+  for(let k=0;k<360;k++){g.fillStyle=`rgba(85,50,18,${(.04+rnd()*.08)*TEX.wood})`;g.fillRect(rnd()*S,rnd()*S,10+rnd()*24,1.2)}
 });
 woodTex.anisotropy=4;
 const mats={};
@@ -97,8 +100,8 @@ function bx(w,h,d,color,x,y,z,parent,mat){const m=new THREE.Mesh(new THREE.BoxGe
 // Scandinavian Wooden Playset textures: stepped birch-ply meadow, glossy cerulean toy river, dark ash road grain
 const grassTex=canvasTex(256,(g,S)=>{
   g.fillStyle='#f4f5f0';g.fillRect(0,0,S,S);
-  for(let y=0;y<S;y+=3){g.fillStyle=`rgba(42,30,18,${.02+Math.abs(Math.sin(y*.09))*.028})`;g.fillRect(0,y,S,1.5)}
-  for(let k=0;k<640;k++){const v=rnd()<.5?20:255;g.fillStyle=`rgba(${v},${v},${v},${.016+rnd()*.022})`;g.fillRect(rnd()*S|0,rnd()*S|0,2+(rnd()*4|0),1+(rnd()*2|0))}
+  for(let y=0;y<S;y+=3){g.fillStyle=`rgba(42,30,18,${(.02+Math.abs(Math.sin(y*.09))*.028)*TEX.grass})`;g.fillRect(0,y,S,1.5)}
+  for(let k=0;k<640;k++){const v=rnd()<.5?20:255;g.fillStyle=`rgba(${v},${v},${v},${(.016+rnd()*.022)*TEX.grass})`;g.fillRect(rnd()*S|0,rnd()*S|0,2+(rnd()*4|0),1+(rnd()*2|0))}
 });
 grassTex.anisotropy=4;grassTex.repeat.set(20,20);
 const waterTex=canvasTex(256,(g,S)=>{
@@ -114,8 +117,8 @@ const waterTex=canvasTex(256,(g,S)=>{
 waterTex.anisotropy=4;waterTex.repeat.set(16,16);
 const grain=canvasTex(128,(g,S)=>{
   g.fillStyle='#f3f4f5';g.fillRect(0,0,S,S);
-  for(let y=0;y<S;y+=2){g.fillStyle=`rgba(25,20,14,${.018+Math.abs(Math.sin(y*.15))*.024})`;g.fillRect(0,y,S,1)}
-  for(let k=0;k<720;k++){const v=rnd()<.5?25:255;g.fillStyle=`rgba(${v},${v},${v},${.016+rnd()*.02})`;g.fillRect(rnd()*S|0,rnd()*S|0,1+(rnd()*3|0),1)}
+  for(let y=0;y<S;y+=2){g.fillStyle=`rgba(25,20,14,${(.018+Math.abs(Math.sin(y*.15))*.024)*TEX.grain})`;g.fillRect(0,y,S,1)}
+  for(let k=0;k<720;k++){const v=rnd()<.5?25:255;g.fillStyle=`rgba(${v},${v},${v},${(.016+rnd()*.02)*TEX.grain})`;g.fillRect(rnd()*S|0,rnd()*S|0,1+(rnd()*3|0),1)}
 });
 grain.anisotropy=4;
 // a stack of three tyres, the top two painted: what stands along an open edge of the road (setupProps in js/game.js)
