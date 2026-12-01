@@ -22,6 +22,16 @@ const SHADOW_PX=Math.min(renderer.capabilities.maxTextureSize,QUALITY.shadow[LIT
 sun.castShadow=true;sun.shadow.mapSize.set(SHADOW_PX,SHADOW_PX);
 Object.assign(sun.shadow.camera,{left:-85,right:85,top:85,bottom:-85,near:1,far:290});
 sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;scene.add(sun,sun.target);
+// How a surface takes a lamp. Plain shading fades with the angle to the light, which leaves every slope a different
+// grey; here a face is either in the light or out of it, with a soft band between (LIGHT.band: from and to which
+// cosine of the angle), so the picture is made of clean lit and shaded planes and the shade colour of the look does
+// the rest. flat: how much of that replaces the plain fade (0: none); gain: full light on every lit face is brighter
+// overall, this evens it out. It is patched into three's own shading, for every Lambert and Phong material.
+const LIGHT={flat:.8,band:[-.08,.42],gain:.8};
+{const C=THREE.ShaderChunk,f=n=>n.toFixed(3);
+  C.common+=`\nfloat sunBand(float d){return mix(clamp(d,0.,1.),smoothstep(${f(LIGHT.band[0])},${f(LIGHT.band[1])},d)*${f(LIGHT.gain)},${f(LIGHT.flat)});}\n`;
+  C.lights_lambert_vertex=C.lights_lambert_vertex.split('saturate( dotNL )').join('sunBand( dotNL )');
+  C.lights_phong_pars_fragment=C.lights_phong_pars_fragment.replace('float dotNL = saturate( dot( geometry.normal, directLight.direction ) );','float dotNL = sunBand( dot( geometry.normal, directLight.direction ) );')}
 const rimLight=new THREE.DirectionalLight(srgb(0xb4d6f4),.36);rimLight.position.set(-90,50,-70);scene.add(rimLight);
 function canvasTex(size,draw,nearest,isLinear){
   const cv=document.createElement('canvas');cv.width=cv.height=size;draw(cv.getContext('2d'),size);
@@ -249,7 +259,16 @@ const turnedPineG=(()=>{
   return new THREE.LatheGeometry(pts,9);
 })();
 const trunkG=new THREE.CylinderGeometry(.48,.7,2.8,7);
-const rockG=new THREE.DodecahedronGeometry(1.75,0);
+// Rocks are soft: rounded lumps with smooth shading, not faceted blocks. ROCK.round is how finely a rock is divided
+// (2: 320 triangles), lump how far its surface swells in and out (a share of its size), crag the same for the crags.
+const ROCK={round:2,lump:.1,crag:.2};
+// smooth shading for loose triangles: every corner gets the average of the faces that meet at its place
+function smoothNormals(g){g.computeVertexNormals();const p=g.attributes.position,n=g.attributes.normal,sum=new Map(),key=i=>Math.round(p.getX(i)*500)+','+Math.round(p.getY(i)*500)+','+Math.round(p.getZ(i)*500);
+  for(let i=0;i<p.count;i++){const k=key(i),v=sum.get(k)||[0,0,0];v[0]+=n.getX(i);v[1]+=n.getY(i);v[2]+=n.getZ(i);sum.set(k,v)}
+  for(let i=0;i<p.count;i++){const v=sum.get(key(i)),l=Math.hypot(v[0],v[1],v[2])||1;n.setXYZ(i,v[0]/l,v[1]/l,v[2]/l)}return g}
+const rockG=(()=>{const g=new THREE.IcosahedronGeometry(1.75,ROCK.round),p=g.attributes.position;
+  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),d=1+ROCK.lump*(Math.sin(x*1.9+1)*Math.sin(y*2.3+2)*Math.sin(z*2.1+.5)*2+Math.sin((x-y+z)*1.3)*.6);p.setXYZ(i,x*d,y*d*.9,z*d)}
+  return smoothNormals(g)})();
 // Rock that stands up out of the land (buildScenery). A crag is a rough boulder about a metre across before it is
 // scaled, flat on its foot, darker low down and lighter on top; three shapes are made once. CRAGS says how they are
 // set out: clusters beside the road (one big crag with smaller ones round its foot), no nearer the road than `clear`
@@ -258,11 +277,11 @@ const rockG=new THREE.DodecahedronGeometry(1.75,0);
 // it never stands between the view and the cars. The skyline is a ring of far mountains seen through the haze.
 const CRAGS={clear:15,reach:78,size:[2.2,5.6],far:58,back:22,slope:.62,ring:[700,860]};
 const cragGs=[11,23,37].map(seed=>{
-  const g=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position,rt=mulberry(seed),ph=[rt()*6,rt()*6,rt()*6,rt()*6],col=new Float32Array(p.count*3);
-  const bump=(x,y,z)=>Math.sin(x*2.3+ph[0])*Math.sin(y*2.9+ph[1])*Math.sin(z*2.5+ph[2])*.34+Math.sin((x+y*.7-z)*4.3+ph[3])*.13;
+  const g=new THREE.IcosahedronGeometry(1,ROCK.round),p=g.attributes.position,rt=mulberry(seed),ph=[rt()*6,rt()*6,rt()*6,rt()*6],col=new Float32Array(p.count*3);
+  const bump=(x,y,z)=>(Math.sin(x*2.3+ph[0])*Math.sin(y*2.9+ph[1])*Math.sin(z*2.5+ph[2])*.34+Math.sin((x+y*.7-z)*4.3+ph[3])*.13)*ROCK.crag/.34;
   for(let i=0;i<p.count;i++){let x=p.getX(i),y=p.getY(i),z=p.getZ(i);const d=1+bump(x,y,z);x*=d*1.08;y=Math.max(-.32,y*d*.92);z*=d;p.setXYZ(i,x,y+.32,z)}
-  for(let f=0;f<p.count;f+=3){const y=(p.getY(f)+p.getY(f+1)+p.getY(f+2))/3,k=.66+.42*clamp(y/1.1,0,1)+(rt()-.5)*.12;for(let v=0;v<3;v++)col.fill(k,(f+v)*3,(f+v)*3+3)}
-  g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();return g});
+  for(let i=0;i<p.count;i++)col.fill(.7+.4*clamp(p.getY(i)/1.1,0,1),i*3,i*3+3); // darker low down, lighter on top, running smoothly
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));return smoothNormals(g)});
 // rock with its shade painted in: white, so the colour comes from each crag (instances) or each corner (peaks)
 let cragM=null;const cragMat=()=>cragM||(cragM=detailCoat(new THREE.MeshPhongMaterial({vertexColors:true,specular:srgb(0xffffff),shininess:14}),rockU,'rock'));
 const skylineMat=new THREE.MeshBasicMaterial({vertexColors:true,fog:false});
