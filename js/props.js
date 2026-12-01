@@ -116,6 +116,29 @@ function speedLine(c){
   l.m.position.set(c.x+fx*ahead-fz*side,c.y+.3+Math.random()*1.8,c.z+fz*ahead+fx*side);l.m.rotation.set(0,Math.atan2(fx,fz),0);
   Object.assign(l,{vx:c.vx*.45,vz:c.vz*.45,len:2.5+sp*.09,life:.22,max:.22});l.m.visible=true;
 }
+// Pieces of a broken thing (a fence, a sign, a stack of crates): boards that fly off the way they were hit, come down,
+// bounce, tumble to rest and are gone after a moment. One batch. CHIPS: how many at once, how long one lasts (seconds),
+// its weight, how much of its speed it keeps off the ground, and how fast it spins (turns a second, at most).
+const CHIPS={n:150,life:3.4,grav:27,bounce:.36,spin:9};
+const chipIM=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:srgb(0xffffff)}),CHIPS.n),chips=[];
+chipIM.frustumCulled=false;chipIM.castShadow=true;chipIM.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(chipIM);
+{const z=new THREE.Matrix4().makeScale(0,0,0),c=new THREE.Color(1,1,1);for(let k=0;k<CHIPS.n;k++){chipIM.setMatrixAt(k,z);chipIM.setColorAt(k,c);chips.push({life:0,k,col:new THREE.Color(),e:new THREE.Euler(),s:new THREE.Vector3()})}}
+let chipNext=0;
+// the boards of one thing at (x, y, z), thrown along (vx, vz): list holds [long, high, thick, colour, how many] per kind of board
+function scatter(x,y,z,vx,vz,list){const sp=Math.hypot(vx,vz),R=Math.random;
+  for(const[l,h,t,color,n]of list)for(let i=0;i<n;i++){const p=chips[chipNext=(chipNext+1)%chips.length],w=()=>(R()-.5)*CHIPS.spin;
+    p.col.setHex(color).convertSRGBToLinear();p.s.set(l,h,t);p.e.set(R()*6,R()*6,R()*6);
+    Object.assign(p,{x:x+(R()-.5)*1.4,y:y+.3+R()*1.1,z:z+(R()-.5)*1.4,vx:vx*(.5+R()*.6)+(R()-.5)*(4+sp*.3),vy:3+R()*5+sp*.22,vz:vz*(.5+R()*.6)+(R()-.5)*(4+sp*.3),wx:w(),wy:w(),wz:w(),floor:y+Math.min(l,h,t)*.5+.03,life:CHIPS.life*(.8+R()*.4),rest:false})}}
+function chipTick(dt){let any=false;
+  for(const p of chips){if(p.life<=0)continue;p.life-=dt;any=true;
+    if(p.life<=0){chipIM.setMatrixAt(p.k,puffM4.makeScale(0,0,0));continue}
+    if(!p.rest){p.vy-=CHIPS.grav*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.e.x+=p.wx*dt;p.e.y+=p.wy*dt;p.e.z+=p.wz*dt;
+      if(p.y<p.floor&&p.vy<0){p.y=p.floor;
+        if(p.vy<-3){p.vy*=-CHIPS.bounce;p.vx*=.6;p.vz*=.6;p.wx*=.5;p.wy*=.5;p.wz*=.5}
+        else{p.rest=true;p.e.x=0;p.e.z=Math.round(p.e.z/(Math.PI/2))*(Math.PI/2)}}} // lies flat
+    const k=Math.min(1,p.life/.4); // shrinks away at the end
+    chipIM.setMatrixAt(p.k,puffM4.compose(puffV.set(p.x,p.y,p.z),puffQ.setFromEuler(p.e),puffS.copy(p.s).multiplyScalar(k)));chipIM.setColorAt(p.k,p.col)}
+  if(any){chipIM.instanceMatrix.needsUpdate=true;chipIM.instanceColor.needsUpdate=true}}
 function burst(x,z,color,n,speed,y=1){for(let k=0;k<n;k++)puff(x,y,z,k%3?color:0xffffff,(Math.random()-.5)*speed,5+Math.random()*speed*.5,(Math.random()-.5)*speed,.5+Math.random()*.6,.25+Math.random()*.3,30)}
 // The call-out when a car takes a pickup: the item's name in big letters in its colour, right there on the road for a
 // moment, so everyone on the screen sees who got what. A few sprites are reused; each name is drawn once.
@@ -173,6 +196,7 @@ function updateFx(dt){
   for(const c of calls){if(c.t<=0)continue;c.t-=dt;if(c.t<=0){c.m.visible=false;continue}
     const k=1-c.t/GEM.call,s=(14+6*Math.min(1,k*5))*c.s;c.m.scale.set(s,s/4,1);c.m.position.y=c.y+k*2.5;if(c.car){c.m.position.x=c.car.x;c.m.position.z=c.car.z}c.m.material.opacity=Math.min(1,(1-k)*2.5)} // pops up, rises and fades
   for(const c of cables)if(c.t>0&&(c.t-=dt)<=0)c.m.visible=false;
+  chipTick(dt);
   {let any=false;const haze=scene.fog.color;
     for(const p of puffs){if(p.life<=0)continue;p.life-=dt;any=true;
       if(p.life<=0){puffIM.setMatrixAt(p.k,puffM4.makeScale(0,0,0));continue}

@@ -443,7 +443,20 @@ const dryM=new THREE.MeshLambertMaterial({vertexColors:true});
 // tree: a car that hits a tree faster than `fell` (m/s into it) knocks it over and keeps `keep` of its speed; slower, the
 // tree stops it as a boulder does. A blast fells the trees and bursts the soft things within `blast` of its reach. A tree
 // takes `time` seconds to go down and lies there, out of the way, until the next round.
-const OBS={soft:{r:.95,slow:.8,every:20},hard:{r:1.3,every:55,bounce:1.25,dent:1.6},tree:{fell:11,keep:.5,time:.9,blast:.85},clear:45,in:2.4,bank:3.4};
+// prop: something built that stands on the rough ground and breaks like a soft thing, its boards flying (scatter in
+// js/props.js): a stretch of fence along the road, a sign on a post, a stack of crates. One every `every` metres on
+// average; a car keeps `slow` of its speed through one. PROPS gives each its size for a hit and the boards it breaks
+// into: [long, high, thick, colour, how many].
+const OBS={soft:{r:.95,slow:.8,every:20},hard:{r:1.3,every:55,bounce:1.25,dent:1.6},prop:{slow:.86,every:26},tree:{fell:11,keep:.5,time:.9,blast:.85},clear:45,in:2.4,bank:3.4};
+const WOODS={post:0x9a6c44,rail:0xc99a62,crate:0xd2a25e,dark:0x8a5e3a,sign:0xf2c84a,arrow:0x2a2c33};
+const propG=(parts)=>{const ps=[],cs=[];for(const[w,h,d,x,y,z,color]of parts){const b=new THREE.BoxGeometry(w,h,d).toNonIndexed();b.translate(x,y,z);ps.push(b);const c=srgb(color),top=c.clone().multiplyScalar(1.12);cs.push((py,ny)=>ny>.5?top:c)}return mergeGs(ps,cs)};
+const PROPS=[
+  {name:'fence',r:1.5,turn:0,g:propG([[.16,1.05,.16,-1.5,.52,0,WOODS.post],[.16,1.05,.16,0,.52,0,WOODS.post],[.16,1.05,.16,1.5,.52,0,WOODS.post],[3.3,.14,.07,0,.86,.1,WOODS.rail],[3.3,.14,.07,0,.48,.1,WOODS.rail]]),
+    bits:[[1.05,.16,.16,WOODS.post,3],[1.6,.14,.07,WOODS.rail,4]]},
+  {name:'sign',r:.6,turn:Math.PI/2,g:propG([[.13,1.7,.13,0,.85,0,WOODS.post],[1.25,.7,.08,0,1.6,.09,WOODS.sign],[.7,.14,.02,0,1.6,.14,WOODS.arrow],[.14,.4,.02,.3,1.6,.14,WOODS.arrow]]),
+    bits:[[1.7,.13,.13,WOODS.post,1],[.62,.7,.08,WOODS.sign,2]]},
+  {name:'crates',r:1.05,turn:.4,g:propG([[.9,.9,.9,-.5,.45,0,WOODS.crate],[.9,.9,.9,.5,.45,.12,WOODS.crate],[.8,.8,.8,.05,1.3,.05,WOODS.crate],[.94,.1,.94,-.5,.45,0,WOODS.dark],[.94,.1,.94,.5,.45,.12,WOODS.dark],[.84,.1,.84,.05,1.3,.05,WOODS.dark]]),
+    bits:[[.85,.2,.06,WOODS.crate,12],[.85,.1,.06,WOODS.dark,5]]}];
 const bushG=leafBall(1,.55,.72,26,3);
 let OBST=[];const obstKey=(x,z)=>(Math.floor(x/24)+64)*128+Math.floor(z/24)+64,obstB=new Map(),obstM=new THREE.Matrix4(),obstZ=new THREE.Matrix4().makeScale(0,0,0);
 function buildObstacles(T,nearTrack,r){
@@ -454,11 +467,16 @@ function buildObstacles(T,nearTrack,r){
   const q=new THREE.Quaternion(),eu=new THREE.Euler(),sv=new THREE.Vector3(),pv=new THREE.Vector3();
   for(let i=OBS.clear;i<T.n-OBS.clear;i++)for(const s of[-1,1]){
     if((s<0?EL:ER)[i]<2||CROSS[i]||BRIDGE[i])continue;
-    const u=r(),kind=u<SPACING/OBS.hard.every?'hard':u<SPACING/OBS.hard.every+SPACING/OBS.soft.every?'soft':'';if(!kind)continue;
+    const u=r(),pH=SPACING/OBS.hard.every,pS=pH+SPACING/OBS.soft.every,kind=u<pH?'hard':u<pS?'soft':u<pS+SPACING/OBS.prop.every?'prop':'';if(!kind)continue;
+    const prop=kind==='prop'?Math.floor(r()*PROPS.length):undefined;
     const off=T.hw[i]+OBS.in+r()*(VERGE-OBS.in-OBS.bank),x=T.px[i]+T.nx[i]*s*off,z=T.pz[i]+T.nz[i]*s*off;
     if(nearTrack(x,z,1.2)||OBST.some(o=>!o.scenery&&Math.hypot(o.x-x,o.z-z)<4.5))continue;
-    OBST.push({x,z,y:T.py[i]-.04,r:OBS[kind].r,hard:kind==='hard',alive:true,i,sc:.8+r()*.45,yaw:r()*6.28})}
-  for(const hard of[false,true]){const list=OBST.filter(o=>o.hard===hard&&!o.scenery);if(!list.length)continue;
+    OBST.push({x,z,y:T.py[i]-.04,r:prop===undefined?OBS[kind].r:PROPS[prop].r,hard:kind==='hard',alive:true,i,sc:.8+r()*.45,yaw:prop===undefined?r()*6.28:Math.atan2(T.nx[i],T.nz[i])+PROPS[prop].turn+(r()-.5)*.24,prop})}
+  PROPS.forEach((P,n)=>{const list=OBST.filter(o=>o.prop===n);if(!list.length)return; // what is built: one mesh per kind
+    const im=new THREE.InstancedMesh(P.g,dryM,list.length);
+    list.forEach((o,k)=>{q.setFromEuler(eu.set(0,o.yaw,0));o.mx=new THREE.Matrix4().compose(pv.set(o.x,o.y,o.z),q,sv.set(1,1,1));o.im=im;o.k=k;im.setMatrixAt(k,o.mx)});
+    im.castShadow=im.receiveShadow=true;sceneryGroup.add(im)});
+  for(const hard of[false,true]){const list=OBST.filter(o=>o.hard===hard&&!o.scenery&&o.prop===undefined);if(!list.length)continue;
     const g=hard?rockG:TH.dry?cactusG:bushG,m=hard?rockMat(TH.rock):TH.dry?woodMat(TH.pine[0],.36):leafMat(hexMix(TH.pine[1],...LEAF.warm)),im=new THREE.InstancedMesh(g,m,list.length);
     list.forEach((o,k)=>{const sc=o.sc*(hard?.78:TH.dry?.3:1);q.setFromEuler(eu.set(hard?o.yaw:0,o.yaw,0));sv.set(sc,sc*(hard?.8:1),sc);
       o.mx=new THREE.Matrix4().compose(pv.set(o.x,o.y+(hard?.45*sc:0),o.z),q,sv);o.im=im;o.k=k;im.setMatrixAt(k,o.mx)});
@@ -480,20 +498,23 @@ function fellTree(k,dx,dz){const t=TREES[k];if(!t||t.fall)return false;
   if(typeof burst==='function')burst(t.x,t.z,t.hue,14,10,t.y+5*t.s);return true}
 function treeTick(dt){for(const t of TREES)if(t.fall>0&&t.fall<1){t.fall=Math.min(1,t.fall+dt/OBS.tree.time);
   const e=t.fall*t.fall,bounce=t.fall>.86?Math.sin((t.fall-.86)/.14*Math.PI)*.05:0;treePose(t,(Math.PI/2-.06)*Math.min(1,e/.74)-bounce)}}
+// a soft thing breaks: a bush bursts into leaves, something built into its boards, thrown along (vx, vz)
+function obstBreak(o,vx=0,vz=0){o.alive=false;o.im.setMatrixAt(o.k,obstZ);o.im.instanceMatrix.needsUpdate=true;
+  if(o.prop!==undefined){if(typeof scatter==='function')scatter(o.x,o.y,o.z,vx,vz,PROPS[o.prop].bits)}
+  else if(typeof burst==='function')burst(o.x,o.z,TH.snow?0xf4f7fa:TH.dry?TH.pine[0]:TH.pine[1],12,9,o.y+.8)}
 // A blast at (x, z) reaching R: the soft things in it burst and the trees fall away from it. The same on every device.
 function obstPop(x,z,R){const reach=R*OBS.tree.blast;
   for(const o of OBST){if(!o.alive)continue;const dx=o.x-x,dz=o.z-z;if(dx*dx+dz*dz>(reach+o.r)*(reach+o.r))continue;
     if(o.tree!==undefined)fellTree(o.tree,dx,dz);
-    else if(!o.hard){o.alive=false;o.im.setMatrixAt(o.k,obstZ);o.im.instanceMatrix.needsUpdate=true;if(typeof burst==='function')burst(o.x,o.z,TH.snow?0xf4f7fa:TH.dry?TH.pine[0]:TH.pine[1],12,9,o.y+.8)}}}
+    else if(!o.hard){const d=Math.hypot(dx,dz)||1;obstBreak(o,dx/d*9,dz/d*9)}}}
 // A car against the things beside the road. mode 2: the host's physics, all of it. 1: a guest's own car between the
 // host's messages, pushed off a boulder so it does not sink into it. 0: only what shows (a soft thing bursts).
 function obstHit(b,mode,at=b.idx){
   if(!OBST.length||b.crate||b.falling||!b.alive)return;
   for(let d=0;d<9;d++){const L=obstB.get(obstKey(b.x+(d%3-1)*24,b.z+(Math.floor(d/3)-1)*24));if(!L)continue;
     for(const o of L){if(!o.alive)continue;const dx=b.x-o.x,dz=b.z-o.z,R=o.r+(b.rr||1),d2=dx*dx+dz*dz;if(d2>=R*R||b.y-o.y>1.6)continue;
-      if(!o.hard){o.alive=false;o.im.setMatrixAt(o.k,obstZ);o.im.instanceMatrix.needsUpdate=true;
-        if(typeof burst==='function')burst(o.x,o.z,TH.snow?0xf4f7fa:TH.dry?TH.pine[0]:TH.pine[1],12,9,o.y+.8);
-        if(mode===2){b.vx*=OBS.soft.slow;b.vz*=OBS.soft.slow;if(typeof rumble==='function')rumble(b,.4,120);emit('snd',1,b.x,b.z,7)}
+      if(!o.hard){obstBreak(o,b.vx,b.vz);
+        if(mode===2){const keep=o.prop===undefined?OBS.soft.slow:OBS.prop.slow;b.vx*=keep;b.vz*=keep;if(typeof rumble==='function')rumble(b,.4,120);emit('snd',1,b.x,b.z,7)}
         continue}
       if(!mode)continue;
       const dist=Math.sqrt(d2)||.01,nx=dx/dist,nz=dz/dist,vn=-(b.vx*nx+b.vz*nz);

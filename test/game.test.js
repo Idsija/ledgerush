@@ -1526,11 +1526,12 @@ test.describe('browser', { skip }, () => {
       for (let y = 0; y < 9; y++) { const c = [0, 0, 0]; for (let x = 0; x < 16; x++) for (let k = 0; k < 3; k++) c[k] += d[(y * 16 + x) * 4 + k] / 16; rows.push(c); }
       return rows;
     });
-    // what the first, WebGL engine of the game drew there
-    const a = [[160, 173, 134], [90, 122, 69], [117, 166, 155], [89, 155, 162], [121, 144, 145], [140, 153, 149], [177, 146, 117], [145, 137, 83], [84, 82, 62]];
+    // what the game draws there since its look was retuned (low sun, violet shade, sea-green water); LR_SHOW=1 prints the bands as drawn
+    const a = [[157, 171, 135], [111, 112, 86], [79, 154, 141], [62, 141, 144], [133, 136, 125], [152, 144, 131], [203, 138, 105], [124, 111, 84], [94, 85, 86]];
+    if (process.env.LR_SHOW) console.log('ROWS ' + JSON.stringify(b.map(r => r.map(Math.round))));
     let d = 0, flip = 0;
     for (let y = 0; y < 9; y++) for (let c = 0; c < 3; c++) { d += Math.abs(a[y][c] - b[y][c]) / 27; flip += Math.abs(a[8 - y][c] - b[y][c]) / 27; }
-    assert.ok(d < 14, `nearly the picture meant (mean difference ${d.toFixed(1)} of 255)`);
+    assert.ok(d < 8, `nearly the picture meant (mean difference ${d.toFixed(1)} of 255)`);
     assert.ok(flip > d * 2 && flip > 20, `and not upside down (${flip.toFixed(1)} against ${d.toFixed(1)})`);
     assert.deepEqual(page.errors, []);
     await page.close();
@@ -1668,6 +1669,34 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+
+  test('fences, signs and crates stand beside the road and break: a car through one scatters its boards and keeps most of its speed, a blast breaks them too, the boards come to rest and are gone, and a new round builds them again', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'forest/day/clear' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const c = cars[0], props = OBST.filter(o => o.prop !== undefined), out = { kinds: PROPS.map((P, n) => props.filter(o => o.prop === n).length), soft: props.every(o => !o.hard && o.alive && o.im && o.r === PROPS[o.prop].r) };
+      const flying = () => chips.filter(p => p.life > 0), a = props[0], b = props.find(o => o !== a && Math.hypot(o.x - a.x, o.z - a.z) > 30);
+      out.before = flying().length;
+      c.x = a.x - .5; c.z = a.z; c.y = c.gy = a.y; c.vx = 20; c.vz = 0; c.alive = true; c.falling = false; const h = c.hits | 0; obstHit(c, 2);
+      out.hit = { v: c.vx, dent: (c.hits | 0) - h, up: a.alive, boards: flying().length, want: PROPS[a.prop].bits.reduce((n, q) => n + q[4], 0), along: flying().reduce((n, p) => n + p.vx, 0) / flying().length };
+      const m = new THREE.Matrix4(); a.im.getMatrixAt(a.k, m); out.hidden = m.elements[0] === 0;
+      for (let n = 0; n < 90; n++) chipTick(1 / 60); out.rest = flying().filter(p => p.rest).length; out.low = flying().every(p => p.y >= p.floor - 1e-6 && p.y < a.y + 4);
+      for (let n = 0; n < 240; n++) chipTick(1 / 60); out.gone = flying().length;
+      blast(b.x + 2, b.y, b.z, 11, 1); out.blast = { up: b.alive, boards: flying().length };
+      startRound(0); a.im.getMatrixAt(a.k, m); out.back = [a.alive, b.alive, m.elements[0] !== 0];
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.kinds.length === 3 && r.kinds.every(n => n > 0) && r.soft, `fences, signs and crates stand along the track (${r.kinds})`);
+    assert.equal(r.before, 0, 'nothing flies before a hit');
+    assert.ok(!r.hit.up && r.hidden && Math.abs(r.hit.v - 20 * .86) < .01 && r.hit.dent === 0, `a car goes through one, undented, with most of its speed (${r.hit.v.toFixed(1)} m/s)`);
+    assert.ok(r.hit.boards === r.hit.want && r.hit.along > 4, `its boards fly the way the car went (${r.hit.boards}, ${r.hit.along.toFixed(1)} m/s)`);
+    assert.ok(r.rest > 0 && r.low, `they come down and lie on the ground (${r.rest} at rest)`);
+    assert.equal(r.gone, 0, 'and are gone after a moment');
+    assert.ok(!r.blast.up && r.blast.boards > 0, 'a blast breaks one too');
+    assert.deepEqual(r.back, [true, true, true], 'a new round builds them again');
+    await page.close();
+  });
   test('things beside the road can be hit: a car goes through a bush, which bursts and costs it speed; a boulder stops it and dents it; a new round puts the bushes back', async () => {
     const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
     const r = await page.evaluate(() => {
