@@ -428,7 +428,10 @@ const dryM=new THREE.MeshLambertMaterial({vertexColors:true});
 // through a soft one, every the metres of road per one (on average), bounce how hard a boulder throws back, dent how
 // a hit on one counts against a knock from a car; clear keeps the road by the grid free, `in` is how far from the
 // road the nearest may stand. Battle arenas have none.
-const OBS={soft:{r:.95,slow:.8,every:20},hard:{r:1.3,every:55,bounce:1.25,dent:1.6},clear:45,in:2.4,bank:3.4};
+// tree: a car that hits a tree faster than `fell` (m/s into it) knocks it over and keeps `keep` of its speed; slower, the
+// tree stops it as a boulder does. A blast fells the trees and bursts the soft things within `blast` of its reach. A tree
+// takes `time` seconds to go down and lies there, out of the way, until the next round.
+const OBS={soft:{r:.95,slow:.8,every:20},hard:{r:1.3,every:55,bounce:1.25,dent:1.6},tree:{fell:11,keep:.5,time:.9,blast:.85},clear:45,in:2.4,bank:3.4};
 const bushG=leafBall(1,.55,.72,26,3);
 let OBST=[];const obstKey=(x,z)=>(Math.floor(x/24)+64)*128+Math.floor(z/24)+64,obstB=new Map(),obstM=new THREE.Matrix4(),obstZ=new THREE.Matrix4().makeScale(0,0,0);
 function buildObstacles(T,nearTrack,r){
@@ -450,7 +453,26 @@ function buildObstacles(T,nearTrack,r){
     im.castShadow=im.receiveShadow=true;sceneryGroup.add(im)}
   done();
 }
-function obstReset(){for(const o of OBST)if(!o.alive){o.alive=true;o.im.setMatrixAt(o.k,o.mx);o.im.instanceMatrix.needsUpdate=true}}
+function obstReset(){for(const o of OBST)if(!o.alive){o.alive=true;if(o.im){o.im.setMatrixAt(o.k,o.mx);o.im.instanceMatrix.needsUpdate=true}}
+  for(const t of TREES)if(t.fall){t.fall=0;treePose(t,0)}}
+// Trees that can be knocked over (TREES, filled with the scenery): each knows its crown and its trunk in their meshes.
+// fellTree starts one falling the way (dx, dz); treeTick moves the ones on their way down; treePose lays a tree at an
+// angle about its foot. A felled tree is no longer in the way (its OBST entry is off).
+let TREES=[];const treeM=new THREE.Matrix4(),treeR=new THREE.Matrix4(),treeAx=new THREE.Vector3();
+function treePose(t,a){
+  treeAx.set(t.dz,0,-t.dx);if(treeAx.lengthSq()<1e-6)treeAx.set(1,0,0);treeAx.normalize();
+  treeM.makeTranslation(t.x,t.y,t.z).multiply(treeR.makeRotationAxis(treeAx,a)).multiply(treeR.makeTranslation(-t.x,-t.y,-t.z));
+  for(const[im,k,m0]of t.parts){im.setMatrixAt(k,treeR.multiplyMatrices(treeM,m0));im.instanceMatrix.needsUpdate=true}}
+function fellTree(k,dx,dz){const t=TREES[k];if(!t||t.fall)return false;
+  const d=Math.hypot(dx,dz)||1;t.dx=dx/d;t.dz=dz/d;t.fall=1e-4;t.o.alive=false;
+  if(typeof burst==='function')burst(t.x,t.z,t.hue,14,10,t.y+5*t.s);return true}
+function treeTick(dt){for(const t of TREES)if(t.fall>0&&t.fall<1){t.fall=Math.min(1,t.fall+dt/OBS.tree.time);
+  const e=t.fall*t.fall,bounce=t.fall>.86?Math.sin((t.fall-.86)/.14*Math.PI)*.05:0;treePose(t,(Math.PI/2-.06)*Math.min(1,e/.74)-bounce)}}
+// A blast at (x, z) reaching R: the soft things in it burst and the trees fall away from it. The same on every device.
+function obstPop(x,z,R){const reach=R*OBS.tree.blast;
+  for(const o of OBST){if(!o.alive)continue;const dx=o.x-x,dz=o.z-z;if(dx*dx+dz*dz>(reach+o.r)*(reach+o.r))continue;
+    if(o.tree!==undefined)fellTree(o.tree,dx,dz);
+    else if(!o.hard){o.alive=false;o.im.setMatrixAt(o.k,obstZ);o.im.instanceMatrix.needsUpdate=true;if(typeof burst==='function')burst(o.x,o.z,TH.snow?0xf4f7fa:TH.dry?TH.pine[0]:TH.pine[1],12,9,o.y+.8)}}}
 // A car against the things beside the road. mode 2: the host's physics, all of it. 1: a guest's own car between the
 // host's messages, pushed off a boulder so it does not sink into it. 0: only what shows (a soft thing bursts).
 function obstHit(b,mode,at=b.idx){
@@ -463,6 +485,9 @@ function obstHit(b,mode,at=b.idx){
         continue}
       if(!mode)continue;
       const dist=Math.sqrt(d2)||.01,nx=dx/dist,nz=dz/dist,vn=-(b.vx*nx+b.vz*nz);
+      if(mode===2&&o.tree!==undefined&&vn>OBS.tree.fell){ // fast enough: the tree goes over and the car ploughs on, slower and dented
+        emit('tree',o.tree,-nx,-nz);b.vx*=OBS.tree.keep;b.vz*=OBS.tree.keep;
+        bodyHit(b,o.x,o.z,vn*OBS.hard.dent*.6);shake=Math.min(1,shake+vn/50);rumble(b,vn/25,200);emit('snd',1,b.x,b.z,vn);continue}
       b.x=o.x+nx*R;b.z=o.z+nz*R;
       if(vn>0){b.vx+=nx*vn*OBS.hard.bounce;b.vz+=nz*vn*OBS.hard.bounce;
         if(mode===2&&vn>6){bodyHit(b,o.x,o.z,vn*OBS.hard.dent);shake=Math.min(1,shake+vn/40);rumble(b,vn/25,160);emit('snd',1,b.x,b.z,vn);emit('sparks',b.x-nx*(b.rr||1),b.z-nz*(b.rr||1))}}}}
@@ -476,7 +501,7 @@ function disposeGroup(grp){
 }
 const sceneryGroup=new THREE.Group();scene.add(sceneryGroup);
 function buildScenery(T){
-  disposeGroup(sceneryGroup);grassRoad(T);OBST=[];
+  disposeGroup(sceneryGroup);grassRoad(T);OBST=[];TREES=[];
   const r=mulberry(91+(T.seed||0)*31);
   const nearTrack=(x,z,pad)=>{
     for(let i=0;i<T.n;i+=3){const dx=x-T.px[i],dz=z-T.pz[i],lim=T.hw[i]+pad;if(dx*dx+dz*dz<lim*lim)return true}
@@ -492,7 +517,7 @@ function buildScenery(T){
   // Tall things keep SIGHT metres clear of the road: the land is level with it now, and the low view rides a little
   // way behind the cars, so a tree or a cabin right by the road would stand between the view and the pack.
   // what a car on the open land runs into (OBST): a thing with im is soft and bursts, the rest stop it
-  const solid=(x,y,z,r,im,k,m4)=>OBST.push({x,z,y,r,hard:!im,alive:true,sc:1,im,k,mx:im?m4.clone():null,scenery:true});
+  const solid=(x,y,z,r,im,k,m4)=>{const o={x,z,y,r,hard:!im,alive:true,sc:1,im,k,mx:im?m4.clone():null,scenery:true};OBST.push(o);return o};
   const SIGHT=30,nearCabin=(x,z,pad=24)=>cabins.some(([cx,cz])=>Math.hypot(x-cx,z-cz)<pad);
   // each cabin stands on its own spot if that is dry land clear of the road, else on the nearest such spot found nearby
   for(let[cx,cz,wc,rc,rot,sc]of dress.cabins?cabinSpots:[]){
@@ -539,9 +564,11 @@ function buildScenery(T){
   treeCoords.forEach(([x,gy,z],k)=>{
     const s=.82+r()*.56,sy=s*(.96+r()*.32),ry=r()*Math.PI*2;
     q.setFromEuler(eu.set(0,ry,0));sv.set(s,sy,s);
-    if(!dress.cactus){mx.compose(new THREE.Vector3(x,gy+1.2*sy,z),q,sv);trunks.setMatrixAt(k,mx)}
-    mx.compose(new THREE.Vector3(x,gy,z),q,sv);crowns[k%3].setMatrixAt(ci[k%3]++,mx);
-    if(dress.cactus)solid(x,gy,z,.95*s,crowns[k%3],ci[k%3]-1,mx);else solid(x,gy,z,.6*s); // a car breaks a cactus and is stopped by a tree
+    const parts=[];
+    if(!dress.cactus){mx.compose(new THREE.Vector3(x,gy+1.2*sy,z),q,sv);trunks.setMatrixAt(k,mx);parts.push([trunks,k,mx.clone()])}
+    mx.compose(new THREE.Vector3(x,gy,z),q,sv);crowns[k%3].setMatrixAt(ci[k%3]++,mx);parts.push([crowns[k%3],ci[k%3]-1,mx.clone()]);
+    if(dress.cactus)solid(x,gy,z,.95*s,crowns[k%3],ci[k%3]-1,mx); // a car breaks a cactus
+    else{const o=solid(x,gy,z,.6*s);o.tree=TREES.length;TREES.push({o,x,y:gy,z,s,parts,fall:0,dx:1,dz:0,hue:crowns[k%3].material.color.getHex()})} // a tree stops a slow car and is knocked over by a fast one
   });
   for(const m of[...crowns,trunks]){m.castShadow=true;m.receiveShadow=true;sceneryGroup.add(m)}
   // 3. Smooth wooden river pebbles

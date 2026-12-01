@@ -53,7 +53,7 @@ function koCause(c){
 const koBy=c=>koCause(c)==='flash'?c.blindBy:koCause(c)?c.wpnBy:null;
 // an explosion at (x,y,z): every car and crate within R, on about that level and not shielded, is thrown away from it and up
 function blast(x,y,z,R,pow,owner,kind){
-  shake=Math.min(1,shake+.55*pow);
+  shake=Math.min(1,shake+.55*pow);emit('pop',x,z,R); // scenery in reach breaks too (js/scene.js)
   for(const b of cars.concat(crates))if(b.alive&&!b.falling&&!(b.shieldT>0)&&Math.abs(b.y-y)<4){
     const dx=b.x-x,dz=b.z-z,d=Math.hypot(dx,dz);if(d>=R)continue;
     const a=Math.random()*6.283,ux=d>.05?dx/d:Math.cos(a),uz=d>.05?dz/d:Math.sin(a),f=1-d/R,q=(9+14*f)*pow*WPN.pow,jit=()=>1+(Math.random()*2-1)*WPN.spread,p=q*jit()/Math.sqrt(b.m);
