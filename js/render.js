@@ -337,8 +337,8 @@ const postQuad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMat);postScene.ad
 //   vig     darker corners; lift: a touch more exposure, to make up for the contrast curve
 // Tone mapping is the same ACES curve the Clean look uses. It needs WebGL 2 with float render targets; where a
 // device has none the look is not offered. Numbers in GLOW.
-const GLOW={bloom:.5,thresh:.95,knee:.7,mist:.045,tilt:.8,vig:.19,warm:.06,sat:1.08,curve:.1,lift:1.05,
-  grain:.03,   // film grain, strongest in the mid tones and none in black or white; it also hides banding
+const GLOW={bloom:.5,thresh:.95,knee:.7,mist:.045,tilt:.8,vig:.1,warm:.06,sat:1.08,curve:.1,lift:1.05,
+  grain:.012,  // film grain, strongest in the mid tones and none in black or white; it also hides banding
   speedVig:.12,// the vignette tightens by this much at top speed
   haze:.07,    // the far part of the picture (its top) is lifted toward the colour of the horizon
   drops:.9,    // rain on the lens when it rains: how much each drop bends the picture (0: none)
