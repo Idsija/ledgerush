@@ -3,11 +3,15 @@
 // the current track, filled in by buildTrack
 let N=0,PX,PZ,PY,TX,TZ,NX,NZ,HW,RAIL,CROSS,CROSSINGS=[],BRIDGE;
 // what is beside the road at each sample, on the left (lat<0) and right (lat>0) of the way the lap runs:
-// 0 open (a drop), 1 a wall, 2 land (rough ground VERGE wide, then a barrier). RAIL is 1 where both sides are walls,
-// SAFE where neither side is a drop. SOLID: the road is the top of a quay or bank, not a deck on stilts.
+// 0 open (a drop right at the edge of the road), 1 a wall, 2 land (rough ground VERGE wide, then a bank of rock),
+// 3 shore (the same rough ground, then a drop). RAIL is 1 where both sides are walls, SAFE where neither side is a
+// drop at the road. SOLID: the road is the top of a quay or bank, not a deck on stilts.
 let EL,ER,SAFE,SOLID=false;
+// Battle is the game of knocking each other off the road, so there the drop on the outside of a bend is right at the
+// road, with no rough ground before it: a shore is built as an open edge (ARENA: the track as it stands is built that way)
+let ARENA=false;
 const edgeOf=(i,lat)=>lat<0?EL[i]:ER[i];
-const extOf=(i,lat)=>HW[i]+(edgeOf(i,lat)===2?VERGE:0); // how far from the middle of the road there is something to drive on
+const extOf=(i,lat)=>HW[i]+(edgeOf(i,lat)>=2?VERGE:0); // how far from the middle of the road there is something to drive on
 const trackGroup=new THREE.Group();scene.add(trackGroup);
 const TR_LEG_G=new THREE.CylinderGeometry(.62,.78,1,8);
 const TR_COL_G=new THREE.CylinderGeometry(.86,.86,.32,8);
@@ -22,6 +26,7 @@ function buildTrack(T){
   setDetail(roadU,'asphalt',surfId==='ice'?5:surfId==='wet'?3.5:1); // a wet or an icy road shines more (js/detail.js)
   N=T.n;PX=T.px;PZ=T.pz;PY=T.py;TX=T.tx;TZ=T.tz;NX=T.nx;NZ=T.nz;HW=T.hw;RAIL=T.rail;
   EL=T.el?T.el.slice():Uint8Array.from(RAIL);ER=T.er?T.er.slice():Uint8Array.from(RAIL);SAFE=new Uint8Array(N);
+  ARENA=typeof gameMode!=='undefined'&&gameMode==='battle';if(ARENA)for(let i=0;i<N;i++){if(EL[i]===3)EL[i]=0;if(ER[i]===3)ER[i]=0}
   SOLID=!!trackMeta(T).solid;
   const info=analyzeLoop(T,true);CROSSINGS=info.crossings;
   CROSS=new Uint8Array(N);BRIDGE=new Uint8Array(N);const yDeck=new Float32Array(N);
@@ -225,8 +230,9 @@ const slopeAt=i=>(PY[(i+1)%N]-PY[(i-1+N)%N])/(2*SPACING);
 // the road under (x,z) whose surface lies between heights lo and hi: the highest such sample, or -1
 function deckAt(x,z,lo,hi){
   let best=-1,by=-1e9;
-  for(let i=0;i<N;i+=3){const dx=x-PX[i],dz=z-PZ[i],r=HW[i]+4+(EL[i]===2||ER[i]===2?VERGE:0);if(dx*dx+dz*dz>r*r)continue;
+  for(let i=0;i<N;i+=3){const dx=x-PX[i],dz=z-PZ[i],r=HW[i]+4+(EL[i]>=2||ER[i]>=2?VERGE:0);if(dx*dx+dz*dz>r*r)continue;
     const k=nearest(x,z,i,3),lat=(x-PX[k])*NX[k]+(z-PZ[k])*NZ[k];if(Math.abs(lat)>extOf(k,lat)+.2)continue;
+    if(Math.abs((x-PX[k])*TX[k]+(z-PZ[k])*TZ[k])>SPACING*2)continue; // beside this sample, not far up or down the road from it: with rough ground the strip is wide, and a spot well past its end is not on it
     const y=surfY(k,x,z);if(y>=lo&&y<=hi&&y>by){by=y;best=k}}
   return best;
 }
@@ -245,7 +251,7 @@ function fenceUp(){return START.fence>0&&!battle&&!practice&&!trial&&(state==='c
 const fenceSpan=i=>{const d=((i-lastBase)%N+N)%N;return!CROSS[i]&&(d<START.fence/SPACING||d>N-START.row*1.5-8)};
 function fenceAt(i){return fenceUp()&&fenceSpan(i)}
 // where a body is held on that side of sample i: the distance from the middle of the road to the wall, the start
-// fence or the barrier beyond a land edge; 0 where the side is open
+// fence or the bank of rock beyond a land edge; 0 where the side is open or ends in a drop (a shore)
 const barrierAt=(i,lat)=>{const e=edgeOf(i,lat);return e===2?HW[i]+VERGE:e===1||fenceAt(i)?HW[i]:0};
 // What stands beside and under the edges of the road: land (a strip of rough ground, its barrier and the bank under
 // it), walls on one side only, and under every other edge the face of the cliff or the quay, down to the ground or
@@ -262,18 +268,24 @@ function buildEdges(){
   const pt=(i,o,y=0)=>[PX[i]+NX[i]*o,PY[i]+y,PZ[i]+NZ[i]*o],UP=[0,1,0];
   // down to the ground or the water at that spot
   const foot=(i,o)=>{const q=pt(i,o);return[q[0],Math.min(groundAt(q[0],q[2]).y,q[1]-2.05)-1.5,q[2]]};
-  const LAND=TH.snow?0xe9eef2:TH.ground[2],LAND2=TH.snow?0xdde5ea:TH.ground[1],BANK=TH.snow?0x8b959c:0x7a6248,QUAY=TH.snow?0x7f8990:0x858078,QUAY2=TH.snow?0x6f7980:0x74706a;
+  // the rough ground beside the road is bare earth: the sand, soil or scree of the look (the dust off it has the same colour)
+  const LAND=TH.snow?0xe9eef2:TH.ground[0],LAND2=TH.snow?0xdde5ea:hexMix(TH.ground[0],TH.ground[1],.22);
+  const ROCK=TH.rock,ROCK2=hexMix(TH.rock,0x1c1d20,.18),ROCK_TOP=hexMix(TH.rock,0xffffff,.16),rockH=i=>1.1+1.1*Math.abs(Math.sin(i*1.31)*Math.sin(i*.47+2.1));
+  const BANK=TH.snow?0x8b959c:0x7a6248,QUAY=TH.snow?0x7f8990:0x858078,QUAY2=TH.snow?0x6f7980:0x74706a;
   const WALL=0xc89b62,WALL_TOP=0xe4c28f; // a wall on one side
   for(let i=0;i<N;i++){
     const j=(i+1)%N;
     for(const s of[-1,1]){
       const e=s<0?EL[i]:ER[i],hi=HW[i],hj=HW[j],out=[NX[i]*s,0,NZ[i]*s],inw=[-out[0],0,-out[2]];
-      if(e===2){
-        const oi=hi+VERGE,oj=hj+VERGE,stripe=Math.floor(i/3)%2?0xd8342c:0xf4efe4;
-        quad(pt(i,s*hi,-.04),pt(i,s*oi,-.04),pt(j,s*oj,-.04),pt(j,s*hj,-.04),Math.floor(i/8)%2?LAND:LAND2,UP);   // the ground
-        quad(pt(i,s*(oi-.9)),pt(j,s*(oj-.9)),pt(j,s*(oj-.9),1.3),pt(i,s*(oi-.9),1.3),stripe,inw);               // the barrier
-        quad(pt(i,s*(oi-.9),1.3),pt(j,s*(oj-.9),1.3),pt(j,s*oj,1.3),pt(i,s*oi,1.3),0x2c3037,UP);
-        quad(pt(i,s*oi,1.3),pt(j,s*oj,1.3),foot(j,s*oj),foot(i,s*oi),BANK,out);                                   // the bank under it
+      if(e>=2){
+        const oi=hi+VERGE,oj=hj+VERGE;
+        quad(pt(i,s*hi,-.04),pt(i,s*oi,-.04),pt(j,s*oj,-.04),pt(j,s*hj,-.04),Math.floor(i/8)%2?LAND:LAND2,UP);   // the rough ground
+        if(e===2){ // a ragged bank of rock at its far side
+          const ri=rockH(i),rj=rockH(j),c=Math.floor(i/2)%3?ROCK:ROCK2;
+          quad(pt(i,s*(oi-1.25)),pt(j,s*(oj-1.25)),pt(j,s*(oj-.75),rj),pt(i,s*(oi-.75),ri),c,inw);
+          quad(pt(i,s*(oi-.75),ri),pt(j,s*(oj-.75),rj),pt(j,s*oj,rj*.8),pt(i,s*oi,ri*.8),ROCK_TOP,UP);
+          quad(pt(i,s*oi,ri*.8),pt(j,s*oj,rj*.8),foot(j,s*oj),foot(i,s*oi),BANK,out);
+        }else quad(pt(i,s*oi,-.04),pt(j,s*oj,-.04),foot(j,s*oj),foot(i,s*oi),Math.floor(i/6)%2?QUAY:QUAY2,out); // a shore: the face of the cliff under its far edge
       }else{
         if(e===1&&!RAIL[i]){ // a wall on this side only (walls on both sides are drawn with the road)
           const r1=hi-.42,r2=hj-.42,H=1.25;
@@ -285,7 +297,7 @@ function buildEdges(){
       }
     }
     // where land starts or stops, close the end of the strip
-    for(const s of[-1,1]){const a=(s<0?EL:ER)[i]===2,b=(s<0?EL:ER)[j]===2;if(a===b)continue;const k=a?j:i,h=HW[k];
+    for(const s of[-1,1]){const a=(s<0?EL:ER)[i]>=2,b=(s<0?EL:ER)[j]>=2;if(a===b)continue;const k=a?j:i,h=HW[k];
       quad(pt(k,s*h,-.04),pt(k,s*(h+VERGE),-.04),foot(k,s*(h+VERGE)),foot(k,s*h),BANK,[TX[k]*(a?1:-1),0,TZ[k]*(a?1:-1)])}
   }
   buildRim();
@@ -299,7 +311,10 @@ function buildEdges(){
 // bridges or inside a crossroads. Colours above 1 are meant: the Glow look blooms them (js/render.js).
 const rimMat=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide}),
   gritMat=new THREE.MeshLambertMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
-const openEdge=(i,s)=>!(s<0?EL[i]:ER[i])&&!CROSS[i]&&!BRIDGE[i];
+// how far from the middle of the road the drop is on that side of sample i: at the edge of the road, or beyond the
+// rough ground of a shore; 0 where there is none
+const dropEdge=(i,s)=>{const e=s<0?EL[i]:ER[i];return(e===0||e===3)&&!CROSS[i]&&!BRIDGE[i]?HW[i]+(e===3?VERGE:0):0};
+const openEdge=(i,s)=>dropEdge(i,s)>0;
 function buildRim(){
   const rp=[],rc=[],gp=[],gc=[],hot=new THREE.Color(),deep=new THREE.Color(),grit=new THREE.Color();
   hot.set(RIM.hot).convertSRGBToLinear().multiplyScalar(RIM.glow);deep.set(RIM.deep).convertSRGBToLinear();
@@ -312,7 +327,7 @@ function buildRim(){
     const j=(i+1)%N;
     for(const s of[-1,1]){
       if(!openEdge(i,s))continue;
-      const hi=HW[i],hj=HW[j],o=.05,endI=openEdge((i-1+N)%N,s)?1:0,endJ=openEdge(j,s)?1:0; // fades out where the open edge ends
+      const hi=dropEdge(i,s),hj=hi+HW[j]-HW[i],o=.05,endI=openEdge((i-1+N)%N,s)?1:0,endJ=openEdge(j,s)?1:0; // fades out where the open edge ends
       // the line along the rim, on top
       quad(rp,rc,[pt(i,s*(hi+o),lip),hot,endI],[pt(j,s*(hj+o),lip),hot,endJ],[pt(j,s*(hj-RIM.line),lip),hot,endJ*.9],[pt(i,s*(hi-RIM.line),lip),hot,endI*.9]);
       // down the side: hot at the top, deep red in the middle, gone at the foot

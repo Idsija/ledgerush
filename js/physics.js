@@ -40,19 +40,19 @@ function drive(c,inp,dt){
   else vf-=vf*1.1*(SU.roll??SU.brake)*dt; // coasting: the road slows a car less the slicker it is (ice hardly at all)
   vf-=vf*.12*dt;
   {const i=c.idx,lat=(c.x-PX[i])*NX[i]+(c.z-PZ[i])*NZ[i]; // the loose strip along an open edge drags (RIM in js/core.js)
-    c.grit=HW[i]-Math.abs(lat)<RIM.band&&!CROSS[i]&&!barrierAt(i,lat);if(c.grit)vf-=vf*RIM.drag*dt}
+    c.grit=extOf(i,lat)-Math.abs(lat)<RIM.band&&!CROSS[i]&&!barrierAt(i,lat);if(c.grit)vf-=vf*RIM.drag*dt} // the last strip before a drop, at the road or beyond a shore
   if(vf>top)vf-=(vf-top)*Math.min(1,(rough?4:2.5)*dt); // rough ground beside the road drags a car down quickly
   const drift=inp.hb&&Math.abs(vf)>6,auth=Math.max(.35,Math.min(1,Math.abs(vf)/6))*(vf<-.5?-1:1);
   c.yr=-c.steer*(drift?S.driftTurn:S.turn)*auth*(1-Math.abs(vf)/maxV*FEEL.speedSteer)*(slick?.3:1)*(1+FEEL.loadTurn*c.load);
   c.h+=c.yr*dt;c.h+=c.w*dt;c.w*=Math.exp(-(slick?1.2:FEEL.spinDamp)*dt);
   let grip=drift?S.driftGrip:(Math.abs(c.steer)>.7&&vf>S.maxV*SU.top*.7?S.grip*FEEL.cornerGrip:S.grip);
   if(c.knockT>0)grip*=FEEL.knockGrip;
-  grip*=SU.grip*(1-FEEL.loadGrip*Math.max(0,c.load));
+  grip*=SU.grip*(rough?FEEL.roughGrip:1)*(1-FEEL.loadGrip*Math.max(0,c.load));
   if(SU.fall)grip*=Math.max(SU.floor,1-SU.fall*Math.abs(vr)*Math.abs(vf)); // snow and ice: a slide at speed runs away
   if(HAND.help&&!drift){const ang=Math.atan2(Math.abs(vr),Math.abs(vf)+1)*57.2958;grip*=1+HAND.help*clamp((HAND.to-ang)/(HAND.to-HAND.from),0,1)} // Loose handling: a car going nearly straight still grips
   if(slick)grip=Math.min(grip,.5);
   // the tyres can only pull so hard: a big sideways slide (a shove, a landing, a flick) scrubs off at a steady rate
-  vr-=Math.sign(vr)*Math.min(Math.abs(vr)*Math.min(1,grip*dt),FEEL.tyreMu*G*(SU.mu??SU.grip)*dt);
+  vr-=Math.sign(vr)*Math.min(Math.abs(vr)*Math.min(1,grip*dt),FEEL.tyreMu*G*(SU.mu??SU.grip)*(rough?FEEL.roughGrip:1)*dt);
   if(drift)vf-=vf*.3*dt;
   // drift boost: slide for a while, straighten up, get a kick
   if(!ownCars())c.charge=0; // the Mashed rules have no drift boost
@@ -145,7 +145,7 @@ function track(b,dt){
   let sup=b.idx,lat=(b.x-PX[sup])*NX[sup]+(b.z-PZ[sup])*NZ[sup];
   if(Math.abs(lat)>extOf(sup,lat)+.2){
     const alt=deckAt(b.x,b.z,b.gy-1.2,b.gy+1.2);
-    if(alt>=0){sup=alt;lat=(b.x-PX[alt])*NX[alt]+(b.z-PZ[alt])*NZ[alt]}
+    if(alt>=0&&circDist(N,alt,sup)>8){sup=alt;lat=(b.x-PX[alt])*NX[alt]+(b.z-PZ[alt])*NZ[alt]} // another stretch of road, not this one a few samples on: round the outside of a bend those see a spot past the edge as still theirs
   }
   const hw=HW[sup];
   let onDeck=Math.abs(lat)<=extOf(sup,lat)+.2;

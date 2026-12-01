@@ -35,7 +35,7 @@ const WPN={pow:1.3,edge:{zone:4.5,push:.5},up:.535,spread:.2}; // tuned with too
 const LIFT={mine:1.5,drum:1.33,missile:1.25,mortar:1,strike:.75};
 function edgeShove(b,k){
   if(!WPN.edge.push||b.crate)return;const i=b.idx,lat=(b.x-PX[i])*NX[i]+(b.z-PZ[i])*NZ[i];
-  if(CROSS[i]||barrierAt(i,lat)||HW[i]-Math.abs(lat)>WPN.edge.zone)return;
+  if(CROSS[i]||barrierAt(i,lat)||extOf(i,lat)-Math.abs(lat)>WPN.edge.zone)return;
   const s=Math.sign(lat)||1,q=WPN.edge.push*k/Math.sqrt(b.m);b.vx+=NX[i]*s*q;b.vz+=NZ[i]*s*q;
 }
 function wpnHit(b,kind,owner){if(b.crate)return;b.wpnAt=roundTime;b.wpnK=kind;b.wpnBy=owner&&owner!==b?owner:null}
@@ -176,7 +176,7 @@ const ASSIST={save:5,zone:3,push:26,out:1.2};
 function assistKeep(c,dt){
   if(!c.assist||trial||c.y-c.gy>1)return;
   const i=c.idx,lat=(c.x-PX[i])*NX[i]+(c.z-PZ[i])*NZ[i];if(barrierAt(i,lat))return;
-  const room=HW[i]-Math.abs(lat);if(room>ASSIST.zone)return;
+  const room=extOf(i,lat)-Math.abs(lat);if(room>ASSIST.zone)return; // to the drop: at the road, or beyond the rough ground of a shore
   const s=Math.sign(lat),k=1-Math.max(0,room)/ASSIST.zone,out=(c.vx*NX[i]+c.vz*NZ[i])*s; // out > 0: sliding toward the edge
   const dv=(out>0?out*Math.min(1,dt*8*k):0)+ASSIST.push*k*dt;
   c.vx-=NX[i]*s*dv;c.vz-=NZ[i]*s*dv;

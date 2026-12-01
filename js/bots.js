@@ -211,7 +211,7 @@ function botDrive(c){
       const dx=r.x-c.x,dz=r.z-c.z,d=Math.hypot(dx,dz),reach=battle?20:15;if(d>reach||d<1)continue;
       const ahead=(dx*fx+dz*fz)/d;if(ahead<.1)continue;
       const ri=r.idx,rl=(r.x-PX[ri])*NX[ri]+(r.z-PZ[ri])*NZ[ri],sg=Math.sign(rl);
-      if(barrierAt(ri,rl)||CROSS[ri]||Math.abs(rl)<HW[ri]*(battle?.15:.3))continue; // only worth it next to an open drop
+      if(barrierAt(ri,rl)||edgeOf(ri,rl)===3||CROSS[ri]||Math.abs(rl)<HW[ri]*(battle?.15:.3))continue; // only worth it next to a drop right at the road
       if(Math.sign(rl-lat)!==sg)continue;                       // we must be on the inside of them
       const s=(Math.abs(rl)/HW[ri])*(c.m/r.m)*(battle?1.6:1)*(1.2-d/reach);
       if(s>bs){bs=s;best=r}

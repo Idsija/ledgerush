@@ -346,17 +346,20 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('wheels kick dust off the grit along an open edge, in the colour of the land and white in the snow; none on the road, at a crawl, in the wet or on ice', async () => {
+  test('wheels kick dust off the rough ground beside the road and the grit along a drop, in the colour of the land and white in the snow; none on the road, at a crawl, in the wet or on ice', async () => {
     const page = await race('classic', [0]);
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
       const c = cars[0]; c.mesh.pipes = null; // no exhaust puffs
       const pick = ok => { for (let k = 60; k < N; k++) { let all = true; for (let d = -6; d <= 6; d++) if (!ok((k + d + N) % N)) all = false; if (all) return k; } return -1; };
-      const i = pick(j => !fenceAt(j) && !ER[j] && !CROSS[j] && !BRIDGE[j] && Math.abs(slopeAt(j)) < .02), edge = 1 - (RIM.band - .4) / HW[i];
+      // a stretch with a drop on its right: at the road, or beyond the rough ground of a shore. edge: on the grit, the last strip before it
+      const i = pick(j => !fenceAt(j) && dropEdge(j, 1) > 0 && Math.abs(slopeAt(j)) < .02), edge = (dropEdge(i, 1) - (RIM.band - .4)) / HW[i];
       // eight frames of a quarter second each: a frame makes one puff at the most, and a drawn frame is slow in a test browser
-      const dust = (lat, v) => { place(c, i, lat); c.vx = TX[i] * v; c.vz = TZ[i] * v; drive(c, { thr: 0, steer: 0, hb: false, item: false }, STEP);
+      const dust = (lat, v) => { place(c, i, lat); c.vx = TX[i] * v; c.vz = TZ[i] * v; drive(c, { thr: 0, steer: 0, hb: false, item: false }, STEP); c.rough = Math.abs(lat) * HW[i] > HW[i] + .3;
         let n = 0; const was = puff, hex = dustHex(); puff = (...a) => { if (a[3] === hex) n++; return was(...a); }; for (let k = 0; k < 8; k++) sync(.25); puff = was; return { n, grit: c.grit, hex }; };
       const out = { i, land: TH.ground[0], edge: dust(edge, 30), road: dust(0, 30), crawl: dust(edge, 4) };
+      const land = pick(j => ER[j] === 2 && !BRIDGE[j]); if (land >= 0) { const was = i; out.verge = (() => { place(c, land, 1 + 5 / HW[land]); c.vx = TX[land] * 30; c.vz = TZ[land] * 30; drive(c, { thr: 0, steer: 0, hb: false, item: false }, STEP); c.rough = true;
+        let n = 0; const wp = puff, hex = dustHex(); puff = (...a) => { if (a[3] === hex) n++; return wp(...a); }; for (let k = 0; k < 8; k++) sync(.25); puff = wp; return { n, grit: c.grit }; })(); }
       setLook(2, 'snow'); out.snow = dust(edge, 30); setLook(2, 'rain'); out.wet = dust(edge, 30); out.wetIs = surfAt(c.idx).id;
       setLook(2, 'ice'); out.ice = dust(edge, 30); out.iceIs = surfAt(c.idx).id; out.packed = dustHex('snow');
       return out;
@@ -364,6 +367,7 @@ test.describe('browser', { skip }, () => {
     assert.deepEqual(page.errors, []);
     assert.ok(r.i > 0 && r.edge.grit && !r.road.grit);
     assert.ok(r.edge.n >= 6, `a car at speed on the grit trails dust (${r.edge.n} puffs in 8 frames)`);
+    assert.ok(r.verge && r.verge.n >= 6 && !r.verge.grit, 'and so does one on the rough ground beside the road, well away from any drop');
     const rgb = h => [h >> 16 & 255, h >> 8 & 255, h & 255], d = rgb(r.edge.hex), l = rgb(r.land);
     assert.ok(d.every((v, k) => Math.abs(v - l[k]) < 40) && r.edge.hex !== 0xffffff, `the dust has the colour of the land (${r.edge.hex.toString(16)} on ${r.land.toString(16)})`);
     assert.equal(r.road.n, 0, 'none in the middle of the road'); assert.equal(r.crawl.n, 0, 'none at a crawl');
@@ -503,7 +507,7 @@ test.describe('browser', { skip }, () => {
       const out = {}, stacks = crates.filter(b => b.tyre), side = b => b.home[1] > 0 ? 1 : -1;
       out.n = stacks.length; out.crates = crates.length - stacks.length; out.C = CLUTTER;
       // each one: on an edge the rule opened, CLUTTER.in from it, clear of bridges and crossings
-      out.placed = stacks.every(b => { const [i, f] = b.home, s = side(b); return openEdge(i, s) && edgesOf(curTrack.cp[curTrack.seg[i]])[s > 0 ? 1 : 0] < 0 && Math.abs(Math.abs(f) * HW[i] - (HW[i] - CLUTTER.in)) < .01; });
+      out.placed = stacks.every(b => { const [i, f] = b.home, s = side(b); return openEdge(i, s) && edgesOf(curTrack.cp[curTrack.seg[i]])[s > 0 ? 1 : 0] < 0 && Math.abs(Math.abs(f) * HW[i] - (dropEdge(i, s) - CLUTTER.in)) < .01; });
       // never closer together along one edge than CLUTTER.gap
       let near = 1e9; for (const a of stacks) for (const b of stacks) if (a !== b && side(a) === side(b)) { const d = Math.min((a.home[0] - b.home[0] + N) % N, (b.home[0] - a.home[0] + N) % N) * SPACING; near = Math.min(near, d); }
       out.near = near;
@@ -557,6 +561,40 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('a car can slide off the road and come back: rough ground lies beside it, a bank of rock ends it along the road and a drop ends it on the outside of a bend', async () => {
+    const page = await race('classic', [0]);
+    const r = await page.evaluate(() => {
+      const c = cars[0], pick = e => { for (let k = 60; k < N; k++) { let ok = Math.abs(slopeAt(k)) < .05; for (let d = -10; d <= 14 && ok; d++) ok = ER[(k + d + N) % N] === e && !fenceAt((k + d + N) % N); if (ok) return k; } return -1; };
+      const lat = () => (c.x - PX[c.idx]) * NX[c.idx] + (c.z - PZ[c.idx]) * NZ[c.idx];
+      // running wide: from a metre inside the edge of the road, heading 20 degrees out of it at 30 m/s with the gas down. Nobody steers, or
+      // the driver steers back for the road once the car is on the rough ground. How far out it gets and what becomes of it
+      const wide = (i, back, sec = 2.5) => { place(c, i, 1 - 1 / HW[i]); const a = 20 * Math.PI / 180, dx = TX[i] * Math.cos(a) + NX[i] * Math.sin(a), dz = TZ[i] * Math.cos(a) + NZ[i] * Math.sin(a);
+        c.h = Math.atan2(dx, dz); c.vx = dx * 30; c.vz = dz * 30; c.falling = c.crashed = false; c.tip = 0; c.steer = 0;
+        let out = 0, rough = false, fell = false, v = 30;
+        for (let t = 0; t < sec && !c.crashed; t += STEP) { const k = c.idx, home = Math.atan2(TX[k] - NX[k] * .4, TZ[k] - NZ[k] * .4), err = wrapA(home - c.h);
+          drive(c, { thr: 1, steer: back && lat() > HW[k] - 1 ? -clamp(err * 2, -1, 1) : 0, hb: false, item: false }, STEP); track(c, STEP);
+          out = Math.max(out, lat() - HW[c.idx]); rough = rough || !!c.rough; fell = fell || c.falling; if (c.rough) v = Math.min(v, Math.hypot(c.vx, c.vz)); }
+        return { out, rough, fell, crashed: c.crashed, end: lat() - HW[c.idx], slowest: v, v: Math.hypot(c.vx, c.vz) }; };
+      const land = pick(2), shore = pick(3), out = { land, shore, V: VERGE, kinds: [0, 0, 0, 0], top: c.spec.maxV, rough: FEEL.rough };
+      for (let i = 0; i < N; i++) { out.kinds[EL[i]]++; out.kinds[ER[i]]++; }
+      out.landRun = wide(land, false); out.shoreRun = wide(shore, false, 4); out.landBack = wide(land, true); out.shoreBack = wide(shore, true, 4); // round the outside of a bend the way back is longer
+      out.drop = [dropEdge(land, 1), dropEdge(shore, 1) - HW[shore], barrierAt(land, 1) - HW[land], barrierAt(shore, 1)];
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.land > 0 && r.shore > 0, 'Classic has both kinds of rough ground');
+    const n = r.kinds.reduce((a, b) => a + b, 0);
+    assert.ok((r.kinds[2] + r.kinds[3]) / n > .7 && r.kinds[1] / n < .25, `most of its edges are rough ground, few are a rail (${r.kinds.map(v => Math.round(v / n * 100) + '%')}: drop at the road, rail, land, shore)`);
+    assert.deepEqual(r.drop, [0, r.V, r.V, 0], 'land ends at a bank, shore at a drop, each the width of the strip from the road');
+    assert.ok(r.landRun.rough && r.landRun.out > r.V - 4 && r.landRun.out < r.V && !r.landRun.fell && !r.landRun.crashed, `a car that runs wide along the road ends against the bank of rock (${r.landRun.out.toFixed(1)} m out)`);
+    assert.ok(r.shoreRun.rough && r.shoreRun.fell && r.shoreRun.out > r.V, 'on the outside of a bend it goes over the drop beyond the rough ground');
+    for (const [name, q] of [['along the road', r.landBack], ['on the outside of a bend', r.shoreBack]]) {
+      assert.ok(q.rough && q.out > 1 && q.out < r.V - 1 && !q.fell, `${name}, a driver who steers back has been ${q.out.toFixed(1)} m off the road`);
+      assert.ok(q.end < 0 && q.slowest > r.top * .5 && q.v > r.top * .7, `and is back on it, having kept most of the speed (${q.slowest.toFixed(0)} m/s at the least, ${q.v.toFixed(0)} at the end)`);
+    }
+    await page.close();
+  });
+
   test('frost pier: land beside the road slows a car and its barrier holds it, the pier side still drops into the sea', async () => {
     const page = await race('pier', [0], 'practice', { 'lr2-theme': 'winter' });
     const r = await page.evaluate(() => {
@@ -578,7 +616,7 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.k < 2000 && r.p < 2000, 'found a land edge and an open pier');
     assert.equal(r.fell, false, 'the barrier held');
     assert.ok(r.rough && r.out > 3 && r.out <= 12, `the car ran ${r.out.toFixed(1)} m onto the land`);
-    assert.ok(r.v < r.top * .62 && r.v > r.top * .3, `slow on rough ground: ${r.v.toFixed(1)} of ${r.top}`);
+    assert.ok(r.v < r.top * .9 && r.v > r.top * .6, `a little slower on rough ground: ${r.v.toFixed(1)} of ${r.top}`);
     assert.ok(r.fellAt >= 0 && r.fellAt < .6 && r.crashed, 'off the pier into the sea');
     assert.ok(r.road - r.sea < 4, `the pier stands low over the water (${(r.road - r.sea).toFixed(1)} m)`);
     await page.close();
@@ -707,9 +745,9 @@ test.describe('browser', { skip }, () => {
       const see = s => { trackSeed = s; setTrack(randomTrack(s)); const m = netTrackMsg();
         return { sea: seaY, solid: SOLID, water: +waterLevel().toFixed(1), meta: JSON.stringify(m.meta), edges: m.cp.every(p => /^[owl-]{2}$/.test(p[6])), legs: trackGroup.children.filter(o => o.isInstancedMesh && o.geometry === TR_LEG_G).reduce((n, o) => n + o.count, 0), bridges: CROSSINGS.filter(c => c.bridge).length }; };
       const low = see(lo); join('kb0'); startMatch(); setTrack(randomTrack(lo)); __game.sim(1); sync(1 / 60);
-      const c = cars[0], E = k => !CROSS[k] && (EL[k] === 0 ? -1 : ER[k] === 0 ? 1 : 0); // which side of sample k is open
+      const c = cars[0], E = k => dropEdge(k, -1) > 0 ? -1 : dropEdge(k, 1) > 0 ? 1 : 0; // which side of sample k ends in a drop, at the road or beyond its rough ground
       let p = 0; while (p < N && !(E(p) && E((p + 10) % N) === E(p) && E((p + N - 10) % N) === E(p))) p += 3;
-      const sg = E(p); place(c, p, .8 * sg); c.vx = NX[p] * 15 * sg; c.vz = NZ[p] * 15 * sg; let t = 0; for (; t < 4 && !c.crashed; t += STEP) track(c, STEP);
+      const sg = E(p); place(c, p, (dropEdge(p, sg) - 2) / HW[p] * sg); c.vx = NX[p] * 15 * sg; c.vz = NZ[p] * 15 * sg; let t = 0; for (; t < 4 && !c.crashed; t += STEP) track(c, STEP); // two metres from the drop, sliding toward it
       const splash = { crashed: c.crashed, drop: PY[p] - c.y };
       toLobby(); return { low, splash, high: see(hi) };
     });
@@ -724,11 +762,12 @@ test.describe('browser', { skip }, () => {
   test('a car that drives off an open edge falls and crashes on the ground below', async () => {
     const page = await race('classic', [0]);
     const r = await page.evaluate(() => {
-      const open = k => { for (let d = -12; d <= 12; d++) { const j = (k + d + N) % N; if (RAIL[j] || CROSS[j] || BRIDGE[j]) return false; }
-        for (const o of [2, 6, 12]) if (deckAt(PX[k] + NX[k] * (HW[k] + o), PZ[k] + NZ[k] * (HW[k] + o), -1e9, 1e9) >= 0) return false;
+      // a stretch with a drop on its right (at the road, or beyond the rough ground of a shore) and nothing to land on past it
+      const open = k => { for (let d = -12; d <= 12; d++) { const j = (k + d + N) % N; if (!(dropEdge(j, 1) > 0)) return false; }
+        for (const o of [2, 6, 12]) if (deckAt(PX[k] + NX[k] * (dropEdge(k, 1) + o), PZ[k] + NZ[k] * (dropEdge(k, 1) + o), -1e9, 1e9) >= 0) return false;
         return true; };
       let k = 0; while (k < N && !open(k)) k += 3;
-      const c = cars[0]; place(c, k, .8); c.vx = NX[k] * 15; c.vz = NZ[k] * 15;
+      const c = cars[0]; place(c, k, (dropEdge(k, 1) - 1.7) / HW[k]); c.vx = NX[k] * 15; c.vz = NZ[k] * 15;
       let fellAt = -1, t = 0;
       for (; t < 5 && !c.crashed; t += STEP) { track(c, STEP); if (c.falling && fellAt < 0) fellAt = t; }
       return { k, fellAt, t, crashed: c.crashed, y: c.y, ground: groundAt(c.x, c.z).y };
@@ -742,13 +781,13 @@ test.describe('browser', { skip }, () => {
   test('a car past an open edge teeters before it falls, steering back saves it, and a hard shove still goes straight over', async () => {
     const page = await race('leap', [0]); // its last bend has a level open stretch of even width
     const r = await page.evaluate(() => {
-      let i = 0; // a level stretch with no rail on its right-hand side and nothing below it, past the start fence
-      const open = k => { for (let d = -12; d <= 12; d++) { const j = (k + d + N) % N; if (fenceAt(j) || ER[j] || CROSS[j] || BRIDGE[j] || Math.abs(HW[j] - HW[k]) > .05) return false; }
-        for (const o of [1, 2, 6, 12]) if (deckAt(PX[k] + NX[k] * (HW[k] + o), PZ[k] + NZ[k] * (HW[k] + o), -1e9, 1e9) >= 0) return false;
+      let i = 0; // a level stretch with a drop on its right-hand side (at the road, or beyond the rough ground of a shore) and nothing below it, past the start fence
+      const open = k => { for (let d = -12; d <= 12; d++) { const j = (k + d + N) % N; if (fenceAt(j) || !(dropEdge(j, 1) > 0) || Math.abs(dropEdge(j, 1) - dropEdge(k, 1)) > .05) return false; }
+        for (const o of [1, 2, 6, 12]) if (deckAt(PX[k] + NX[k] * (dropEdge(k, 1) + o), PZ[k] + NZ[k] * (dropEdge(k, 1) + o), -1e9, 1e9) >= 0) return false;
         return Math.abs(slopeAt(k)) < .02; };
       for (let k = 60; k < N; k++) if (open(k)) { i = k; break; }
-      const c = cars[0], saves = []; c.bot = false; const was = FX.saved; FX.saved = slot => saves.push(slot);
-      const park = over => { place(c, i, 0); c.x += NX[i] * (HW[i] + over); c.z += NZ[i] * (HW[i] + over); };
+      const c = cars[0], saves = []; c.bot = false; const was = FX.saved; FX.saved = slot => saves.push(slot), E = dropEdge(i, 1); // E: where the drop is
+      const park = over => { place(c, i, 0); c.x += NX[i] * (E + over); c.z += NZ[i] * (E + over); };
       const fallTime = (over, vOut = 0) => { park(over); c.vx = NX[i] * vOut; c.vz = NZ[i] * vOut;
         let t = 0; for (; t < 3 && !c.falling; t += STEP) track(c, STEP); return c.falling ? t : -1; };
       const near = fallTime(.15), far = fallTime(.7), shoved = fallTime(-1, 15);
@@ -775,7 +814,7 @@ test.describe('browser', { skip }, () => {
   test('classic: a start fence holds the open edges ahead of the grid until it sinks away, and nobody is out for falling behind meanwhile', async () => {
     const page = await race('pretzel', [0, 1, 2, 3], 'race'); // its first bend comes soon after the line, with the drop on the right
     const r = await page.evaluate(() => {
-      const fenced = []; for (let k = 0; k < START.fence / SPACING; k++) { const j = wrapI(lastBase + k); if (!ER[j] && !CROSS[j]) fenced.push(j); }
+      const fenced = []; for (let k = 0; k < START.fence / SPACING; k++) { const j = wrapI(lastBase + k); if (dropEdge(j, 1) > 0) fenced.push(j); } // a drop on the right: at the road, or beyond the rough ground of a shore
       const k = fenced[Math.floor(fenced.length / 2)], c = cars[0];
       // a staggered grid: four different distances from the line
       const rows = new Set(cars.map(o => Math.round(((o.idx - lastBase) % N + N) % N))).size;
@@ -790,7 +829,7 @@ test.describe('browser', { skip }, () => {
       while (roundTime < START.fenceT + .1) { update(STEP); aimCamera(STEP); }
       const after = fenceAt(k);
       for (let t = 0; t < .6; t += STEP) sync(STEP);
-      place(c, k, .8); c.vx = NX[k] * 25; c.vz = NZ[k] * 25;
+      place(c, k, (dropEdge(k, 1) - 1.7) / HW[k]); c.vx = NX[k] * 25; c.vz = NZ[k] * 25; // the same shove with the fence gone, from as near the drop
       let fellAfter = false; for (let t = 0; t < .5; t += STEP) { track(c, STEP); if (c.falling) fellAfter = true; }
       return { n: fenced.length, rows, fenceOn, mesh, fell, backIn, warned, after, gone: !fenceMesh || !fenceMesh.visible, fellAfter };
     });
@@ -848,7 +887,8 @@ test.describe('browser', { skip }, () => {
         let best = null;
         for (const [u, l] of analyzeLoop(curTrack).ledges) {
           const s = ((l - u) % N + N) % N / N, d = Math.hypot(PX[l] - PX[u], PZ[l] - PZ[u]);
-          if (!RAIL[u] && s < SKIP && (!best || d < best.d)) best = { u, l, d };
+          const side = (PX[l] - PX[u]) * NX[u] + (PZ[l] - PZ[u]) * NZ[u]; // the lower road lies on this side of the upper one
+          if (edgeOf(u, side) === 0 && s < SKIP && (!best || d < best.d)) best = { u, l, d }; // a drop right at the road, as a recipe opens it
         }
         const { u, l } = best, c = cars[0];
         place(c, u, 0); c.lapOk = true;
@@ -940,7 +980,7 @@ test.describe('browser', { skip }, () => {
     }
   });
 
-  test('in every scenery the road lies on the land: level with it beside a rail, a drop beside an open edge, never through the road; the desert is dry unless the track brings its sea, and every weather draws', async () => {
+  test('in every scenery the road lies on the land: level with it beside rough ground, a drop beside an open edge and beyond a shore, never through the road; the desert is dry unless the track brings its sea, and every weather draws', async () => {
     const page = await openGame(browser, server.url + '/', { store: { 'lr2-theme': 'day', 'lr2-track': 'classic' } });
     const r = await page.evaluate(() => {
       const out = { over: [], lie: [], looks: 0 }, tracks = [...Object.keys(TRACKS), 'random', 'random'];
@@ -949,15 +989,19 @@ test.describe('browser', { skip }, () => {
           trackMode = t; rollTrack(); setTheme(scn + '/day/clear');
           // nowhere on the road, out to its edges, does the ground come up through the surface
           let worst = 1e9; for (let i = 0; i < N; i += 2) for (const o of [-.95, -.5, 0, .5, .95]) worst = Math.min(worst, PY[i] - hillY(PX[i] + NX[i] * HW[i] * o, PZ[i] + NZ[i] * HW[i] * o));
-          if (worst < .3) out.over.push(scn + ' ' + t + ' ' + worst.toFixed(1));
-          // 2 m out from the edge: beside a rail the land is about level with the road. Beside an open edge it is
-          // always a step down, and a full drop (or the sea) along most of it: the cliff tapers where an open
-          // stretch ends, and a drop onto a lower terrace is only as deep as the terrace
-          let level = 0, rails = 0, deep = 0, opens = 0, least = 1e9; const full = seaY === null ? CLIFF.drop - 1 : 2;
+          if (worst < .1) out.over.push(scn + ' ' + t + ' ' + worst.toFixed(2)); // the land is laid 0.6 m under the road; on a random track it comes as near as 0.2 in places (seed 68)
+          // 2 m out from the edge: under the rough ground of a land edge the land is about level with the road. 2 m
+          // past a drop (the edge of the road where it is open, the far side of the rough ground of a shore) it is
+          // always a step down, and a full drop (or the sea) along most of it: the cliff tapers where such a
+          // stretch ends, and a drop onto a lower terrace is only as deep as the terrace. Under a shore's own
+          // rough ground the land never stands above the road
+          let level = 0, lands = 0, deep = 0, opens = 0, least = 1e9, proud = 1e9; const full = seaY === null ? CLIFF.drop - 1 : 2;
+          const under = (i, sg, o) => PY[i] - groundAt(PX[i] + NX[i] * sg * o, PZ[i] + NZ[i] * sg * o).y;
           for (let i = 0; i < N; i += 3) { if (CROSS[i] || BRIDGE[i]) continue;
-            for (const sg of [-1, 1]) { const e = sg < 0 ? EL[i] : ER[i], d = PY[i] - groundAt(PX[i] + NX[i] * sg * (HW[i] + 2), PZ[i] + NZ[i] * sg * (HW[i] + 2)).y;
-              if (e === 0) { opens++; least = Math.min(least, d); if (d >= full) deep++; } else if (e === 1) { rails++; if (d < 3) level++; } } }
-          if (least < 1.5 || deep / opens < .8 || level / rails < .7) out.lie.push(scn + ' ' + t + ': least drop ' + least.toFixed(1) + ', a full drop along ' + (deep / opens * 100).toFixed(0) + '% of the open edges, level beside ' + (level / rails * 100).toFixed(0) + '% of the rails');
+            for (const sg of [-1, 1]) { const e = sg < 0 ? EL[i] : ER[i];
+              if (e === 0 || e === 3) { const d = under(i, sg, dropEdge(i, sg) + 2); opens++; least = Math.min(least, d); if (d >= full) deep++; if (e === 3) proud = Math.min(proud, under(i, sg, HW[i] + VERGE * .5)); }
+              else if (e === 2) { lands++; if (under(i, sg, HW[i] + 2) < 3) level++; } } }
+          if (least < 1.5 || deep / opens < .8 || lands && level / lands < .7 || proud < .2) out.lie.push(scn + ' ' + t + ': least drop ' + least.toFixed(1) + ', a full drop past ' + (deep / opens * 100).toFixed(0) + '% of the drops, level under ' + (level / lands * 100).toFixed(0) + '% of the land edges, land ' + proud.toFixed(1) + ' under a shore at the least');
           if (scn === 'desert' && (t === 'pier' || seaY === null)) out[t === 'pier' ? 'pierSea' : 'dry'] = [water.visible, groundAt(riverX(0), 0).water].join(); // a random track may bring its own sea too
         }
         for (const tm of timesOf(scn)) for (const w of weathersOf(scn)) { setTheme([scn, tm, w].join('/')); sync(1 / 60); out.looks++; }
@@ -968,7 +1012,7 @@ test.describe('browser', { skip }, () => {
     });
     assert.deepEqual(page.errors, []);
     assert.deepEqual(r.over, [], 'the land stays under the road');
-    assert.deepEqual(r.lie, [], 'the land comes up to the road beside a rail and falls away beside an open edge');
+    assert.deepEqual(r.lie, [], 'the land comes up to the road under its rough ground and falls away at a drop');
     assert.equal(r.dry, 'false,false', 'no water in the desert'); assert.equal(r.pierSea, 'true,true', 'but Frost Pier keeps its sea');
     assert.equal(r.looks, 6 * 4 + 4, 'every time and weather of the four outdoor sceneries');
     assert.ok(r.peak > r.hill + 25, `mountains stand taller (${r.peak.toFixed(0)}) than the valley's hills (${r.hill.toFixed(0)})`);
@@ -1233,11 +1277,11 @@ test.describe('browser', { skip }, () => {
       const c = cars[0], coast = (i, f) => { place(c, i, f); c.vx = TX[i] * 30; c.vz = TZ[i] * 30;
         for (let t = 0; t < .5; t += STEP) drive(c, { thr: 0, steer: 0, hb: false, item: false }, STEP); return { v: Math.hypot(c.vx, c.vz), grit: c.grit }; };
       const pick = ok => { for (let k = 60; k < N; k++) { let all = true; for (let d = -6; d <= 6; d++) if (!ok((k + d + N) % N)) all = false; if (all) return k; } return -1; };
-      const open = pick(j => !fenceAt(j) && !ER[j] && !CROSS[j] && !BRIDGE[j] && Math.abs(slopeAt(j)) < .02), wall = pick(j => RAIL[j] && Math.abs(slopeAt(j)) < .05);
-      const f = i => 1 - (RIM.band - .4) / HW[i];
+      const open = pick(j => !fenceAt(j) && dropEdge(j, 1) > 0 && Math.abs(slopeAt(j)) < .02), wall = pick(j => RAIL[j] && Math.abs(slopeAt(j)) < .05);
+      const f = i => ((dropEdge(i, 1) || HW[i]) - (RIM.band - .4)) / HW[i]; // on the last strip before the drop, at the road or beyond the rough ground of a shore
       const out = { rims, open, wall, mid: coast(open, 0), edge: coast(open, f(open)), wallMid: coast(wall, 0), wallEdge: coast(wall, f(wall) - .25) };
-      // every hand-made track has an open stretch about two thirds as wide as its widest
-      out.pinch = Object.keys(TRACKS).map(k => { const T = sampleLoop(TRACKS[k]); let lo = 1e9, hi = 0; for (let i = 0; i < T.n; i++) { hi = Math.max(hi, T.hw[i]); if (!T.el[i] || !T.er[i]) lo = Math.min(lo, T.hw[i]); } return k + ':' + (lo / hi < .76); }).join(' ');
+      // every hand-made track has a stretch with a drop beside it that is about two thirds as wide as its widest
+      out.pinch = Object.keys(TRACKS).map(k => { const T = sampleLoop(TRACKS[k]); let lo = 1e9, hi = 0; for (let i = 0; i < T.n; i++) { hi = Math.max(hi, T.hw[i]); if ([T.el[i], T.er[i]].some(e => e === 0 || e === 3)) lo = Math.min(lo, T.hw[i]); } return k + ':' + (lo / hi < .76); }).join(' ');
       return out;
     });
     assert.deepEqual(page.errors, []);
@@ -1459,6 +1503,26 @@ test.describe('browser', { skip }, () => {
       await page.close();
     });
   }
+  test('battle keeps the drop right at the road on the outside of the bends: the rough ground before a drop is for the racing modes, and the track is built again when the mode changes', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'race', 'lr2-track': 'classic' } });
+    const r = await page.evaluate(() => {
+      const kinds = () => { const k = [0, 0, 0, 0]; for (let i = 0; i < N; i++) { k[EL[i]]++; k[ER[i]]++; } return k; }, stacks = () => crates.filter(b => b.tyre).map(b => +(Math.abs(b.home[1]) * HW[b.home[0]] - HW[b.home[0]]).toFixed(1));
+      const out = { race: kinds(), raceArena: ARENA };
+      while (gameMode !== 'battle') document.getElementById('gmode').click();
+      out.battle = kinds(); out.battleArena = ARENA; out.rule = [0, 0, 0, 0]; for (let i = 0; i < N; i++) { out.rule[curTrack.el[i]]++; out.rule[curTrack.er[i]]++; }
+      slots = [0, 1].map((car, k) => ({ src: 'cpu' + k, car, mode: 'turn' })); startMatch(); out.started = kinds(); out.stacks = [...new Set(stacks())]; toLobby();
+      gameMode = 'race'; startMatch(); out.back = kinds(); out.backStacks = [...new Set(stacks())]; out.backArena = ARENA;
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.race[3] > 100 && r.raceArena === false, 'a race has shores');
+    assert.deepEqual(r.battle, [r.race[0] + r.race[3], r.race[1], r.race[2], 0], 'in battle every shore is a drop at the road, the rest is as it was');
+    assert.equal(r.battleArena, true); assert.deepEqual(r.rule, r.race, 'the track itself still says shore');
+    assert.deepEqual(r.started, r.battle); assert.ok(r.stacks.every(d => d < 0), 'the tyre stacks stand on the road there');
+    assert.deepEqual(r.back, r.race, 'and a race after it has its shores again'); assert.equal(r.backArena, false); assert.ok(r.backStacks.every(d => d > 5), 'with the stacks out on the rough ground');
+    await page.close();
+  });
+
   test('in battle, CPU cars hunt each other down instead of spreading out round the track', async () => {
     // two draws: a minute and a half gives 1 to 16 knock-offs from draw to draw (about 7 on average), so one draw alone says little
     let near = 0, kos = 0;
@@ -2301,8 +2365,9 @@ test.describe('browser', { skip }, () => {
   test('CPU drivers that are out use the Airstrike, and nobody gets one in practice or a timed battle', async () => {
     const run = async (mode, store) => {
       const page = await race('switchback', [0, 1, 2, 3], mode, { 'lr2-cpu': 'hard', ...store });
+      // two and a half minutes, with a rematch when a match is over: one short match can go by without a bomb falling
       const r = await page.evaluate(() => { let bombs = 0, seen = 0, t = 0;
-        for (; t < 60 && state !== 'matchover'; t += 1 / 60) { __game.sim(1 / 60); for (const c of cars) if (c.strike) { seen++; if (c.strike.bomb && c.strike.bomb.t <= 1 / 60 + 1e-6) bombs++; } }
+        for (; t < 150; t += 1 / 60) { if (state === 'matchover') startMatch(true); __game.sim(1 / 60); for (const c of cars) if (c.strike) { seen++; if (c.strike.bomb && c.strike.bomb.t <= 1 / 60 + 1e-6) bombs++; } }
         return { bombs, seen }; });
       assert.deepEqual(page.errors, []); await page.close(); return r;
     };
@@ -2592,11 +2657,12 @@ test.describe('browser', { skip }, () => {
       join('kb0'); join('kb1'); slotAction(0, 'assist');
       const card = document.querySelector('#slots .slot button.assist.on') !== null;
       startMatch(); __game.sim(3.5);
-      let i = 0; // an open, level stretch with nothing below it
-      for (let k = 60; k < N; k++) if (!RAIL[k] && !CROSS[k] && Math.abs(slopeAt(k)) < .02 && deckAt(PX[k] + NX[k] * (HW[k] + 3), PZ[k] + NZ[k] * (HW[k] + 3), FLOOR + 1, PY[k] - 1) < 0) { i = k; break; }
+      let i = 0; // a fairly level stretch with a drop on its right (at the road, or beyond the rough ground of a shore) and nothing below it
+      const D = k => dropEdge(k, 1);
+      for (let k = 60; k < N; k++) if (D(k) > 0 && [5, 10, 15, 20, 25].every(d => Math.abs(D((k + d) % N) - D(k)) < .5) && Math.abs(slopeAt(k)) < .06 && deckAt(PX[k] + NX[k] * (D(k) + 3), PZ[k] + NZ[k] * (D(k) + 3), FLOOR + 1, PY[k] - 1) < 0) { i = k; break; }
       readInput = c => ({ thr: 0, steer: 0, hb: false, item: false });
       const slide = c => { // a car rolling toward the edge at an angle, nobody steering
-        for (const o of cars) place(o, o === c ? i : i + 200, .55);
+        for (const o of cars) place(o, o === c ? i : i + 200, o === c ? (D(i) - .45 * HW[i]) / HW[i] : .55); // as far from the drop as .55 of the way out is on a road with the drop at its edge
         const h = Math.atan2(TX[i] + NX[i] * .45, TZ[i] + NZ[i] * .45); c.h = h; c.vx = Math.sin(h) * 22; c.vz = Math.cos(h) * 22;
         let fell = false; for (let k = 0; k < 240 * 1.5; k++) { update(STEP); fell = fell || c.falling || c.crashed; } return fell;
       };

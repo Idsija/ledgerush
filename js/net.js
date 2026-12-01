@@ -16,7 +16,7 @@ const NETCFG={
   lost:5000,                                     // a guest that hears nothing from the host this long (ms) starts getting back in
   drop:10000,                                    // the host hands the cars of a device it has not heard from this long to CPU drivers
   retry:30000};                                  // how long a guest keeps trying to get back into the game
-const NETV=17,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
+const NETV=18,ITEMKEYS=Object.keys(ITEMS),STATES=['countdown','race','roundover','matchover','cuptable','podium'];
 const LOBBYKINDS=['open','password','local'];
 const net={role:null,kind:'',sig:null,pending:null,pick:null,form:false,code:'',name:'',lk:'open',pw:'',status:'',warn:false,busy:false,peers:new Map(),host:null,
   me:0,mid:0,seq:0,lastSeq:0,sendT:0,snapT:0,fxq:[],fresh:false,lobbyOk:false,joinT:0,ui:['','',''],
@@ -512,7 +512,7 @@ function netMsg(p,m){
   }else{
     switch(m.t){
       case'track':{const cp=m.cp;
-        if(!Array.isArray(cp)||cp.length<4||cp.length>40||!cp.every(q=>Array.isArray(q)&&q.length>=4&&q.length<=8&&q.slice(0,6).every(Number.isFinite)&&(q[6]===undefined||q[6]===0||/^[owl-]{2}$/.test(q[6]))&&(q[7]===undefined||SURFKEYS.includes(q[7]))&&Math.abs(q[0])<1000&&Math.abs(q[1])<1000))return;
+        if(!Array.isArray(cp)||cp.length<4||cp.length>40||!cp.every(q=>Array.isArray(q)&&q.length>=4&&q.length<=8&&q.slice(0,6).every(Number.isFinite)&&(q[6]===undefined||q[6]===0||/^[owls-]{2}$/.test(q[6]))&&(q[7]===undefined||SURFKEYS.includes(q[7]))&&Math.abs(q[0])<1000&&Math.abs(q[1])<1000))return;
         const key=JSON.stringify([cp,m.shift|0,m.seed|0,m.id,m.meta||null]);if(key===net.trackKey&&curTrack)return; // same track as before (after getting back in)
         const T=sampleLoop(cp.map(q=>[q[0],q[1],clamp(q[2],3,14),q[3]?1:0,clamp(q[4]||0,-12,30),clamp(q[5]||0,0,6),...(q[7]?[q[6]||0,q[7]]:q[6]?[q[6]]:[])]));
         if(T.n<50||T.n>4000)return;
@@ -525,7 +525,7 @@ function netMsg(p,m){
         if(m.v!==NETV||(typeof m.gv==='string'&&m.gv&&net.gv&&m.gv!==net.gv)){netLeave('This device runs a different version of Ledge Rush than the host. Reload the page on every device so they all run the same version, then join again.');return}
         net.lobbyOk=true;clearTimeout(net.joinT);net.me=m.you|0;
         if(net.recon){const ok=net.recon.ok;net.recon=null;net.status='';net.warn=false;toast('Back in the game','#f7f0df');if(ok)ok(true)}
-        gameMode=MODES.includes(m.gm)?m.gm:'race';battleWin=WINS.includes(m.bw)?m.bw:'lives';handId=HANDLINGS[m.hd]?m.hd:'grip';jumpId=JUMPSETS[m.jp]?m.jp:'normal';extraId=EXTRASETS[m.ex]?m.ex:'off';applyRules(false); // the host's house rules, not saved as this device's own
+        gameMode=MODES.includes(m.gm)?m.gm:'race';battleWin=WINS.includes(m.bw)?m.bw:'lives';handId=HANDLINGS[m.hd]?m.hd:'grip';jumpId=JUMPSETS[m.jp]?m.jp:'normal';extraId=EXTRASETS[m.ex]?m.ex:'off';applyRules(false);arenaSync(); // the host's house rules, not saved as this device's own
         trackMode=TRACKMODES.includes(m.tm)?m.tm:'classic';trackSeed=m.seed|0;
         if(lookKnown(m.th)&&m.th!==themeId)applyTheme(m.th); // the host's look, not saved as this device's own choice
         if(CUPS.some(k=>k.id===m.cu))cupId=m.cu;
@@ -534,7 +534,7 @@ function netMsg(p,m){
         for(const s of slots)if(s.own)prefs[s.src]={car:s.car,mode:s.mode,assist:s.assist};
         store.set('lr2-prefs',prefs);
         if(m.t==='start'){if(!slots.length)return;
-          practice=gameMode==='practice';battle=gameMode==='battle';trial=false;cupOn=gameMode==='cup';net.mid=m.mid|0;net.lastSeq=0;net.fresh=true;net.ui=['','',''];
+          practice=gameMode==='practice';battle=gameMode==='battle';trial=false;cupOn=gameMode==='cup';arenaSync();net.mid=m.mid|0;net.lastSeq=0;net.fresh=true;net.ui=['','',''];
           net.buf.length=0;net.clk=null;net.jit=0;net.lastHt=0;net.hist.clear();net.snapT=performance.now();
           cupClear();clearItems();makeCars(cupOn&&(m.cr|0)>0);for(const c of cars)Object.assign(c,{ox:0,oz:0,oh:0,steer:0,slip:0,vf:0,vr:0,charge:0,chargeHold:0,boostT:0,slickT:0,left:0}); // the host's first message fills in the rest
           state='countdown';timer=3;roundTime=0;leader=cars[0];say('','');renderChips()}

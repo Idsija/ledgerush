@@ -3,10 +3,12 @@
 // ================= track =================
 // A track is a closed loop of control points [x, z, half-width, (unused), height, hump, edges].
 // edges (optional) says what is beside the stretch after the point, as two letters: the side to the left of the way
-// the lap runs, then the right. o: open, a drop into whatever is below (the hazard). w: a wall. l: land, a strip of
-// rough ground VERGE wide with a barrier at its far side: it slows a car down but does not end its round.
-// -: by the rule, which is also what a point without edges gets on both sides (ruleEdges below): a rail, except on
-// the outside of a bend. The fourth number was a rail switch before the rule; nothing reads it any more.
+// the lap runs, then the right. o: open, a drop into whatever is below right at the edge of the road (the hazard).
+// w: a wall or rail. l: land, a strip of rough ground VERGE wide with a bank of rock at its far side: it slows a car
+// down but does not end its round. s: shore, the same strip of rough ground with a drop at its far side.
+// -: by the rule, which is also what a point without edges gets on both sides (ruleEdges below): land along the road
+// and shore on the outside of a bend, wherever there is room for the strip, and a rail or a drop where there is not.
+// The fourth number was a rail switch before the rule; nothing reads it any more.
 // height (optional, default 0) lifts the road: the road eases smoothly from one point's height to the next.
 // hump (optional) puts a short, steep crest of that height on the point; taken fast, it throws the car into the air.
 // surface (optional, eighth) names what the stretch after the point is made of (SURFACES in js/core.js), when it is not
@@ -41,10 +43,11 @@ const PRETZEL=[
   [-115,71,7.5,0,2],[-150,48,7.5,1,3.5],[-160,0,7.5,1,5],[-150,-48,7.5,1,6.5],[-115,-71,7.5,0,8],[-78,-46,7.5,1,9.5],[-50,0,7.5,1,10],[-28,60,8,0,5]];
 // Leap: a fast climb to a high mesa that ends in a hump, right where the road ducks down into a narrow canyon bend.
 // Brake and take the bend, or hit the hump flat out and fly across the canyon onto the low road on the far side.
-// The jump comes down across that low road, so its stretch from [-43,-82] has a fence to catch the slide.
+// The jump comes down across that low road, where the rough ground and its bank of rock catch the slide. The two
+// points at the hump keep the canyon side open at the road: with rough ground there a slow car would not fall in.
 const LEAP=[
   [-40,115,8.5,0,0],[20,118,8.5,0,0],[80,110,8,0,1],[125,75,8,1,3],[140,20,8,1,5.5],[130,-40,8,1,8],[100,-92,8,0,10.5],[50,-116,8,0,12.5],
-  [8,-116,8,0,13,3.95],[-11,-104,7,0,12.5],[-15,-80,6.5,0,10],[-15,-58,6,1,8.2],[-19.1,-48.1,5.5,1,7.4],[-29,-44,5.5,1,6.6],[-38.9,-48.1,5.5,1,5.9],
+  [8,-116,8,0,13,3.95,'-o'],[-11,-104,7,0,12.5,0,'-o'],[-15,-80,6.5,0,10],[-15,-58,6,1,8.2],[-19.1,-48.1,5.5,1,7.4],[-29,-44,5.5,1,6.6],[-38.9,-48.1,5.5,1,5.9],
   [-43,-58,7,0,5.3],[-43,-82,9,1,4.6],[-49,-108,9,0,4.2],[-72,-122,8,0,4],[-112,-122,8,0,3.5],[-140,-95,8,1,2.5],[-148,-35,8,1,2],[-135,30,8,0,1],
   [-110,80,8,0,.5],[-80,108,8.5,0,0]];
 // Switchback: climb the outside, then zigzag down a hillside in two hairpins. Just before each hairpin the next
@@ -73,18 +76,23 @@ const PIER=[
 // js/scene.js) and only a bridge stands on legs, so it no longer changes how the road is drawn.
 // surface: what the road is made of (SURFACES in js/core.js); dry when not given.
 const META={pier:{sea:-2.7,solid:true,surface:'ice'}};
-const VERGE=12; // metres of rough ground between a land edge and its barrier
+const VERGE=12; // metres of rough ground beside a land or a shore edge, between the road and the bank or the drop
 // a control point's own surface: 0 when it names none, else 1 + its place in SURFKEYS
 const surfOfPoint=p=>p[7]&&SURFACES[p[7]]?SURFKEYS.indexOf(p[7])+1:0;
-const EDGE={o:0,w:1,l:2,'-':-1},edgesOf=p=>typeof p[6]==='string'&&/^[owl-]{2}$/.test(p[6])?[EDGE[p[6][0]],EDGE[p[6][1]]]:[-1,-1];
-// The edges by rule, as the tracks of the Mashed games have them: a rail along the road wherever falling is not the
-// game, and an open drop where it is. That is the outside of every bend tighter than `R` metres (the side a sliding
-// car goes to), from `before` metres ahead of the bend to `after` metres past it, where cars still run wide. Open
-// stretches closer together than `join` run on as one, and one shorter than `min` is not worth having. The curvature
-// is read over `span` samples either way and evened out over `smooth`. The side of a ridge that looks down on a lower
-// stretch of road keeps its rail: a drop there is a short cut, which a track has by design or not at all.
+const EDGE={o:0,w:1,l:2,s:3,'-':-1},edgesOf=p=>typeof p[6]==='string'&&/^[owls-]{2}$/.test(p[6])?[EDGE[p[6][0]],EDGE[p[6][1]]]:[-1,-1];
+// The edges by rule, as the tracks of the Mashed games have them: the road is not fenced in. Beside it lies rough
+// ground a car can slide onto and come back from (VERGE wide), and what ends a round lies beyond that. Along the road
+// the strip ends at a bank of rock (land). On the outside of every bend tighter than `R` metres (the side a sliding car
+// goes to), from `before` metres ahead of the bend to `after` metres past it, where cars still run wide, it ends at a
+// drop (shore). Such stretches closer together than `join` run on as one, and one shorter than `min` is not worth
+// having. The curvature is read over `span` samples either way and evened out over `smooth`.
+// The strip needs room: where another stretch of road runs through it or within `clear` metres of it (for a shore:
+// through the strip or the ground as far again beyond it, where the drop is), the side gets a rail in place of land
+// and a drop right at the road in place of shore, and a strip shorter than `strip` metres is
+// not laid. The side of a ridge that looks down on a lower stretch of road keeps its rail: a drop there is a short
+// cut, which a track has by design or not at all. A bridge has rails (js/road.js).
 // A recipe's own letters win over the rule (- leaves a side to it): that is how Ridge and Switchback open their drops.
-const RULE={R:80,span:4,smooth:6,before:8,after:25,join:25,min:30};
+const RULE={R:80,span:4,smooth:6,before:8,after:25,join:25,min:30,clear:4,strip:26};
 function ruleEdges(T){
   const n=T.n,w=i=>((i%n)+n)%n,raw=new Float32Array(n),k=new Float32Array(n),S=RULE.span;
   for(let i=0;i<n;i++){const a=w(i-S),b=w(i+S);raw[i]=Math.atan2(T.tx[a]*T.tz[b]-T.tz[a]*T.tx[b],T.tx[a]*T.tx[b]+T.tz[a]*T.tz[b])/(2*S*SPACING)}
@@ -98,10 +106,26 @@ function ruleEdges(T){
     for(const[i,len]of runs(0))if(len<m(RULE.join))for(let d=0;d<len;d++)o[w(i+d)]=1;
     for(const[i,len]of runs(1))if(len<m(RULE.min))for(let d=0;d<len;d++)o[w(i+d)]=0;
   }
-  const info=analyzeLoop(T,true);
-  for(const[u,l]of info.ledges){const s=(T.px[l]-T.px[u])*T.nx[u]+(T.pz[l]-T.pz[u])*T.nz[u]<0?0:1;for(let d=-3;d<=3;d++)open[s][w(u+d)]=0}
+  const info=analyzeLoop(T,true),ridge=[new Uint8Array(n),new Uint8Array(n)];
+  for(const[u,l]of info.ledges){const s=(T.px[l]-T.px[u])*T.nx[u]+(T.pz[l]-T.pz[u])*T.nz[u]<0?0:1;for(let d=-3;d<=3;d++){open[s][w(u+d)]=0;ridge[s][w(u+d)]=1}}
+  // room for the strip of rough ground: no other stretch of road in it or close to it, here and a few metres either way
+  // (the samples are sorted into squares of ground first, so a spot is only held against the road near it)
+  const C=18,cells=new Map(),at=(x,z)=>Math.floor(x/C)*4096+Math.floor(z/C);
+  for(let j=0;j<n;j+=3){const q=at(T.px[j],T.pz[j]),l=cells.get(q);if(l)l.push(j);else cells.set(q,[j])}
+  const far=(i,s,deep)=>{for(const o of deep?[.35,.7,1,1.45,1.9]:[.35,.7,1]){const d=T.hw[i]+VERGE*o,x=T.px[i]+T.nx[i]*s*d,z=T.pz[i]+T.nz[i]*s*d;
+    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const l=cells.get(at(x+a*C,z+b*C));if(!l)continue;
+      for(const j of l)if(circDist(n,i,j)>30&&(x-T.px[j])**2+(z-T.pz[j])**2<(T.hw[j]+RULE.clear)**2)return 0}}return 1};
+  const kind=[new Int8Array(n),new Int8Array(n)];
+  for(const s of[0,1]){const raw=new Uint8Array(n),room=new Uint8Array(n),K=kind[s],g=m(4);
+    for(let i=0;i<n;i++)raw[i]=ridge[s][i]?0:far(i,s?1:-1,open[s][i]); // a shore needs as much room again beyond it, for the drop
+    for(let i=0;i<n;i++){let ok=1;for(let d=-g;d<=g&&ok;d++)ok=raw[w(i+d)];room[i]=ok}
+    for(let i=0;i<n;i++)K[i]=open[s][i]?(room[i]?3:0):(room[i]?2:1);
+    // a strip too short to be worth laying: back to the rail or the drop it would have been
+    let i0=0;while(i0<n&&(K[i0]>=2)===(K[w(i0-1)]>=2))i0++;
+    if(i0<n)for(let c=0,i=i0;c<n;){let len=0;const on=K[i]>=2;while(c+len<n&&(K[w(i+len)]>=2)===on)len++;
+      if(on&&len<m(RULE.strip))for(let d=0;d<len;d++){const q=w(i+d);K[q]=K[q]===3?0:1}i=w(i+len);c+=len}}
   for(let i=0;i<n;i++){const e=edgesOf(T.cp[T.seg[i]]);
-    T.el[i]=e[0]>=0?e[0]:open[0][i]?0:1;T.er[i]=e[1]>=0?e[1]:open[1][i]?0:1;T.rail[i]=T.el[i]===1&&T.er[i]===1?1:0}
+    T.el[i]=e[0]>=0?e[0]:kind[0][i];T.er[i]=e[1]>=0?e[1]:kind[1][i];T.rail[i]=T.el[i]===1&&T.er[i]===1?1:0}
   return T;
 }
 // the Track button in the lobby steps through these in order, then Random
