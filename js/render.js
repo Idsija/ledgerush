@@ -87,7 +87,7 @@ function drawView(dt,v,multi){
     shTarget.set(ct.x+rx*da+ux*db,ct.y+uy*db,ct.z+rz*da+uz*db)}
   sun.position.set(shTarget.x+sa[0],shTarget.y+sa[1]-ct.y,shTarget.z+sa[2]);sun.target.position.copy(shTarget);
   // the view is drawn small into `rt`; the pixel pass at the end of the frame blows it up (below)
-  {if(GPU)rawU.value=1;const t=rt,rw=t.width,rh=t.height,x=Math.round(VR.x*rw),y=Math.round((1-VR.y-VR.h)*rh);
+  {rawU.value=1;const t=rt,rw=t.width,rh=t.height,x=Math.round(VR.x*rw),y=Math.round((1-VR.y-VR.h)*rh);
     t.viewport.set(x,y,Math.round((VR.x+VR.w)*rw)-x,Math.round((1-VR.y)*rh)-y);t.scissor.copy(t.viewport);t.scissorTest=multi;
     renderer.setRenderTarget(t);renderer.render(scene,camera)}
 }
@@ -309,36 +309,21 @@ function sync(dt){
 const origin=new THREE.Vector3(),shTarget=new THREE.Vector3(),SUN_AT=[66,84,-41];
 // The picture has one look. Pixel pass: draw the scene small, then blow it up with hard pixels, ordered dithering and
 // 15-bit-style colour. How small is the player's choice (the Pixels slider, PXROWS below), from chunky to fine.
-const RT=GPU?THREE.RenderTarget:THREE.WebGLRenderTarget;
-const rt=new RT(320,180,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
+const rt=new THREE.RenderTarget(320,180,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
 // depth and stencil: the stencil keeps see-through car silhouettes off the cars' own visible pixels
 rt.stencilBuffer=true;rt.depthTexture=new THREE.DepthTexture(320,180);rt.depthTexture.format=THREE.DepthStencilFormat;rt.depthTexture.type=THREE.UnsignedInt248Type;
 const postScene=new THREE.Scene(),postCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
-// A full-screen pass on the WebGPU engine: a node material with the same `uniforms` to set as the classic shader has
-// (each is a node underneath). build gets the nodes by name and gives the colour. A picture drawn earlier is read
-// with its rows the other way up there (flipY on every place it is read), because three's WebGPU pictures start at the top.
+// A full-screen pass: a node material with plain `uniforms` to set (each is a node underneath). build gets the nodes by name and gives the colour. A picture drawn earlier is read
+// with its rows the other way up (flipY on every place it is read), because three's WebGPU pictures start at the top.
 const blankTex=new THREE.DataTexture(new Uint8Array(4),1,1);blankTex.needsUpdate=true;
 function fsNodeMat(uniforms,build){const S=THREE.TSL,m=new THREE.NodeMaterial(),n={};m.depthTest=m.depthWrite=false;m.fog=false;m.rawOut=true;m.uniforms={};
   for(const k in uniforms){const v=uniforms[k].value,node=n[k]=v===null||v&&v.isTexture?S.texture(v||blankTex):S.uniform(v);
     m.uniforms[k]={get value(){return node.value},set value(x){node.value=x}}}
   m.fragmentNode=build(n,S);return m}
-const postMat=GPU?fsNodeMat({t:{value:rt.texture},res:{value:new THREE.Vector2(320,180)}},(n,S)=>{
+const postMat=fsNodeMat({t:{value:rt.texture},res:{value:new THREE.Vector2(320,180)}},(n,S)=>{
   const b2=a=>{const q=a.floor();return S.fract(q.x.div(2).add(q.y.mul(q.y).mul(.75)))},b4=a=>b2(a.mul(.5)).mul(.25).add(b2(a));
   const px=S.uv().mul(n.res).floor().toVar(),c=S.sRGBTransferOETF(S.acesFilmicToneMapping(n.t.sample(px.add(.5).div(n.res).flipY()).level(0).rgb,S.float(1.02)));
-  return S.vec4(c.add(b4(px).sub(.5).div(22)).clamp().mul(28).add(.5).floor().div(28),1)}):new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{t:{value:rt.texture},res:{value:new THREE.Vector2(320,180)}},
-  vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader:`uniform sampler2D t;uniform vec2 res;varying vec2 v;
-    float b2(vec2 a){a=floor(a);return fract(a.x/2.+a.y*a.y*.75);}
-    float b4(vec2 a){return b2(.5*a)*.25+b2(a);}
-    vec3 rrt(vec3 c){return(c*(c+.0245786)-.000090537)/(c*(.983729*c+.432951)+.238081);}
-    vec3 aces(vec3 c){
-      mat3 M1=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777);
-      mat3 M2=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
-      return clamp(M2*rrt(M1*(c*(1.02/.6))),0.,1.);
-    }
-    void main(){vec2 px=floor(v*res);vec3 c=aces(texture2D(t,(px+.5)/res).rgb);
-      c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));
-      float d=(b4(px)-.5)/22.;c=floor(clamp(c+d,0.,1.)*28.+.5)/28.;gl_FragColor=vec4(c,1.);}`});
+  return S.vec4(c.add(b4(px).sub(.5).div(22)).clamp().mul(28).add(.5).floor().div(28),1)});
 const postQuad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMat);postScene.add(postQuad);
 // Pixels setting: how many rows of pixels the small picture has (the Pixels slider in the corner).
 // 180 is the chunkiest; the old fixed look was 300 rows on most screens. A window shorter than the setting
@@ -368,11 +353,6 @@ function timeScale(){if(slowT<=0)return 1;const t=SLOW.dur-slowT;if(t<SLOW.hold)
 const FPS={on:store.get('lr2-fps')==='1',n:0,t:0,worst:0};
 function fpsShow(){$('fps').hidden=!FPS.on;$('fpsb').setAttribute('aria-pressed',FPS.on);renderer.info.autoReset=!FPS.on;if(!FPS.on)renderer.info.reset()}
 function fpsToggle(){FPS.on=!FPS.on;store.set('lr2-fps',FPS.on?'1':'0');FPS.n=FPS.t=FPS.worst=0;fpsShow()}
-// The drawing engine: Classic is three's WebGL renderer, WebGPU its new one (still being built). The choice is kept as a
-// plain '1' so index.html can read it before any script of the game has loaded, and changing it reloads the page.
-{const b=$('gpub');b.textContent='Engine: '+(GPU?'WebGPU':'Classic');
-  b.onclick=()=>{try{if(GPU)localStorage.removeItem('lr2-gpu');else localStorage.setItem('lr2-gpu','1')}catch(e){}
-    const u=location.href.replace(/([?&])gpu=1(&|$)/,'$1').replace(/[?&]$/,'');if(u!==location.href)location.href=u;else location.reload()}}
 $('lensb').onclick=()=>{setLens(LENS.id==='wide'?'long':'wide');store.set('lr2-lens',LENS.id)};setLens(store.get('lr2-lens','wide'));
 $('fpsb').onclick=fpsToggle;addEventListener('keydown',e=>{if(e.code==='F3'){e.preventDefault();fpsToggle()}});fpsShow();
 function fpsTick(ms){

@@ -235,8 +235,8 @@ function hurtReset(b){b.hurtE=b.hurtL=b.hurtR=0}
 const PV={r:null,scene:new THREE.Scene(),cam:new THREE.PerspectiveCamera(28,1.6,1,80),cars:{},spin:[0,0,0,0],pop:[0,0,0,0],last:[-1,-1,-1,-1],thumbs:{}};
 function pvInit(){
   if(PV.r)return PV.r;
-  const r=PV.r=GPU?new THREE.WebGPURenderer({antialias:true,alpha:true,stencil:true,forceWebGL:renderer.backend.isWebGLBackend}):new THREE.WebGLRenderer({antialias:true,alpha:true,stencil:true,preserveDrawingBuffer:true});
-  r.setPixelRatio(1);r.outputColorSpace=GPU?THREE.LinearSRGBColorSpace:THREE.SRGBColorSpace;r.toneMapping=GPU?THREE.NoToneMapping:THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;
+  const r=PV.r=new THREE.WebGPURenderer({antialias:true,alpha:true,stencil:true,forceWebGL:renderer.backend.isWebGLBackend});
+  r.setPixelRatio(1);r.outputColorSpace=THREE.LinearSRGBColorSpace;r.toneMapping=THREE.NoToneMapping;r.toneMappingExposure=1.05;
   r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFShadowMap;r.setClearColor(0,0);
   PV.scene.add(new THREE.HemisphereLight(srgb(0xfff6e5),srgb(0x6e5a42),.82));
   const l=new THREE.DirectionalLight(srgb(0xffebc8),1.25);l.position.set(5,9,6);l.castShadow=true;l.shadow.mapSize.set(512,512);
@@ -247,7 +247,7 @@ function pvInit(){
   const rim=PV.rim=new THREE.Mesh(new THREE.CylinderGeometry(3.75,3.75,.16,20),woodMat(0x523b26,.42));rim.position.y=-.2;PV.scene.add(rim);
   return r;
 }
-if(GPU)gpuInits.push(renderer.init().then(()=>pvInit().init())); // the preview's own renderer is started with the game's
+gpuInits.push(renderer.init().then(()=>pvInit().init())); // the preview's own renderer is started with the game's
 function pvCar(id,slot){ // one model per car type and colour, built with the same code as the race cars
   const k=id+slot;if(PV.cars[k])return PV.cars[k];
   const m=carMesh(id,COLORS[slot]);scene.remove(m.root);
@@ -256,7 +256,7 @@ function pvCar(id,slot){ // one model per car type and colour, built with the sa
   m.root.visible=false;PV.scene.add(m.root);return PV.cars[k]=m;
 }
 function pvShot(id,slot,w,h,ang,s,thumb){
-  const r=pvInit(),m=id&&pvCar(id,slot);if(GPU)rawU.value=0;
+  const r=pvInit(),m=id&&pvCar(id,slot);rawU.value=0;
   PV.disc.visible=PV.rim.visible=!thumb;
   if(thumb)PV.cam.position.set(0,6.2,6.4);else PV.cam.position.set(0,5.1,8.9);PV.cam.lookAt(0,thumb?.9:.95,0);
   for(const k in PV.cars)PV.cars[k].root.visible=PV.cars[k]===m;

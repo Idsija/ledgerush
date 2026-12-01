@@ -299,7 +299,7 @@ test.describe('browser', { skip }, () => {
       // the paint: its three sky tones are the look's own, by day and by night, and a car's own copy of the material keeps the coat
       const tones = () => ['uSkyH', 'uSkyM', 'uSkyZ'].map(k => paintU[k].value.getHex());
       setTheme('valley/day/clear'); const day = tones(), want = TH.sky.map(c => srgb(c).getHex()); setTheme('valley/night/clear'); const night = tones();
-      const m = cars[0].mesh.mats.find(q => q.onBeforeCompile && q.customProgramCacheKey && q.customProgramCacheKey() === 'glossF');
+      const m = cars[0].mesh.mats.find(q => q.isNodeMaterial && Object.hasOwn(q, 'setupLighting'));
       out.paint = { day: day.join() === want.join(), differs: day.join() !== night.join(), darker: new THREE.Color(night[2]).r + new THREE.Color(night[2]).g + new THREE.Color(night[2]).b < new THREE.Color(day[2]).r + new THREE.Color(day[2]).g + new THREE.Color(day[2]).b, coat: !!m };
       setTheme('day'); let now = performance.now(); frame(now); frame(now + 16);
       return out;
@@ -1172,7 +1172,7 @@ test.describe('browser', { skip }, () => {
       const lit = () => { sync(1 / 60); const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4 * 16); let sum = 0;
         for (const [x, y] of [[.5, .5], [.45, .55], [.55, .45]]) { gl.readPixels(w * x | 0, h * y | 0, 4, 4, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let k = 0; k < 64; k += 4) sum += px[k] + px[k + 1] + px[k + 2]; }
         return sum / (3 * 16 * 3 * 255); };
-      const crowns = () => { const o = []; scene.traverse(n => { if (n.isInstancedMesh && n.material.customProgramCacheKey && n.material.customProgramCacheKey() === 'sway') o.push(n.count); }); return o.length; };
+      const crowns = () => { const o = []; scene.traverse(n => { if (n.isInstancedMesh && n.material.isMeshPhongNodeMaterial && n.material.positionNode) o.push(n.count); }); return o.length; };
       const P = shadeGroup.children, out = { n: P.length, S: SHADE, day: { on: shadeGroup.visible, crowns: crowns(), amp: swayU.value.y } };
       const t0 = swayU.value.x, x0 = P[0].position.x, z0 = P[0].position.z; worldTick(2);
       out.moved = { t: swayU.value.x - t0, x: P[0].position.x - x0, z: P[0].position.z - z0 };
@@ -1256,7 +1256,7 @@ test.describe('browser', { skip }, () => {
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
       sync(1 / 60);
-      const out = { ok: detailOK(), names: Object.keys(detailTex).sort(), px: detailTex.grass.image.width, phong: [roadMat, edgeMat, ground.material].every(m => m.isMeshPhongMaterial) };
+      const out = { ok: ground.material.isNodeMaterial === true && !!ground.material.colorNode, names: Object.keys(detailTex).sort(), px: detailTex.grass.image.width, phong: [roadMat, edgeMat, ground.material].every(m => m.isMeshPhongMaterial) };
       const d = detailTex.asphalt.image.data; let lo = 255, hi = 0; for (let i = 3; i < d.length; i += 4) { lo = Math.min(lo, d[i]); hi = Math.max(hi, d[i]); } out.relief = hi - lo;
       const top = () => Object.keys(detailTex).find(k => detailTex[k] === landU.uDetTop.value), litter = () => sceneryGroup.children.filter(o => o.isInstancedMesh && o.geometry === tuftG).reduce((n, o) => n + o.count, 0);
       out.day = [top(), litter()]; out.shineDry = roadU.uDetS.value.y;
@@ -1362,7 +1362,7 @@ test.describe('browser', { skip }, () => {
     const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
-      const out = { lite: LITE, shadow: sun.shadow.mapSize.x, Q: QUALITY, aa: renderer.getContextAttributes().antialias, dpr: window.devicePixelRatio };
+      const out = { lite: LITE, shadow: sun.shadow.mapSize.x, Q: QUALITY, aa: renderer.samples > 0, dpr: window.devicePixelRatio };
       sync(1 / 60);
       out.off = [$('fps').hidden, FPS.on, renderer.info.autoReset];
       $('fpsb').click(); out.on = [$('fps').hidden, FPS.on, renderer.info.autoReset, $('fpsb').getAttribute('aria-pressed')];
@@ -1434,26 +1434,23 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('with ?gpu=1 the game runs on the WebGPU renderer: it starts, drives a race and draws frames without an error, and the normal game does not load that build', async () => {
-    const page = await openGame(browser, server.url + '/?gpu=1', { store: { 'lr2-mode': 'race', 'lr2-track': 'ridge', 'lr2-theme': 'forest/day/clear' } });
+  test('the game runs on the WebGPU renderer, with WebGL 2 where a browser has no WebGPU: it starts, drives a race and draws frames without an error, and there is no other engine or Engine button', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'race', 'lr2-track': 'ridge', 'lr2-theme': 'forest/day/clear' } });
     const r = await page.evaluate(() => {
       slots = [0, 1, 2].map((car, k) => ({ src: 'cpu' + k, car, mode: 'turn' })); startMatch();
       while (state !== 'race') update(STEP);
       for (let k = 0; k < 90; k++) update(STEP);
       sync(1 / 60); sync(1 / 60);
-      return { gpu: GPU, kind: renderer.isWebGPURenderer === true, backend: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2', state, sun: [sun._lux > 0, Math.abs(sun.intensity / sun._lux - Math.PI) < 1e-6], thumbs: document.querySelectorAll('img[src^="data:image/png"]').length };
+      return { gpu: !document.getElementById('gpub'), kind: renderer.isWebGPURenderer === true, backend: renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2', state, sun: [sun._lux > 0, Math.abs(sun.intensity / sun._lux - Math.PI) < 1e-6], thumbs: document.querySelectorAll('img[src^="data:image/png"]').length };
     });
     assert.deepEqual(page.errors, []);
     assert.ok(r.gpu && r.kind && ['webgpu', 'webgl2'].includes(r.backend), `the WebGPU renderer, on ${r.backend}`);
     assert.equal(r.state, 'race');
     assert.deepEqual(r.sun, [true, true], 'lamps keep the strength the game was tuned on');
     await page.close();
-    const plain = await openGame(browser, server.url + '/');
-    assert.deepEqual(await plain.evaluate(() => [GPU, !!THREE.WebGPURenderer, !!THREE.WebGLRenderer, renderer.isWebGLRenderer === true]), [false, false, true, true]);
-    await plain.close();
   });
 
-  test('the WebGPU engine shades a plain sheet exactly as the classic one does (lamps, the light band, a spot lamp, the tone curve), draws haze in the colour meant, and coats the ground', async () => {
+  test('a plain sheet is shaded as the game was tuned (lamps, the light band, a spot lamp, the tone curve), haze has the colour meant, and the ground is coated', async () => {
     const shade = () => {
       const cases = {
         ambient: sc => { sc.add(new THREE.AmbientLight(0xffffff, .5)); },
@@ -1475,18 +1472,18 @@ test.describe('browser', { skip }, () => {
       }
       return out;
     };
-    const gl = await openGame(browser, server.url + '/', {}), a = await gl.evaluate(shade); await gl.close();
-    const page = await openGame(browser, server.url + '/?gpu=1'), b = await page.evaluate(shade);
-    for (const k in a) for (let i = 0; i < 2; i++) for (let c = 0; c < 3; c++) assert.ok(Math.abs(a[k][i][c] - b[k][i][c]) <= 2, `${k}: classic ${a[k][i]}, WebGPU ${b[k][i]}`);
-    assert.ok(a.sun[0][0] > 60 && a.spot[1][0] > 60 && a.haze[0][0] > a.haze[0][2] + 20, 'the sheets are lit and the haze has its colour: ' + JSON.stringify(a));
-    const r = await page.evaluate(() => ({ ground: [ground.material.isNodeMaterial === true, !!ground.material.colorNode, !!ground.material.normalNode], road: roadMat.isNodeMaterial === true, button: $('gpub').textContent }));
-    assert.deepEqual(r, { ground: [true, true, true], road: true, button: 'Engine: WebGPU' });
+    // the shades the first, WebGL engine of the game drew, which every colour in the game was chosen on
+    const a = { ambient: [[149, 149, 149], [149, 149, 149]], sky: [[149, 149, 149], [149, 149, 149]], sun: [[130, 130, 130], [130, 130, 130]], spot: [[200, 200, 200], [218, 218, 218]], sprite: [[203, 149, 89], [203, 149, 89]], shiny: [[200, 200, 200], [199, 199, 199]], haze: [[138, 113, 87], [138, 113, 87]] };
+    const page = await openGame(browser, server.url + '/'), b = await page.evaluate(shade);
+    for (const k in a) for (let i = 0; i < 2; i++) for (let c = 0; c < 3; c++) assert.ok(Math.abs(a[k][i][c] - b[k][i][c]) <= 2, `${k}: meant ${a[k][i]}, drawn ${b[k][i]}`);
+    const r = await page.evaluate(() => ({ ground: [ground.material.isNodeMaterial === true, !!ground.material.colorNode, !!ground.material.normalNode], road: roadMat.isNodeMaterial === true }));
+    assert.deepEqual(r, { ground: [true, true, true], road: true });
     assert.deepEqual(page.errors, []);
     await page.close();
   });
 
-  test('on the WebGPU engine the ported pieces are in place: grass, swaying trees, water, glossy paint, snow as squares, and a car under a bridge shows as a silhouette only where it is hidden', async () => {
-    const page = await openGame(browser, server.url + '/?gpu=1', { store: { 'lr2-mode': 'race', 'lr2-track': 'classic', 'lr2-theme': 'forest/day/clear' } });
+  test('the pieces of the picture are in place as node materials: grass, swaying trees, water, glossy paint, snow as squares, and a car under a bridge shows as a silhouette only where it is hidden', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'race', 'lr2-track': 'classic', 'lr2-theme': 'forest/day/clear' } });
     const r = await page.evaluate(() => {
       slots = [0, 1].map((car, k) => ({ src: 'cpu' + k, car, mode: 'turn' })); startMatch(); __game.sim(3.5);
       const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true }), el = renderer.domElement;
@@ -1513,36 +1510,22 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('the picture on the WebGPU engine is the right way up and close to the classic one', async () => {
-    const shot = async (url, look) => {
-      const page = await openGame(browser, url, { store: { 'lr2-mode': 'race', 'lr2-track': 'ridge', 'lr2-theme': 'forest/day/clear' } });
-      const r = await page.evaluate(() => {
-        // the lobby's wide view: sky at the top, land and water below, the same on both engines
-        sync(1 / 60); sync(1 / 60);
-        const el = renderer.domElement, cv = document.createElement('canvas'); cv.width = 16; cv.height = 9; const g = cv.getContext('2d', { willReadFrequently: true });
-        g.drawImage(el, 0, 0, 16, 9); return { px: [...g.getImageData(0, 0, 16, 9).data] };
-      });
-      assert.deepEqual(page.errors, []); await page.close(); return r;
-    };
-    for (const look of ['pixels']) {
-      const a = await shot(server.url + '/', look), b = await shot(server.url + '/?gpu=1', look);
-      let d = 0, flip = 0; const at = (p, x, y, c) => p[(y * 16 + x) * 4 + c];
-      for (let y = 0; y < 9; y++) for (let x = 0; x < 16; x++) for (let c = 0; c < 3; c++) { d += Math.abs(at(a.px, x, y, c) - at(b.px, x, y, c)); flip += Math.abs(at(a.px, x, y, c) - at(b.px, x, 8 - y, c)); }
-      d /= 432; flip /= 432;
-      assert.ok(d < 14, `${look}: the two engines draw nearly the same picture (mean difference ${d.toFixed(1)} of 255)`);
-      assert.ok(flip > d * 2, `${look}: and not upside down (${flip.toFixed(1)} against ${d.toFixed(1)})`);
-    }
-  });
-
-  test('the Engine button in the lobby switches to the WebGPU engine and back, reloading the game, and the choice is kept', async () => {
-    const page = await openGame(browser, server.url + '/');
-    assert.equal(await page.evaluate(() => $('gpub').textContent), 'Engine: Classic');
-    await Promise.all([page.waitForNavigation(), page.evaluate(() => $('gpub').click())]);
-    await page.waitForFunction(() => window.__game, null, { timeout: 15000 });
-    assert.deepEqual(await page.evaluate(() => [GPU, renderer.isWebGPURenderer === true, $('gpub').textContent, localStorage.getItem('lr2-gpu')]), [true, true, 'Engine: WebGPU', '1']);
-    await Promise.all([page.waitForNavigation(), page.evaluate(() => $('gpub').click())]);
-    await page.waitForFunction(() => window.__game, null, { timeout: 15000 });
-    assert.deepEqual(await page.evaluate(() => [GPU, $('gpub').textContent, localStorage.getItem('lr2-gpu')]), [false, 'Engine: Classic', null]);
+  test('the picture is the right way up and has the colours the game was tuned on', async () => {
+    const page = await openGame(browser, server.url + '/', { store: { 'lr2-mode': 'race', 'lr2-track': 'ridge', 'lr2-theme': 'forest/day/clear' } });
+    const b = await page.evaluate(() => {
+      // the lobby's wide view, as the mean colour of nine bands from top to bottom: land, water, land
+      sync(1 / 60); sync(1 / 60);
+      const el = renderer.domElement, cv = document.createElement('canvas'); cv.width = 16; cv.height = 9; const g = cv.getContext('2d', { willReadFrequently: true });
+      g.drawImage(el, 0, 0, 16, 9); const d = g.getImageData(0, 0, 16, 9).data, rows = [];
+      for (let y = 0; y < 9; y++) { const c = [0, 0, 0]; for (let x = 0; x < 16; x++) for (let k = 0; k < 3; k++) c[k] += d[(y * 16 + x) * 4 + k] / 16; rows.push(c); }
+      return rows;
+    });
+    // what the first, WebGL engine of the game drew there
+    const a = [[160, 173, 134], [90, 122, 69], [117, 166, 155], [89, 155, 162], [121, 144, 145], [140, 153, 149], [177, 146, 117], [145, 137, 83], [84, 82, 62]];
+    let d = 0, flip = 0;
+    for (let y = 0; y < 9; y++) for (let c = 0; c < 3; c++) { d += Math.abs(a[y][c] - b[y][c]) / 27; flip += Math.abs(a[8 - y][c] - b[y][c]) / 27; }
+    assert.ok(d < 14, `nearly the picture meant (mean difference ${d.toFixed(1)} of 255)`);
+    assert.ok(flip > d * 2 && flip > 20, `and not upside down (${flip.toFixed(1)} against ${d.toFixed(1)})`);
     assert.deepEqual(page.errors, []);
     await page.close();
   });

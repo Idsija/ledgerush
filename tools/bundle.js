@@ -15,15 +15,9 @@ function bundle() {
   const out = html
     .replace(/<link rel="stylesheet" href="(style\.css)">/, (_, f) => { count++; return '<style>\n' + read(f).replace(/<\/style/gi, '<\\/style') + '</style>'; })
     .replace(/<script src="(js\/[a-z0-9-]+\.js)"><\/script>/g, (_, f) => { count++; return '<script>\n' + read(f).replace(/<\/script/gi, '<\\/script') + '</script>'; });
-  // three.js: both builds are held as text, and the one the address asks for is run (index.html picks between two files)
-  const pick = /<script>window\.LR_GPU=([^;]+);document\.write\([^\n]+<\/script>/;
-  if (!pick.test(out)) throw new Error('index.html no longer picks its three.js build the way tools/bundle.js expects');
-  const hold = (id, f) => { count++; return '<script type="text/plain" id="' + id + '">\n' + read(f).replace(/<\/script/gi, '<\\/script') + '</script>\n'; };
-  const out2 = out.replace(pick, (_, test) => hold('three-webgl', 'js/three.js') + hold('three-gpu', 'js/three-gpu.js') +
-    '<script>window.LR_GPU=' + test + ';{const s=document.createElement("script");s.textContent=document.getElementById(LR_GPU?"three-gpu":"three-webgl").textContent;document.head.appendChild(s)}</script>');
-  const local = (html.match(/<script src="js\//g) || []).length + 2; // the style sheet and the second three.js build (the loader line itself counts as one script)
+  const local = (html.match(/<script src="js\//g) || []).length + 1; // and the style sheet
   if (count !== local) throw new Error(`inlined ${count} files but index.html links ${local}`);
-  return out2;
+  return out;
 }
 
 if (require.main === module) {
