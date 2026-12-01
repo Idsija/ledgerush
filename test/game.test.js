@@ -1303,23 +1303,24 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('the light is warm where the sun lands and violet in the shade, and bushes and round trees are balls of leaf cards with two tones, turned to autumn colours in the forest', async () => {
+  test('the light is warm where the sun lands and violet in the shade, from the sun alone, and bushes and round trees are balls of leaf cards with two tones, turned to autumn colours in the forest', async () => {
     const page = await race('classic', [0], 'practice', { 'lr2-theme': 'forest/day/clear' });
     const r = await page.evaluate(() => {
       const out = {}, rgb = c => [c.r, c.g, c.b];
-      for (const look of ['forest/day/clear', 'day', 'winter', 'night', 'valley/day/rain']) { applyTheme(look); out[look] = { sky: rgb(hemi.color), ground: rgb(hemi.groundColor), sun: rgb(sun.color) }; }
+      for (const look of ['forest/day/clear', 'day', 'winter', 'night', 'valley/day/rain']) { applyTheme(look); out[look] = { light: rgb(twoLightU.value), shade: rgb(twoShadeU.value), lights: scene.children.filter(o => o.isLight && !o.isSpotLight && !o.isPointLight).length }; }
       const col = g => { const c = g.attributes.color; let lo = 9, hi = 0; for (let i = 0; i < c.count; i++) { const v = c.getX(i) + c.getY(i); lo = Math.min(lo, v); hi = Math.max(hi, v); } return { lo, hi, n: g.attributes.position.count, uv: !!g.attributes.uv }; };
       out.bush = col(bushG); out.tree = col(roundTreeG); out.fogs = FOGS;
       applyTheme('forest/day/clear'); const lm = leafMat(LEAF.fall[0]); out.leaf = [lm.alphaTest > 0, lm.map === leafTex, lm.side === THREE.DoubleSide, !!lm.positionNode];
       const crowns = new Set(); scene.traverse(o => { if (o.isInstancedMesh && o.geometry === roundTreeG && o.count) crowns.add(o.material.color.getHex()); }); out.hues = crowns.size;
       return out;
     });
-    for (const look of ['forest/day/clear', 'day', 'winter', 'night']) {
+    for (const look of ['forest/day/clear', 'day', 'winter', 'night', 'valley/day/rain']) {
       const l = r[look];
-      assert.ok(l.ground[2] > l.ground[0] && l.ground[2] > l.ground[1], `${look}: the light off the ground is violet (${l.ground.map(v => v.toFixed(2))})`);
-      assert.ok(l.sky[2] >= l.sky[0], `${look}: the sky light leans blue`);
+      assert.ok(l.shade[2] > l.shade[0] && l.shade[2] > l.shade[1], `${look}: the shade is violet (${l.shade.map(v => v.toFixed(2))})`);
+      assert.ok(l.light[0] + l.light[1] + l.light[2] > (l.shade[0] + l.shade[1] + l.shade[2]) * 1.5, `${look}: the light is well above the shade`);
+      assert.equal(l.lights, 1, `${look}: the sun is the one light over everything (no sky light, no rim light)`);
     }
-    for (const look of ['forest/day/clear', 'day', 'winter']) assert.ok(r[look].sun[0] > r[look].sun[2] * 1.3, `${look}: the sun is warm`);
+    for (const look of ['forest/day/clear', 'day', 'winter']) assert.ok(r[look].light[0] > r[look].light[2] * 1.3, `${look}: the sun is warm`);
     for (const g of [r.bush, r.tree]) assert.ok(g.hi > g.lo * 1.5 && g.n > 200 && g.uv, 'a crown runs from shade to sun over many leaf cards');
     assert.deepEqual(r.leaf, [true, true, true, true], 'what is not leaf on a card is cut away, and the crown sways');
     assert.equal(r.hues, 3, 'a forest has crowns in three colours');
@@ -1454,19 +1455,20 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('a plain sheet is shaded as the game was tuned (lamps, the light band, a spot lamp, the tone curve), haze has the colour meant, and the ground is coated', async () => {
+  test('a plain sheet is shaded by the two-tone light (the light colour where the sun lands, the shade colour where it does not, a soft turn between), lamps add their light, there is no tone curve, haze has the colour meant, and the ground is coated', async () => {
     const shade = () => {
+      const home = [sun.position.clone(), sun.target.position.clone()], aim = (x, y) => { sun.position.set(x, y, 0); sun.target.position.set(0, 0, 0); };
+      twoLightU.value.setRGB(.8, .8, .8); twoShadeU.value.setRGB(.2, .2, .2);
       const cases = {
-        ambient: sc => { sc.add(new THREE.AmbientLight(0xffffff, .5)); },
-        sky: sc => { sc.add(new THREE.HemisphereLight(0xffffff, 0x000000, .5)); },
-        sun: sc => { const d = new THREE.DirectionalLight(0xffffff, .5); d.position.set(1, 1, 0); sc.add(d); },
-        spot: sc => { const d = new THREE.SpotLight(0xffffff, 2.4, 46, .5, .55, 1); d.position.set(0, 8, 0); d.target.position.set(3, 0, 0); sc.add(d, d.target); },
-        sprite: sc => { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(.6, .3, .1), toneMapped: false }); return m; },
-        shiny: sc => { const d = new THREE.DirectionalLight(0xffffff, .5); d.position.set(0, 1, 0); sc.add(d); return new THREE.MeshPhongMaterial({ color: new THREE.Color(.5, .5, .5), specular: new THREE.Color(.3, .3, .3), shininess: 20 }); },
-        haze: sc => { sc.add(new THREE.AmbientLight(0xffffff, .5)); sc.fog = new THREE.Fog(new THREE.Color(.5, .3, .1), 1, 19); },
+        shade: sc => { aim(0, -10); sc.add(sun, sun.target); }, // the sun from below: all shade
+        noon: sc => { aim(0, 10); sc.add(sun, sun.target); },
+        slant: sc => { aim(Math.sqrt(3) * 10, 10); sc.add(sun, sun.target); },
+        spot: sc => { twoShadeU.value.setRGB(0, 0, 0); const d = new THREE.SpotLight(0xffffff, 2.4, 46, .5, .55, 1); d.position.set(0, 8, 0); d.target.position.set(3, 0, 0); sc.add(d, d.target); },
+        sprite: sc => { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(.6, .3, .1) }); return m; },
+        shiny: sc => { twoShadeU.value.setRGB(.2, .2, .2); aim(0, 10); sc.add(sun, sun.target); return new THREE.MeshPhongMaterial({ color: new THREE.Color(.5, .5, .5), specular: new THREE.Color(.3, .3, .3), shininess: 20 }); },
+        haze: sc => { aim(0, -10); sc.add(sun, sun.target); sc.fog = new THREE.Fog(new THREE.Color(.5, .3, .1), 1, 19); },
       };
       const out = {}, cv = document.createElement('canvas'); cv.width = cv.height = 8; const g = cv.getContext('2d', { willReadFrequently: true });
-      out.lift = liftU.value.toArray(); liftU.value.setRGB(0, 0, 0); // the scenery's violet lift in the shade is measured apart
       for (const k in cases) {
         const sc = new THREE.Scene(), geo = new THREE.PlaneGeometry(100, 100); geo.rotateX(-Math.PI / 2);
         const m = cases[k](sc) || new THREE.MeshLambertMaterial({ color: new THREE.Color(.5, .5, .5) });
@@ -1475,13 +1477,20 @@ test.describe('browser', { skip }, () => {
         const W = renderer.domElement.width, H = renderer.domElement.height;
         out[k] = [.5, .62].map(x => { g.drawImage(renderer.domElement, Math.round(W * x), Math.round(H / 2), 1, 1, 0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3); });
       }
+      scene.add(sun, sun.target); sun.position.copy(home[0]); sun.target.position.copy(home[1]); applyTheme(themeId);
       return out;
     };
-    // the shades the first, WebGL engine of the game drew, which every colour in the game was chosen on
-    const a = { ambient: [[149, 149, 149], [149, 149, 149]], sky: [[149, 149, 149], [149, 149, 149]], sun: [[130, 130, 130], [130, 130, 130]], spot: [[200, 200, 200], [218, 218, 218]], sprite: [[203, 149, 89], [203, 149, 89]], shiny: [[200, 200, 200], [199, 199, 199]], haze: [[138, 113, 87], [138, 113, 87]] };
+    // a grey of .5 under a light of .8 and a shade of .2: in the shade .5 x .2; the sun straight above, .5 x .8; the sun
+    // 60 degrees over, .5 x (.2 + .6 x smoothstep(-.25, 1, .5)); each through the sRGB curve only. The spot lamp and the shine
+    // are as drawn when the tone curve went. Haze: half way, laid over the shade grey.
+    const g = v => Math.round(255 * (v <= .0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - .055)), t = .6, ss = t * t * (3 - 2 * t);
+    const a = { shade: [[g(.1), g(.1), g(.1)]], noon: [[g(.4), g(.4), g(.4)]], slant: [[g(.5 * (.2 + .6 * ss)), g(.5 * (.2 + .6 * ss)), g(.5 * (.2 + .6 * ss))]], sprite: [[203, 149, 89], [203, 149, 89]],
+      haze: [[Math.round((g(.1) + 127.5) / 2), Math.round((g(.1) + 76.5) / 2), Math.round((g(.1) + 25.5) / 2)]] };
     const page = await openGame(browser, server.url + '/'), b = await page.evaluate(shade);
-    for (const k in a) for (let i = 0; i < 2; i++) for (let c = 0; c < 3; c++) assert.ok(Math.abs(a[k][i][c] - b[k][i][c]) <= 2, `${k}: meant ${a[k][i]}, drawn ${b[k][i]}`);
-    assert.ok(b.lift[2] > b.lift[0] && b.lift[0] > b.lift[1] && b.lift[2] > .01 && b.lift[2] < .08, `the shade is lifted a little toward violet: ${b.lift}`);
+    if (process.env.LR_SHOW) console.log('SHADES ' + JSON.stringify(b));
+    for (const k in a) for (let i = 0; i < a[k].length; i++) for (let c = 0; c < 3; c++) assert.ok(Math.abs(a[k][i][c] - b[k][i][c]) <= 3, `${k}: meant ${a[k][i]}, drawn ${b[k][i]}`);
+    assert.ok(b.spot[1][0] > b.spot[0][0] + 8 && b.spot[0][0] > 120, `a spot lamp lights its pool, brightest toward its target (${b.spot})`);
+    assert.ok(b.shiny[0][0] > g(.4) + 6, `paint shines in the sun (${b.shiny[0]})`);
     const r = await page.evaluate(() => ({ ground: [ground.material.isNodeMaterial === true, !!ground.material.colorNode, !!ground.material.normalNode], road: roadMat.isNodeMaterial === true }));
     assert.deepEqual(r, { ground: [true, true, true], road: true });
     assert.deepEqual(page.errors, []);
@@ -1526,8 +1535,8 @@ test.describe('browser', { skip }, () => {
       for (let y = 0; y < 9; y++) { const c = [0, 0, 0]; for (let x = 0; x < 16; x++) for (let k = 0; k < 3; k++) c[k] += d[(y * 16 + x) * 4 + k] / 16; rows.push(c); }
       return rows;
     });
-    // what the game draws there since its look was retuned (low sun, violet shade, sea-green water); LR_SHOW=1 prints the bands as drawn
-    const a = [[157, 171, 135], [111, 112, 86], [79, 154, 141], [62, 141, 144], [133, 136, 125], [152, 144, 131], [203, 138, 105], [124, 111, 84], [94, 85, 86]];
+    // what the game draws there since its light became two-toned (warm light, violet shade, no tone curve); LR_SHOW=1 prints the bands as drawn
+    const a = [[159, 142, 147], [139, 101, 79], [96, 116, 100], [76, 102, 99], [131, 99, 83], [144, 102, 91], [205, 115, 82], [165, 103, 62], [125, 80, 74]];
     if (process.env.LR_SHOW) console.log('ROWS ' + JSON.stringify(b.map(r => r.map(Math.round))));
     let d = 0, flip = 0;
     for (let y = 0; y < 9; y++) for (let c = 0; c < 3; c++) { d += Math.abs(a[y][c] - b[y][c]) / 27; flip += Math.abs(a[8 - y][c] - b[y][c]) / 27; }

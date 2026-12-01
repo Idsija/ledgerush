@@ -11,60 +11,64 @@ const gpuInits=[renderer.init()],gpuStart=()=>Promise.all(gpuInits);
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
 renderer.outputColorSpace=THREE.LinearSRGBColorSpace;
-renderer.toneMapping=THREE.NoToneMapping;renderer.toneMappingExposure=.96; // the materials do both curves themselves (setupOutput below)
+renderer.toneMapping=THREE.NoToneMapping; // the materials do the sRGB curve themselves (setupOutput below)
 $('stage').appendChild(renderer.domElement);
 const srgb=c=>new THREE.Color(c).convertSRGBToLinear();
 const scene=new THREE.Scene(),SKY=0xefe0c2;
 scene.background=srgb(SKY);scene.fog=new THREE.Fog(srgb(SKY),145,440);
 const camera=new THREE.PerspectiveCamera(CAM.fov,1,20,1400);
-const hemi=new THREE.HemisphereLight(srgb(0xeef6ff),srgb(0x7c5e3c),.72);scene.add(hemi);
 const sun=new THREE.DirectionalLight(srgb(0xffe8c2),1.32);
 // a computer gets a 4096 shadow map, so shadows stay crisp when the view pulls far back; phones and tablets keep 2048
 const SHADOW_PX=QUALITY.shadow[LITE?1:0];
 sun.castShadow=true;sun.shadow.mapSize.set(SHADOW_PX,SHADOW_PX);
 Object.assign(sun.shadow.camera,{left:-85,right:85,top:85,bottom:-85,near:1,far:290});
 sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;scene.add(sun,sun.target);
-// How a surface takes a lamp. Plain shading fades with the angle to the light, which leaves every slope a different
-// grey; here a face is either in the light or out of it, with a soft band between (LIGHT.band: from and to which
-// cosine of the angle), so the picture is made of clean lit and shaded planes and the shade colour of the look does
-// the rest. flat: how much of that replaces the plain fade (0: none); gain: full light on every lit face is brighter
-// overall, this evens it out. It is patched into three's own shading, for every Lambert and Phong material.
-const LIGHT={flat:.8,band:[-.08,.42],gain:.8};
-// Shading is built from nodes: the light band is in the lighting model of every Lambert and Phong material, and a spot
-// lamp fades evenly out to its range, as the game's lamps were tuned (three's own falls off with the square of the
-// distance). three's lamps are also a factor pi dimmer than in the version the game's numbers were tuned on; that is
-// put back in js/core.js, on the lamps themselves.
-// liftU: a little light of its own colour that every lit surface gives off whatever its own colour is (MOOD.lift in
-// js/theme.js), so the shade is violet instead of a darker version of the ground.
-let BandLighting=null;const liftU=THREE.TSL.uniform(new THREE.Color(0,0,0));
+// How a surface takes the light, after Bruno Simon's folio-2025 (MIT, github.com/brunosimon/folio-2025,
+// Materials/MeshDefaultMaterial.js). There is no sky light, no light off the ground and no tone curve: a surface is
+// its own colour times the light of the look (`light` in MOOD, js/theme.js) where the sun reaches it, and its own
+// colour times the shade colour of the look (`shade`) where it does not, so a red thing in the shade is a deep
+// red-violet, never grey. Between the two is a soft turn by how far the face looks away from the sun (TWO.core: from
+// and to which cosine of the angle, as his) and the sun's cast shadows. Paint and glass keep a shine in the sun. Every
+// other lamp (head lamps, street lamps) adds its light as before: a face is in its light or out of it, with a soft
+// band between (LIGHT.band: from and to which cosine; flat: how much of that replaces the plain fade; gain evens out
+// the brightness). It is patched into three's own shading, for every Lambert and Phong material.
+const LIGHT={flat:.8,band:[-.08,.42],gain:.8},TWO={core:[-.25,1]};
+const twoLightU=THREE.TSL.uniform(new THREE.Color(1,1,1)),twoShadeU=THREE.TSL.uniform(new THREE.Color(.5,.3,1)),twoSunU=THREE.TSL.uniform(new THREE.Color(1,1,1));
+// Shading is built from nodes. A spot lamp fades evenly out to its range, as the game's lamps were tuned (three's own
+// falls off with the square of the distance). three's lamps are also a factor pi dimmer than in the version the game's
+// numbers were tuned on; that is put back in js/core.js, on the lamps themselves.
+let BandLighting=null;
 {const S=THREE.TSL,band=d=>S.mix(d.clamp(),S.smoothstep(LIGHT.band[0],LIGHT.band[1],d).mul(LIGHT.gain),LIGHT.flat);
+  const shine=(self,lightDirection,irr,reflectedLight)=>{const h=lightDirection.add(S.positionViewDirection).normalize(),nh=S.normalView.dot(h).clamp(),vh=S.positionViewDirection.dot(h).clamp();
+    const F=S.F_Schlick({f0:S.specularColor,f90:1,dotVH:vh}),D=S.shininess.mul(.5).add(1).mul(1/Math.PI).mul(nh.pow(S.shininess));
+    reflectedLight.directSpecular.addAssign(irr.mul(F.mul(.25).mul(D)).mul(self.shine))};
   BandLighting=class extends THREE.PhongLightingModel{
     constructor(specular,shine){super(specular);this.shine=shine||S.materialSpecularStrength} // shine: how much of the mirror light a surface shows
-    indirect(i){super.indirect(i);(i.context||i).reflectedLight.indirectDiffuse.addAssign(liftU)}
-    direct({lightDirection,lightColor,reflectedLight}){
+    indirect(i){(i.context||i).reflectedLight.indirectDiffuse.addAssign(S.diffuseColor.rgb.mul(twoShadeU))} // the shade colour, everywhere
+    direct({lightDirection,lightColor,reflectedLight,lightNode}){
+      if(lightNode&&lightNode.light===sun){ // the sun: from the shade colour up to the light colour
+        const cast=lightColor.length().div(twoSunU.length()).clamp(),lit=S.min(S.smoothstep(TWO.core[0],TWO.core[1],S.normalView.dot(lightDirection)),cast);
+        reflectedLight.directDiffuse.addAssign(S.diffuseColor.rgb.mul(twoLightU.sub(twoShadeU)).mul(lit));
+        if(this.specular===true)shine(this,lightDirection,twoLightU.mul(lit).mul(Math.PI),reflectedLight);return}
       const irr=band(S.normalView.dot(lightDirection)).mul(lightColor);
       reflectedLight.directDiffuse.addAssign(irr.mul(S.BRDF_Lambert({diffuseColor:S.diffuseColor.rgb})));
-      if(this.specular===true){const h=lightDirection.add(S.positionViewDirection).normalize(),nh=S.normalView.dot(h).clamp(),vh=S.positionViewDirection.dot(h).clamp();
-        const F=S.F_Schlick({f0:S.specularColor,f90:1,dotVH:vh}),D=S.shininess.mul(.5).add(1).mul(1/Math.PI).mul(nh.pow(S.shininess));
-        reflectedLight.directSpecular.addAssign(irr.mul(F.mul(.25).mul(D)).mul(this.shine))}}}
+      if(this.specular===true)shine(this,lightDirection,irr,reflectedLight)}}
   THREE.MeshPhongNodeMaterial.prototype.setupLightingModel=()=>new BandLighting();
   THREE.MeshLambertNodeMaterial.prototype.setupLightingModel=()=>new BandLighting(false);
   THREE.SpotLightNode.prototype.setupDirect=function(builder){
     const v=this.getLightVector(builder),dir=v.normalize(),cone=this.getSpotAttenuation(builder,dir.dot(S.lightTargetDirection(this.light)));
     return{lightColor:this.colorNode.mul(cone).mul(v.length().div(this.cutoffDistanceNode).oneMinus().clamp().pow(this.decayExponentNode)),lightDirection:dir}}}
-// The end of every material, in the order the game's colours were chosen on: the tone curve, then the
-// sRGB curve, then the haze laid over that finished colour (the haze colours were chosen that way), where three's own
-// WebGPU pipeline would mix the haze in first and run both curves over the whole picture afterwards. So the renderer's
-// own curves are off (js/scene.js top, pvInit in js/cars.js) and each material does them itself; a material
-// with toneMapped off skips the tone curve.
+// The end of every material: the sRGB curve, then the haze laid over that finished colour (the haze colours were
+// chosen that way), where three's own WebGPU pipeline would mix the haze in first and run the curve over the whole
+// picture afterwards. So the renderer's own curves are off (js/scene.js top, pvInit in js/cars.js) and each material
+// does it itself. There is no tone curve: colours are drawn as they were chosen, as in folio-2025.
 const rawU=THREE.TSL.uniform(0); // 1 while the picture is drawn into the small picture, whose pixel pass does the curves at the end (js/render.js)
 THREE.NodeMaterial.prototype.setupOutput=function(b,out){if(this.rawOut)return out; // rawOut: a full-screen pass of a look, which writes its colour as it is
   const S=THREE.TSL,f=b.scene&&b.scene.fog,haze=c=>this.fog===true&&f&&f.isFog?S.mix(c,S.reference('color','color',f),S.rangeFogFactor(S.reference('near','float',f),S.reference('far','float',f))):c;
-  let c=out.rgb;if(this.toneMapped!==false)c=S.toneMapping(THREE.ACESFilmicToneMapping,S.toneMappingExposure,c);
+  const c=out.rgb;
   // for the small picture: no curves, and the haze mixed in before them
   out=S.vec4(S.select(rawU.greaterThan(.5),haze(out.rgb),haze(S.sRGBTransferOETF(c))),out.a);
   return this.premultipliedAlpha===true?this.setupPremultipliedAlpha(b,out):out};
-const rimLight=new THREE.DirectionalLight(srgb(0xb4d6f4),.36);rimLight.position.set(-90,50,-70);scene.add(rimLight);
 function canvasTex(size,draw,nearest,isLinear){
   const cv=document.createElement('canvas');cv.width=cv.height=size;draw(cv.getContext('2d'),size);
   const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;

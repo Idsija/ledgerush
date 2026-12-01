@@ -322,12 +322,10 @@ function fsNodeMat(uniforms,build){const S=THREE.TSL,m=new THREE.NodeMaterial(),
   for(const k in uniforms){const v=uniforms[k].value,node=n[k]=v===null||v&&v.isTexture?S.texture(v||blankTex):S.uniform(v);
     m.uniforms[k]={get value(){return node.value},set value(x){node.value=x}}}
   m.fragmentNode=build(n,S);return m}
-// GRADE: the finish of the picture. rich: how full its colours are (1: as drawn), which the tone curve had washed out.
-const GRADE={rich:1.3};
 const postMat=fsNodeMat({t:{value:rt.texture},res:{value:new THREE.Vector2(320,180)},crisp:{value:1}},(n,S)=>{
   const b2=a=>{const q=a.floor();return S.fract(q.x.div(2).add(q.y.mul(q.y).mul(.75)))},b4=a=>b2(a.mul(.5)).mul(.25).add(b2(a));
-  const px=S.uv().mul(n.res).floor().toVar(),c0=S.sRGBTransferOETF(S.acesFilmicToneMapping(n.t.sample(px.add(.5).div(n.res).flipY()).level(0).rgb,S.float(1.02))).toVar();
-  const c=S.mix(S.vec3(c0.dot(S.vec3(.299,.587,.114))),c0,GRADE.rich).clamp(); // fuller colours (GRADE)
+  const px=S.uv().mul(n.res).floor().toVar(),c0=S.sRGBTransferOETF(n.t.sample(px.add(.5).div(n.res).flipY()).level(0).rgb).toVar();
+  const c=c0.clamp();
   return S.vec4(S.select(n.crisp.greaterThan(.5),c,c.add(b4(px).sub(.5).div(22)).clamp().mul(28).add(.5).floor().div(28)),1)});
 const postQuad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMat);postScene.add(postQuad);
 // Pixels setting: how many rows of pixels the picture has (the Pixels slider in the corner). The top of the slider
