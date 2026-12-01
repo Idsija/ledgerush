@@ -1515,6 +1515,34 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('on the WebGPU engine the ported pieces are in place: grass, swaying trees, water, glossy paint, snow as squares, and a car under a bridge shows as a silhouette only where it is hidden', async () => {
+    const page = await openGame(browser, server.url + '/?gpu=1', { store: { 'lr2-mode': 'race', 'lr2-track': 'classic', 'lr2-theme': 'forest/day/clear' } });
+    const r = await page.evaluate(() => {
+      slots = [0, 1].map((car, k) => ({ src: 'cpu' + k, car, mode: 'turn' })); startMatch(); __game.sim(3.5);
+      const cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true }), el = renderer.domElement;
+      const grab = () => { cv.width = el.width; cv.height = el.height; g.drawImage(el, 0, 0); return g.getImageData(0, 0, cv.width, cv.height).data; };
+      const [a, b] = cars, body = a.mesh.root.getObjectByProperty('isMesh', true);
+      let paint = null; a.mesh.root.traverse(o => { if (o.material && o.material.isNodeMaterial && o.material.hasOwnProperty('setupLighting')) paint = o.material; });
+      const out = { grass: grassField && grassField.material.isNodeMaterial === true && !!grassField.material.positionNode, water: waterMat.isNodeMaterial === true && !!waterMat.colorNode,
+        leaf: !!leafMat(0x336633).positionNode, sway: !!swayMat(0x335533).positionNode, paint: !!paint && paint.stencilWrite === true, snow: snow.isSprite === true && snow.count === SNOW && snow.material.isPointsNodeMaterial === true, stars: stars.isSprite === true };
+      // in the open: the silhouette changes nothing
+      place(a, 200, 0); leader = a; camT.set(a.x, a.gy, a.z); camD = 50; update(STEP); sync(1 / 60); b.mesh.root.visible = false;
+      const shot = on => { a.mesh.sil.forEach(q => q.visible = on); renderer.render(scene, camera); return grab(); };
+      { const x = shot(true), y = shot(false); let d = 0; for (let k = 0; k < x.length; k += 4) if (Math.abs(x[k] - y[k]) > 8) d++; out.open = d; }
+      // under a bridge deck: it shows through in the car's colour
+      const cx = CROSSINGS.find(c => c.bridge), low = BRIDGE[cx.ci] ? cx.cj : cx.ci;
+      place(a, low, 0); place(b, low - 60, 0); camT.set(a.x, a.gy, a.z); camD = 50; update(STEP); sync(1 / 60);
+      const at = on => { const d = shot(on), v = new THREE.Vector3(a.x, a.y + .8, a.z).project(camera), i = (Math.round((.5 - v.y * .5) * el.height) * el.width + Math.round((v.x * .5 + .5) * el.width)) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+      out.under = at(true); out.hidden = at(false); out.deck = deckAt(a.x, a.z, a.gy + 2, a.gy + 60) >= 0;
+      return out;
+    });
+    assert.deepEqual([r.grass, r.water, r.leaf, r.sway, r.paint, r.snow, r.stars], [true, true, true, true, true, true, true], JSON.stringify(r));
+    assert.ok(r.open < 30, 'the stencil keeps the silhouette off the visible car: ' + r.open + ' pixels changed');
+    assert.ok(r.deck && r.under[0] > r.hidden[0] + 40, 'under the deck the car shows up red: ' + JSON.stringify(r));
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
   test('the Engine button in the lobby switches to the WebGPU engine and back, reloading the game, and the choice is kept', async () => {
     const page = await openGame(browser, server.url + '/');
     assert.equal(await page.evaluate(() => $('gpub').textContent), 'Engine: Classic');

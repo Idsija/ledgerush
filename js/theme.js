@@ -127,18 +127,24 @@ const beamG=new THREE.BufferGeometry();
 beamG.setAttribute('position',new THREE.Float32BufferAttribute([-1.1,0,1.6, 1.1,0,1.6, 5.2,0,17, -1.1,0,1.6, 5.2,0,17, -5.2,0,17],3));
 beamG.setAttribute('uv',new THREE.Float32BufferAttribute([0,0, 1,0, 1,1, 0,0, 1,1, 0,1],2));
 const flatG=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+// Dots of a set size (stars, snowflakes): three's points on the classic engine. WebGPU has no points wider than one
+// pixel, so there each dot is a small square of its own, placed by the same list of positions.
+function dots(g,o){if(!GPU)return new THREE.Points(g,new THREE.PointsMaterial(o));
+  const a=g.attributes.position,ia=new THREE.InstancedBufferAttribute(a.array,3);g.setAttribute('position',ia); // the game keeps writing to g's positions
+  const m=new THREE.PointsNodeMaterial(o);m.positionNode=THREE.TSL.instancedDynamicBufferAttribute(ia);
+  const s=new THREE.Sprite(m);s.count=a.count;s.frustumCulled=false;return s}
 // stars and a moon for the night sky
 const stars=(()=>{const r=mulberry(57),p=[];
   for(let k=0;k<700;k++){const a=r()*Math.PI*2,h=.12+r()*.88,rr=Math.sqrt(1-h*h)*900;p.push(Math.cos(a)*rr,h*900,Math.sin(a)*rr)}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
-  const s=new THREE.Points(g,new THREE.PointsMaterial({color:srgb(0xdfe6ff),size:1.6,sizeAttenuation:false,fog:false,depthWrite:false}));
+  const s=dots(g,{color:srgb(0xdfe6ff),size:1.6,sizeAttenuation:false,fog:false,depthWrite:false});
   s.visible=false;scene.add(s);return s})();
 const moon=new THREE.Mesh(new THREE.CircleGeometry(34,20),new THREE.MeshBasicMaterial({color:srgb(0xf2f0e2),fog:false,depthWrite:false}));
 moon.position.set(-380,520,-640);moon.lookAt(0,0,0);moon.visible=false;scene.add(moon);
 // snowfall: one box of flakes over the whole track, so every split-screen view sees it
 const SNOW=2600,snowPos=new Float32Array(SNOW*3),snowBox={x0:-200,x1:200,z0:-200,z1:200,y0:-30,y1:40};
 const snowGeo=new THREE.BufferGeometry();snowGeo.setAttribute('position',new THREE.BufferAttribute(snowPos,3));
-const snow=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:srgb(0xffffff),size:.38,sizeAttenuation:true,transparent:true,opacity:.9,depthWrite:false}));
+const snow=dots(snowGeo,{color:srgb(0xffffff),size:.38,sizeAttenuation:true,transparent:true,opacity:.9,depthWrite:false});
 snow.frustumCulled=false;snow.visible=false;scene.add(snow);
 function resetSnow(){const r=mulberry(777),B=snowBox;
   for(let k=0;k<SNOW;k++){snowPos[k*3]=B.x0+r()*(B.x1-B.x0);snowPos[k*3+1]=B.y0+r()*(B.y1-B.y0);snowPos[k*3+2]=B.z0+r()*(B.z1-B.z0)}

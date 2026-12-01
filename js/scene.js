@@ -107,7 +107,18 @@ const woodMat=(c,r=.38)=>{const k='W'+c+'_'+r;return mats[k]||(mats[k]=new THREE
 // PAINT.fade: the painted colour itself runs from bright at the roof to a darker, cooler tone at the sills (from and to
 // which height in the car's own metres, and the tone at the bottom); glass does not.
 const PAINT={gloss:.4,edge:.02,ground:.3,fade:[.3,1.2],low:[.6,.5,.74],high:1.1},paintU={uSkyH:{value:srgb(0xdfe9f2)},uSkyM:{value:srgb(0x9cc4e8)},uSkyZ:{value:srgb(0x5b9bd8)},uGloss:{value:new THREE.Vector3(PAINT.gloss,PAINT.edge,PAINT.ground)}};
+// The coat on the WebGPU engine, as nodes. `glass` is [how strong, how much face on] for glass (GLASS in js/carbuild.js).
+function glossCoatGPU(m,fade,glass){const S=THREE.TSL,n=nodeMat(m),H=S.uniform(paintU.uSkyH.value),M=S.uniform(paintU.uSkyM.value),Z=S.uniform(paintU.uSkyZ.value),k=glass||[PAINT.gloss,PAINT.edge];
+  n.setupLighting=function(b){let o=Object.getPrototypeOf(this).setupLighting.call(this,b);
+    const nW=S.normalWorld,vW=S.cameraPosition.sub(S.positionWorld).normalize(),ry=S.reflect(vW.negate(),nW).y.toVar();
+    const sky=S.select(ry.greaterThan(0),S.mix(H,S.mix(M,Z,S.smoothstep(.35,1,ry)),S.smoothstep(0,.35,ry)),H.mul(S.mix(1,PAINT.ground,ry.mul(-3).clamp())));
+    const fres=nW.dot(vW).clamp().oneMinus().pow(4);
+    if(fade)o=o.mul(S.mix(S.vec3(...PAINT.low),S.vec3(PAINT.high),S.smoothstep(PAINT.fade[0],PAINT.fade[1],S.varying(S.positionGeometry.y))));
+    return o.add(sky.mul(k[0]).mul(fres.mul(1-k[1]).add(k[1])))};
+  n.clone=function(){const c=Object.getPrototypeOf(this).clone.call(this);c.setupLighting=this.setupLighting;c.clone=this.clone;return c};
+  return n}
 function glossCoat(m,fade){
+  if(GPU)return glossCoatGPU(m,fade);
   m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,paintU);
     if(fade)sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vPaintY;').replace('#include <begin_vertex>','#include <begin_vertex>\nvPaintY=position.y;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uSkyH,uSkyM,uSkyZ,uGloss;'+(fade?`\nvarying float vPaintY;`:''))
@@ -124,7 +135,13 @@ function glossCoat(m,fade){
 // SHADE: wide soft patches of shade drift over the land as clouds pass the sun (below, by the clouds).
 // Both stand still with the system's reduced motion setting (worldTick in js/render.js).
 const SWAY={amp:.0034,rate:1,rain:1.7},swayU={value:new THREE.Vector2(0,SWAY.amp)}; // x: the time of the wind, y: how far
+// On the WebGPU engine the sway is a node: the same lean, by a tree's height before it is placed, with every tree
+// of a mesh in its own time by its number in the mesh.
+const swayNode=GPU?THREE.TSL.Fn(b=>{const S=THREE.TSL,p=S.positionLocal;if(!b.object.isInstancedMesh)return p;
+  const u=swayNode.u||(swayNode.u=S.uniform(swayU.value)),ph=S.float(S.instanceIndex).mul(2.399),y=S.positionGeometry.y,far=y.mul(y).mul(u.y);
+  return p.add(S.vec3(S.sin(u.x.mul(1.1).add(ph)).mul(far),0,S.cos(u.x.mul(.83).add(ph.mul(1.3))).mul(far).mul(.7)))}):null;
 const swayMat=c=>{const k='sw'+c;if(mats[k])return mats[k];
+  if(GPU){const n=nodeMat(woodMat(c,.36));n.positionNode=swayNode();return mats[k]=n}
   const m=woodMat(c,.36).clone();
   m.onBeforeCompile=sh=>{sh.uniforms.uSway=swayU;
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform vec2 uSway;').replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -136,6 +153,7 @@ const swayMat=c=>{const k='sw'+c;if(mats[k])return mats[k];
 // Leaves: a crown or a bush is a handful of lumps (leafBall below) lit as if it were one ball, and its vertex colours
 // run from a cool shade underneath to a warm yellow where the sun lands. It sways like the pines.
 const leafMat=c=>{const k='lf'+c;if(mats[k])return mats[k];
+  if(GPU){const n=new THREE.MeshLambertNodeMaterial({color:srgb(c),vertexColors:true});n.positionNode=swayNode();return mats[k]=n}
   const m=new THREE.MeshLambertMaterial({color:srgb(c),vertexColors:true}),sw=swayMat(c);
   m.onBeforeCompile=sw.onBeforeCompile;m.customProgramCacheKey=()=>'leaf';return mats[k]=m};
 // a boulder: rock all over (js/detail.js); without WebGL 2 the lacquered look it had
@@ -755,7 +773,20 @@ const depthTex=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2),GROUND_SE
 depthTex.magFilter=depthTex.minFilter=THREE.LinearFilter;depthTex.needsUpdate=true;
 const seaU={uSeaD:{value:depthTex},uSeaN:{value:detailTex.ice},uSeaT:{value:0},uSeaIce:{value:0},uSeaBed:{value:new THREE.Color()},
   uSeaA:{value:srgb(SEA.tints[1])},uSeaB:{value:srgb(SEA.tints[2])}};
+// the same water on the WebGPU engine, as nodes
+function waterCoatGPU(m){m.map=null;
+  const S=THREE.TSL,n=nodeMat(m),u=k=>S.uniform(seaU[k].value).onRenderUpdate(()=>seaU[k].value),T=u('uSeaT'),ice=u('uSeaIce'),bed=u('uSeaBed'),A=u('uSeaA'),B=u('uSeaB');
+  const tD=S.texture(seaU.uSeaD.value),tN=S.texture(seaU.uSeaN.value),W=S.positionWorld.xz,G=GROUND_SEG;
+  const sD=tD.sample(W.div(GROUND_SIZE).add(.5).mul(G/(G+1)).add(.5/(G+1))).r.mul(SEA.span).sub(SEA.above).toVar();
+  const sN=tN.sample(W.mul(.011).add(S.vec2(T.mul(.006),0))).toVar(),sM=tN.sample(W.div(SEA.ice[1])).toVar();
+  const sC=S.mix(S.mix(bed,A,S.smoothstep(0,SEA.at[0],sD)),B,S.smoothstep(SEA.at[0],SEA.at[1],sD));
+  const ring=S.fract(sD.mul(SEA.rings[0]).add(T.mul(SEA.rings[1])).add(sN.a.mul(1.7)));
+  const sW=S.max(S.smoothstep(SEA.foam*.6,SEA.foam,sD).oneMinus(),S.step(sN.b.add(.35).mul(SEA.rings[3]).oneMinus(),ring).mul(S.smoothstep(SEA.rings[2]*.3,SEA.rings[2],sD).oneMinus()).mul(S.step(SEA.foam,sD)));
+  const sP=ice.mul(S.smoothstep(.36,.44,sM.a)).mul(S.max(S.smoothstep(SEA.ice[0]*.6,SEA.ice[0],sD).oneMinus(),S.step(1-SEA.ice[2],tN.sample(W.mul(.004).add(.3)).a.mul(1.25).sub(.1)))).toVar();
+  n.colorNode=S.materialColor.mul(S.vec4(S.mix(S.mix(sC,S.vec3(.86,.92,.96).mul(sM.b.mul(.2).add(.9)),sP),S.vec3(1),sW.mul(sP.oneMinus())),1));
+  return n}
 function waterCoat(m){
+  if(GPU)return waterCoatGPU(m);
   if(!detailOK())return m;
   m.map=null;
   m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,seaU);
@@ -810,15 +841,32 @@ function grassRise(dt){if(!tracksLow)return;tracksWait+=dt;if(tracksWait<PRESS.e
   tracksLow=low;grassT.needsUpdate=true}
 function grassClear(){grassT.image.data.fill(255);tracksLow=false;grassT.needsUpdate=true}
 const grassU={uGH:{value:grassH},uGC:{value:grassC},uGM:{value:grassM},uGP:{value:new THREE.Vector4()},uGW:{value:new THREE.Vector4(0,0,-999,0)},uGT:{value:grassT}};
+// The blades on the WebGPU engine: the same sums as in the classic shader below, as nodes.
+function grassNodeMat(S_){const S=THREE.TSL,W=GROUND_SEG+1,P=S.uniform(grassU.uGP.value),Wd=S.uniform(grassU.uGW.value),sw=S.uniform(swayU.value);
+  const tH=S.texture(grassH),tC=S.texture(grassC),tM=S.texture(grassM),tT=S.texture(grassT),blade=S.attribute('aBlade','vec3'),pos=S.positionGeometry;
+  const gAt=c=>tH.sample(c.add(.5).div(W)).level(0),gY=t=>t.r.mul(255*256).add(t.g.mul(255)).div(65535).mul(GRASS.hi[1]-GRASS.hi[0]).add(GRASS.hi[0]);
+  const rel=blade.xy.sub(P.xy),gp=rel.sub(rel.div(S_).floor().mul(S_)).sub(S_*.5).add(P.xy).toVar();
+  const gg=gp.div(GROUND_SIZE).add(.5).mul(GROUND_SEG).toVar(),gi=gg.floor().toVar(),gf=gg.sub(gi).toVar();
+  const ta=gAt(gi).toVar(),tb=gAt(gi.add(S.vec2(0,1))).toVar(),tc=gAt(gi.add(S.vec2(1,1))).toVar(),td=gAt(gi.add(S.vec2(1,0))).toVar(),ya=gY(ta),yb=gY(tb),yc=gY(tc),yd=gY(td);
+  const gy=S.select(gf.x.add(gf.y).lessThanEqual(1),ya.add(yd.sub(ya).mul(gf.x)).add(yb.sub(ya).mul(gf.y)),yc.add(yb.sub(yc).mul(gf.x.oneMinus())).add(yd.sub(yc).mul(gf.y.oneMinus()))).toVar();
+  const grow=S.mix(S.mix(ta.b,td.b,gf.x),S.mix(tb.b,tc.b,gf.x),gf.y),gd=gp.sub(P.xy).abs().div(S_*.5);
+  const gk=S.smoothstep(.45,.8,grow).mul(S.smoothstep(.3,.75,tM.sample(gp.div(GROUND_SIZE).add(.5)).level(0).r)).mul(S.smoothstep(.8,1,S.max(gd.x,gd.y)).oneMinus()).mul(S.step(Wd.z.add(.35),gy));
+  const gt=blade.z.mul(.9).add(.55).mul(GRASS.tall).mul(gk).mul(tT.sample(gp.div(PRESS.span)).level(0).r).mul(S.fract(blade.z.mul(7.3).add(gp.x.mul(.05))).mul(.5).add(.75));
+  const bend=pos.y.mul(gt).toVar(),wind=bend.mul(Wd.w);
+  const n=new THREE.MeshLambertNodeMaterial({side:THREE.DoubleSide});
+  n.positionNode=S.vec3(gp.x.add(pos.x.mul(GRASS.wide).mul(P.z)).add(wind.mul(S.sin(sw.x.mul(1.7).add(gp.x.mul(.21)).add(gp.y.mul(.13))))),gy.add(bend).sub(.03),
+    gp.y.add(pos.x.mul(GRASS.wide).mul(P.w)).add(wind.mul(S.cos(sw.x.mul(1.3).add(gp.y.mul(.19))))));
+  n.colorNode=S.vec4(S.varying(tC.sample(gg.add(.5).div(W)).level(0).rgb.mul(S.mix(GRASS.foot,GRASS.tip,pos.y)).mul(blade.z.mul(.2).add(.9))),1);
+  return n}
 const grassField=(()=>{
-  if(!detailOK())return null;
+  if(!GPU&&!detailOK())return null;
   const phone=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,step=GRASS.step[phone?1:0],n=Math.round(GRASS.size/step),S=n*step,rg=mulberry(77);
   const pos=new Float32Array(n*n*9),bl=new Float32Array(n*n*9),nor=new Float32Array(n*n*9);
   for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++){const x=(i+rg())*step,z=(j+rg())*step,h=rg();
     for(const[cx,cy]of[[-.5,0],[.5,0],[0,1]]){pos[k]=cx;pos[k+1]=cy;pos[k+2]=0;bl[k]=x;bl[k+1]=z;bl[k+2]=h;nor[k+1]=1;k+=3}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('aBlade',new THREE.BufferAttribute(bl,3));
-  const m=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});
-  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,grassU,{uSway:swayU});
+  const m=GPU?grassNodeMat(S):new THREE.MeshLambertMaterial({side:THREE.DoubleSide});
+  if(!GPU)m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,grassU,{uSway:swayU});
     const W=GROUND_SEG+1;
     sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
 uniform sampler2D uGH,uGC,uGM,uGT;uniform vec4 uGP,uGW;uniform vec2 uSway;attribute vec3 aBlade;varying vec3 vGrass;
