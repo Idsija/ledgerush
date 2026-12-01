@@ -200,7 +200,7 @@ function themeDecor(T){
 // ---------- switching ----------
 function applyTheme(id){
   [sceneryId,timeId,weatherId]=parseLook(id);themeId=lookId(sceneryId,timeId,weatherId);TH=lookTheme(sceneryId,timeId,weatherId);
-  const resurfaced=refreshSurface();
+  refreshSurface();
   setDetail(landU,TH.snow?'snow':TH.dry?'sand':'grass'); // what the land is made of (js/detail.js)
   scene.background=srgb(TH.sky[0]);scene.fog.color=srgb(TH.fog);
   hemi.color=srgb(TH.hemi[0]);hemi.groundColor=srgb(TH.hemi[1]);hemi.intensity=TH.hemi[2];
@@ -215,8 +215,7 @@ function applyTheme(id){
   // tail lights glow a little even off the brakes at night, so you can see who is ahead of you
   tailGlow.copy(srgb(TH.lights?0x6a120c:0x000000));tailIdleM.emissive.copy(tailGlow);
   if(typeof curTrack!=='undefined'&&curTrack){ // curTrack is declared later, in js/game.js
-    if(resurfaced)buildTrack(curTrack); // the road is drawn wet, icy or dry
-    else buildScenery(curTrack)}
+    buildTrack(curTrack)} // the road takes its kind and its colours from the look, and is drawn wet, icy or dry (it builds the scenery too)
 }
 // one of the three choices changed: keep the other two where the new scenery allows them
 function setLook(part,id){const p=[sceneryId,timeId,weatherId];p[part]=id;setTheme(p.join('/'))}
