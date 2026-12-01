@@ -77,7 +77,8 @@ function podiumMesh(){
 function podiumCamera(dt){
   podium.a+=dt*.3;const a=podium.h+Math.sin(podium.a)*.75,R=21;
   // aim a little to the left of it, so the podium sits right of the standings in the bottom-left corner
-  camera.position.set(podium.x+Math.sin(a)*R,podium.y+8.5,podium.z+Math.cos(a)*R);camera.lookAt(podium.x-Math.cos(a)*4.5,podium.y+1.6,podium.z+Math.sin(a)*4.5);
+  const lx=podium.x-Math.cos(a)*4.5,ly=podium.y+1.6,lz=podium.z+Math.sin(a)*4.5,k=LENS.k; // farther back with a longer lens
+  camera.position.set(lx+(Math.sin(a)*R+Math.cos(a)*4.5)*k,ly+6.9*k,lz+(Math.cos(a)*R-Math.sin(a)*4.5)*k);camera.lookAt(lx,ly,lz);
   camT.set(podium.x,podium.y,podium.z);
 }
 // ---------- the points table (host and guests) ----------

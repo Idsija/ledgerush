@@ -150,8 +150,19 @@ const leafTex=canvasTex(128,(g,S)=>{g.clearRect(0,0,S,S);g.fillStyle='#fff';g.fi
   for(let k=0;k<9;k++){const x=22+(k%3)*40+r()*8,y=24+Math.floor(k/3)*40+r()*8,l=19+r()*5,w=l*.8,t=r()*6.283;
     g.save();g.translate(x,y);g.rotate(t);g.beginPath();g.moveTo(-l,0);g.quadraticCurveTo(0,-w*1.5,l,0);g.quadraticCurveTo(0,w*1.5,-l,0);g.fill();g.restore()}});
 leafTex.wrapS=leafTex.wrapT=THREE.ClampToEdgeWrapping;
+// Leaves give way to the cars, as folio-2025's foliage does: where a crown stands between the view and a car, it thins
+// out in a fine pattern round the car on the screen, so a car by or behind a tree is never lost and trees can stand
+// close to the road. peekU holds each car as the view sees it (peekCars in js/render.js): where it is on the screen,
+// how far round it the leaves thin (a share of the picture's height) and how far away it is; PEEK.soft is the share
+// of that reach over which they come back. Shadows keep the whole crown.
+const PEEK={n:8,reach:1.6,soft:.45,on:true},peekU=THREE.TSL.uniformArray(Array.from({length:PEEK.n},()=>new THREE.Vector4(0,0,0,-1)),'vec4');
+const peekNode=THREE.TSL.Fn(()=>{const S=THREE.TSL,asp=S.screenSize.x.div(S.screenSize.y),z=S.positionView.z.negate(),keep=S.float(1).toVar();
+  S.Loop(PEEK.n,({i})=>{const c=peekU.element(i),d=S.screenUV.sub(c.xy).mul(S.vec2(asp,1)).length();
+    keep.assign(S.min(keep,S.select(z.lessThan(c.w),S.smoothstep(c.z.mul(1-PEEK.soft),c.z,d),S.float(1))))});
+  const dither=S.fract(S.fract(S.screenCoordinate.xy.floor().dot(S.vec2(.06711056,.00583715))).mul(52.9829189));
+  return S.step(dither,keep)});
 const leafMat=c=>{const k='lf'+c;if(mats[k])return mats[k];
-  const n=new THREE.MeshLambertNodeMaterial({color:srgb(c),vertexColors:true,map:leafTex,alphaTest:.5,side:THREE.DoubleSide});n.positionNode=swayNode();return mats[k]=n};
+  const n=new THREE.MeshLambertNodeMaterial({color:srgb(c),vertexColors:true,map:leafTex,alphaTest:.5,side:THREE.DoubleSide});n.positionNode=swayNode();n.opacityNode=peekNode();return mats[k]=n};
 // a boulder: rock all over (js/detail.js)
 const rockMat=c=>{const k='rk'+c;return mats[k]||(mats[k]=detailCoat(new THREE.MeshPhongMaterial({color:srgb(c),specular:srgb(0xffffff),shininess:14}),rockU,'rock'))};
 const carPaint=c=>{const k='cp'+c;return mats[k]||(mats[k]=glossCoat(new THREE.MeshPhongMaterial({color:srgb(c),map:paperTex,shininess:70,specular:srgb(0x8f8a82)}),true))};
@@ -564,14 +575,14 @@ function buildScenery(T){
     [-148,118,0x42677e,TH.roof,-.45,1.12],
     [168,-112,0xb8382c,TH.roof,.55,1.10]];
   const cabins=[],dress=Object.assign({cabins:true,groves:16,trees:64,per:3,rocks:20,rockSize:1,crags:9,peaks:6,peakH:34,skyline:16,skyH:120},TH.dress);
-  // Tall things keep SIGHT metres clear of the road: the land is level with it now, and the low view rides a little
-  // way behind the cars, so a tree or a cabin right by the road would stand between the view and the pack.
+  // Tall things keep SIGHT metres clear of the road's edge. Crowns thin out round the cars on the screen (PEEK above),
+  // so trees can stand fairly close; a cabin keeps further off, as it does not.
   // what a car on the open land runs into (OBST): a thing with im is soft and bursts, the rest stop it
   const solid=(x,y,z,r,im,k,m4)=>{const o={x,z,y,r,hard:!im,alive:true,sc:1,im,k,mx:im?m4.clone():null,scenery:true};OBST.push(o);return o};
-  const SIGHT=30,nearCabin=(x,z,pad=24)=>cabins.some(([cx,cz])=>Math.hypot(x-cx,z-cz)<pad);
+  const SIGHT=12,nearCabin=(x,z,pad=24)=>cabins.some(([cx,cz])=>Math.hypot(x-cx,z-cz)<pad);
   // each cabin stands on its own spot if that is dry land clear of the road, else on the nearest such spot found nearby
   for(let[cx,cz,wc,rc,rot,sc]of dress.cabins?cabinSpots:[]){
-    let g=groundAt(cx,cz);const ok=()=>!(g.water||g.y<WATER_Y+1.0||nearTrack(cx,cz,SIGHT+6)||nearCabin(cx,cz,50));
+    let g=groundAt(cx,cz);const ok=()=>!(g.water||g.y<WATER_Y+1.0||nearTrack(cx,cz,36)||nearCabin(cx,cz,50));
     for(let k=0,x0=cx,z0=cz;k<40&&!ok();k++){cx=x0+(r()-.5)*(60+k*6);cz=z0+(r()-.5)*(60+k*6);g=groundAt(cx,cz)}
     if(!ok())continue;
     const h=makeCabin(wc,rc,sc);
