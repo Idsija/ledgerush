@@ -49,15 +49,18 @@ const woodMat=(c,r=.38)=>{const k='W'+c+'_'+r;return mats[k]||(mats[k]=new THREE
 // darker ground, and it shows most where you look along a panel (PAINT.edge of it face on), so roofs, shoulders and
 // edges catch the sky and a car always sits in its scene: pale by day, nearly black at night. PAINT.gloss is how
 // strong the coat is. A clone of the material keeps the coat (every car has its own clones, js/cars.js).
-const PAINT={gloss:.4,edge:.02,ground:.3},paintU={uSkyH:{value:srgb(0xdfe9f2)},uSkyM:{value:srgb(0x9cc4e8)},uSkyZ:{value:srgb(0x5b9bd8)},uGloss:{value:new THREE.Vector3(PAINT.gloss,PAINT.edge,PAINT.ground)}};
-function glossCoat(m){
+// PAINT.fade: the painted colour itself runs from bright at the roof to a darker, cooler tone at the sills (from and to
+// which height in the car's own metres, and the tone at the bottom); glass does not.
+const PAINT={gloss:.4,edge:.02,ground:.3,fade:[.3,1.2],low:[.6,.5,.74],high:1.1},paintU={uSkyH:{value:srgb(0xdfe9f2)},uSkyM:{value:srgb(0x9cc4e8)},uSkyZ:{value:srgb(0x5b9bd8)},uGloss:{value:new THREE.Vector3(PAINT.gloss,PAINT.edge,PAINT.ground)}};
+function glossCoat(m,fade){
   m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,paintU);
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uSkyH,uSkyM,uSkyZ,uGloss;')
-      .replace('#include <envmap_fragment>',`{vec3 nW=inverseTransformDirection(normal,viewMatrix),vW=inverseTransformDirection(normalize(vViewPosition),viewMatrix),rW=reflect(-vW,nW);
+    if(fade)sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vPaintY;').replace('#include <begin_vertex>','#include <begin_vertex>\nvPaintY=position.y;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uSkyH,uSkyM,uSkyZ,uGloss;'+(fade?`\nvarying float vPaintY;`:''))
+      .replace('#include <envmap_fragment>',(fade?`outgoingLight*=mix(vec3(${PAINT.low.map(v=>v.toFixed(3))}),vec3(${PAINT.high.toFixed(3)}),smoothstep(${PAINT.fade[0].toFixed(3)},${PAINT.fade[1].toFixed(3)},vPaintY));\n`:'')+`{vec3 nW=inverseTransformDirection(normal,viewMatrix),vW=inverseTransformDirection(normalize(vViewPosition),viewMatrix),rW=reflect(-vW,nW);
         vec3 sky=rW.y>0.?mix(uSkyH,mix(uSkyM,uSkyZ,smoothstep(.35,1.,rW.y)),smoothstep(0.,.35,rW.y)):uSkyH*mix(1.,uGloss.z,clamp(-rW.y*3.,0.,1.));
         float fres=pow(1.-clamp(dot(nW,vW),0.,1.),4.);outgoingLight+=sky*uGloss.x*(uGloss.y+(1.-uGloss.y)*fres);}
       #include <envmap_fragment>`)};
-  m.customProgramCacheKey=()=>'gloss';
+  m.customProgramCacheKey=()=>fade?'glossF':'gloss';
   const clone=m.clone;m.clone=function(){const c=clone.call(this);c.onBeforeCompile=this.onBeforeCompile;c.customProgramCacheKey=this.customProgramCacheKey;c.clone=this.clone;return c};
   return m;
 }
@@ -82,7 +85,7 @@ const leafMat=c=>{const k='lf'+c;if(mats[k])return mats[k];
   m.onBeforeCompile=sw.onBeforeCompile;m.customProgramCacheKey=()=>'leaf';return mats[k]=m};
 // a boulder: rock all over (js/detail.js); without WebGL 2 the lacquered look it had
 const rockMat=c=>{if(!detailOK())return woodMat(c,.45);const k='rk'+c;return mats[k]||(mats[k]=detailCoat(new THREE.MeshPhongMaterial({color:srgb(c),specular:srgb(0xffffff),shininess:14}),rockU,'rock'))};
-const carPaint=c=>{const k='cp'+c;return mats[k]||(mats[k]=glossCoat(new THREE.MeshPhongMaterial({color:srgb(c),map:paperTex,shininess:70,specular:srgb(0x8f8a82)})))};
+const carPaint=c=>{const k='cp'+c;return mats[k]||(mats[k]=glossCoat(new THREE.MeshPhongMaterial({color:srgb(c),map:paperTex,shininess:70,specular:srgb(0x8f8a82)}),true))};
 const brassMat=new THREE.MeshPhongMaterial({color:srgb(0xe2b14a),shininess:95,specular:srgb(0xfff1c4)});
 function bx(w,h,d,color,x,y,z,parent,mat){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat||lam(color));m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m}
 
