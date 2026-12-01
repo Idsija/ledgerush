@@ -489,8 +489,43 @@ function paintGround(shore,valley,mid,hill){
     cols[i*3]=cTmp.r;cols[i*3+1]=cTmp.g;cols[i*3+2]=cTmp.b;
   }
   groundGeo.attributes.color.needsUpdate=true;
+  // how deep the water is over every point of the land, for the water to draw its shore by (waterCoat below)
+  {const wy=waterLevel(),d=depthTex.image.data;for(let i=0;i<pos.count;i++)d[i]=clamp(Math.round((SEA.above+wy-pos.getY(i))/SEA.span*255),0,255);depthTex.needsUpdate=true}
+  seaU.uSeaBed.value.copy(srgb(hexMix(shore,SEA.tints[0],SEA.bed)));seaU.uSeaIce.value=TH.snow?1:0;
 }
-const waterMat=new THREE.MeshPhongMaterial({color:srgb(0xffffff),map:waterTex,specular:srgb(0xc6ecff),shininess:70});
+// The water shows how deep it is. Over the shallows it has the colour of the bed, then turns teal and, where it is
+// deep, dark blue. A white line of foam lies where it meets the land, and thin rings of ripples run in to the shore
+// along the lines of equal depth, broken up so they come and go. When it snows, plates of ice lie on it near the shore
+// and drift loose further out. All of it is worked out per pixel from one small picture of the depth (one value per
+// point of the land's grid), so nothing is see-through and it costs a phone two texture reads. Without WebGL 2 the
+// water keeps its plain blue picture. Numbers in SEA: above and span say what depths the picture holds (from `above`
+// metres over the water down to span-above under it); tints are the colours at the depths in `at`, and bed is how
+// much of the first is mixed into the shore's own colour; foam is how wide the white line is, in metres of depth;
+// rings: how many per metre of depth, how fast they run, how deep they still show, how much of each ring is drawn;
+// ice: how deep the solid plates reach, how large a plate is, how much of the open water carries loose ones.
+const SEA={above:3,span:12,tints:[0x63c7bd,0x2f9cc4,0x1a5f93],at:[1.4,6],bed:.62,foam:.22,rings:[1.5,.3,2.6,.26],ice:[2.6,13,.34]};
+const depthTex=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2),GROUND_SEG+1,GROUND_SEG+1,THREE.LuminanceFormat);
+depthTex.magFilter=depthTex.minFilter=THREE.LinearFilter;depthTex.needsUpdate=true;
+const seaU={uSeaD:{value:depthTex},uSeaN:{value:detailTex.ice},uSeaT:{value:0},uSeaIce:{value:0},uSeaBed:{value:new THREE.Color()},
+  uSeaA:{value:srgb(SEA.tints[1])},uSeaB:{value:srgb(SEA.tints[2])}};
+function waterCoat(m){
+  if(!detailOK())return m;
+  m.map=null;
+  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,seaU);
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vSeaW;').replace('#include <project_vertex>','#include <project_vertex>\nvSeaW=(modelMatrix*vec4(transformed,1.)).xyz;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+uniform sampler2D uSeaD,uSeaN;uniform float uSeaT,uSeaIce;uniform vec3 uSeaBed,uSeaA,uSeaB;varying vec3 vSeaW;`)
+      .replace('#include <color_fragment>',`#include <color_fragment>
+float sG=${GROUND_SEG}.,sD=texture2D(uSeaD,(vSeaW.xz/${GROUND_SIZE}.+.5)*sG/(sG+1.)+.5/(sG+1.)).r*${SEA.span.toFixed(1)}-${SEA.above.toFixed(1)};
+vec4 sN=texture2D(uSeaN,vSeaW.xz*.011+vec2(uSeaT*.006,0.)),sM=texture2D(uSeaN,vSeaW.xz/${SEA.ice[1].toFixed(1)});
+vec3 sC=mix(mix(uSeaBed,uSeaA,smoothstep(0.,${SEA.at[0].toFixed(2)},sD)),uSeaB,smoothstep(${SEA.at[0].toFixed(2)},${SEA.at[1].toFixed(2)},sD));
+float sRing=fract(sD*${SEA.rings[0].toFixed(2)}+uSeaT*${SEA.rings[1].toFixed(2)}+sN.a*1.7);
+float sW=max(1.-smoothstep(${(SEA.foam*.6).toFixed(3)},${SEA.foam.toFixed(3)},sD),step(1.-${SEA.rings[3].toFixed(2)}*(.35+sN.b),sRing)*(1.-smoothstep(${(SEA.rings[2]*.3).toFixed(2)},${SEA.rings[2].toFixed(2)},sD))*step(${SEA.foam.toFixed(3)},sD));
+float sP=uSeaIce*smoothstep(.36,.44,sM.a)*max(1.-smoothstep(${(SEA.ice[0]*.6).toFixed(2)},${SEA.ice[0].toFixed(2)},sD),step(1.-${SEA.ice[2].toFixed(2)},texture2D(uSeaN,vSeaW.xz*.004+.3).a*1.25-.1));
+sC=mix(sC,vec3(.86,.92,.96)*(.9+.2*sM.b),sP);
+diffuseColor.rgb*=mix(sC,vec3(1.),sW*(1.-sP));`)};
+  return m}
+const waterMat=waterCoat(new THREE.MeshPhongMaterial({color:srgb(0xffffff),map:waterTex,specular:srgb(0xc6ecff),shininess:70}));
 const water=new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE,GROUND_SIZE,4,4),waterMat);
 water.rotation.x=-Math.PI/2;water.position.y=WATER_Y;water.receiveShadow=true;scene.add(water);
 const skyGeo=new THREE.SphereGeometry(950,16,10);

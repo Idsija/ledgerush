@@ -216,7 +216,7 @@ function sync(dt){
   for(const m of mortars){const f=clamp(m.t/m.T,0,1);m.mark.scale.setScalar(MORTAR_R*(1+.06*Math.sin(roundTime*(12+f*36))));m.mark.rotation.y+=dt*2}
   arsenalSync(dt); // laser sights, flames, mine lights, barrels, airstrike crosshairs and the flash (js/arsenal.js)
   ghostSync();trialHud();
-  waterTex.offset.y=(waterTex.offset.y-dt*.03)%1;
+  waterTex.offset.y=(waterTex.offset.y-dt*.03)%1;seaU.uSeaT.value=(seaU.uSeaT.value+dt)%3600;
   cloudGroup.rotation.y+=dt*.004;worldTick(dt);
   themeTick(dt);
   updateFx(dt);
