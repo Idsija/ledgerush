@@ -198,13 +198,23 @@ function themeDecor(T){
 }
 
 // ---------- switching ----------
+// The mood of the light. What the sun reaches is warm, and what it does not reach is violet instead of grey or brown:
+// the sky light and the light off the ground (`shade`) lean violet and are turned down (`fill`), the sun leans peach
+// (`light`) and is turned up (`sun`). k: how far a look's own colours move toward these; fog: how far the haze does.
+const MOOD={
+  day:{shade:[0xb4abff,0x6a48d8],light:0xffc8a8,k:.7,fill:.84,sun:1.5,rim:.4,fog:.1},
+  snow:{shade:[0xa9a4ff,0x7a6ae0],light:0xffd2b8,k:.45,fill:.95,sun:1.2,rim:.7,fog:.1},
+  rain:{shade:[0x8a90d8,0x5a52a8],light:0xe2e2f0,k:.3,fill:1,sun:1,rim:1,fog:.08},
+  night:{shade:[0x5a50ff,0x2f10c0],light:0x8f9cff,k:.4,fill:.95,sun:1.25,rim:1,fog:.1}};
 function applyTheme(id){
   [sceneryId,timeId,weatherId]=parseLook(id);themeId=lookId(sceneryId,timeId,weatherId);TH=lookTheme(sceneryId,timeId,weatherId);
   refreshSurface();
   setDetail(landU,TH.snow?'snow':TH.dry?'sand':'grass'); // what the land is made of (js/detail.js)
   scene.background=srgb(TH.sky[0]);scene.fog.color=srgb(TH.fog);
-  hemi.color=srgb(TH.hemi[0]);hemi.groundColor=srgb(TH.hemi[1]);hemi.intensity=TH.hemi[2];
-  sun.color=srgb(TH.sun[0]);sun.intensity=TH.sun[1];rimLight.intensity=TH.rim!==undefined?TH.rim:.25;
+  {const m=TH.lights?MOOD.night:TH.rain?MOOD.rain:TH.snow?MOOD.snow:MOOD.day;
+  hemi.color=srgb(hexMix(TH.hemi[0],m.shade[0],m.k));hemi.groundColor=srgb(hexMix(TH.hemi[1],m.shade[1],m.k));hemi.intensity=TH.hemi[2]*m.fill;
+  sun.color=srgb(hexMix(TH.sun[0],m.light,m.k));sun.intensity=TH.sun[1]*m.sun;rimLight.intensity=(TH.rim!==undefined?TH.rim:.25)*m.rim;
+  scene.fog.color=srgb(hexMix(TH.fog,m.shade[0],m.fog))}
   paintSky(...TH.sky);if(typeof curTrack!=='undefined')shapeGround(curTrack);paintGround(...TH.ground);
   waterMat.color=srgb(TH.water[0]);waterMat.specular=srgb(TH.water[1]);waterMat.shininess=TH.water[2];placeWater();
   cloudMat.color=srgb(TH.cloud[0]);cloudMat.opacity=TH.cloud[1];

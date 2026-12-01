@@ -65,6 +65,9 @@ function placeTags(dt,list){
   }
 }
 // draw the scene once: the whole screen, or one player's part of it
+// Haze in a race starts this far behind what the camera looks at and is full this far behind it: the middle of the
+// picture stays clear and only the far land fades into the sky.
+const FOGS=[80,330];
 function drawView(dt,v,multi){
   const W=innerWidth,Hh=innerHeight;
   VR.x=v?v.x:0;VR.y=v?v.y:0;VR.w=v?v.w:1;VR.h=v?v.h:1;
@@ -72,7 +75,7 @@ function drawView(dt,v,multi){
   if(v&&v.over)v.H=Math.max(v.bx/(1.9*Math.tan(HALF_FOV)*camera.aspect),v.bz/(1.72*Math.tan(HALF_FOV)));
   const dist=aimCamera(dt,v);
   const tl=multi?(v.car?[v.car]:[]):cars.slice();tl.multi=multi;placeTags(dt,tl);
-  scene.fog.near=(dist+(state==='lobby'?140:45))*TH.fogK;scene.fog.far=(dist+(state==='lobby'?420:250))*TH.fogK;
+  scene.fog.near=(dist+(state==='lobby'?140:FOGS[0]))*TH.fogK;scene.fog.far=(dist+(state==='lobby'?420:FOGS[1]))*TH.fogK;
   const ct=state==='lobby'?origin:v?v.t:camT;
   // the shadow box covers what the view shows, in steps of 10 so it does not breathe with every bit of zoom, and it
   // moves in whole shadow-map pixels, so shadow edges do not crawl as the camera follows the cars
