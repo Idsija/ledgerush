@@ -1323,6 +1323,30 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('grass stands in a field that follows the view, off the road and only where the land is green; a dry land has barrel cactus, shrubs and slab rock', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'glow' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      sync(1 / 60);
+      const P = GRASS.px, at = (x, z) => grassM.image.data[Math.round((z / GROUND_SIZE + .5) * P - .5) * P + Math.round((x / GROUND_SIZE + .5) * P - .5)];
+      const grow = () => { const d = grassH.image.data; let n = 0; for (let i = 2; i < d.length; i += 4) if (d[i]) n++; return n; };
+      const count = g => sceneryGroup.children.filter(o => o.isInstancedMesh && o.geometry === g).reduce((n, o) => n + o.count, 0);
+      const out = { field: !!grassField, blades: grassField.geometry.attributes.position.count / 3, on: grassField.visible, road: at(PX[60], PZ[60]), far: grassM.image.data.reduce((n, v) => n + (v === 255), 0) / P / P,
+        centre: [grassU.uGP.value.x - camT.x, grassU.uGP.value.y - camT.z], green: grow(), dayDry: [count(barrelG), count(slabG)] };
+      setTheme('valley/day/snow'); sync(1 / 60); out.snow = [grow(), grassField.visible];
+      setTheme('desert/day/clear'); sync(1 / 60); out.desert = [grow(), grassField.visible, count(barrelG), count(slabG)];
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.field && r.blades > 20000 && r.on, `a field of blades (${r.blades})`);
+    assert.equal(r.road, 0, 'none on the road'); assert.ok(r.far > .9 && r.far < 1, `and the road is a small part of the land (${r.far})`);
+    assert.deepEqual(r.centre, [0, 0], 'the field is where the view looks');
+    assert.ok(r.green > 2000, `much of the land is green (${r.green} points)`);
+    assert.deepEqual(r.snow, [0, false], 'no grass in the snow'); assert.deepEqual(r.desert.slice(0, 2), [0, false], 'nor in the desert');
+    assert.deepEqual(r.dayDry, [0, 0]); assert.ok(r.desert[2] > 40 && r.desert[3] > 10, `barrel cactus and slab rock in the desert (${r.desert.slice(2)})`);
+    await page.close();
+  });
+
   test('an open edge has a glowing rim and a strip of grit that slows a car; walls, land edges and crossroads have neither', async () => {
     const page = await race('classic', [0]);
     const r = await page.evaluate(() => {

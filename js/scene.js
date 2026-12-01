@@ -281,7 +281,30 @@ const cactusG=(()=>{
     g.setAttribute(a,new THREE.BufferAttribute(arr,n))}
   for(const p of parts)p.dispose();
   return g})();
-const SHARED_ARENA_GEOS=new Set([turnedPineG,trunkG,rockG,roundTreeG,cactusG,...cragGs]);
+// Small things that grow and lie in a dry land (buildScenery, where the look's dress says cactus): a clump of barrel
+// cactus, round and ribbed, lighter on top, some with a pink flower; and an outcrop of flat slabs of rock lying on one
+// another, light on top and dark at the sides. Dry shrubs are the tufts, larger and grey-green. Each kind is one
+// batch. DRY: how many of each, how far from the road they may be, the sizes of clumps and outcrops, and the colours.
+const DRY={barrels:150,shrubs:420,slabs:44,reach:60,barrel:[.7,1.5],slab:[1,2.4],green:[0x5f8f4e,0xa9c46a],flower:0xf06aa0,shrub:0x8c9660};
+const mergeGs=(parts,cols)=>{const g=new THREE.BufferGeometry(),n=parts.reduce((t,p)=>t+p.attributes.position.count,0),P=new Float32Array(n*3),Nn=new Float32Array(n*3),C=new Float32Array(n*3);let o=0;
+  parts.forEach((p,k)=>{P.set(p.attributes.position.array,o*3);Nn.set(p.attributes.normal.array,o*3);
+    for(let i=0;i<p.attributes.position.count;i++){const c=cols[k](p.attributes.position.getY(i),p.attributes.normal.getY(i));C[(o+i)*3]=c.r;C[(o+i)*3+1]=c.g;C[(o+i)*3+2]=c.b}
+    o+=p.attributes.position.count;p.dispose()});
+  g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setAttribute('normal',new THREE.BufferAttribute(Nn,3));g.setAttribute('color',new THREE.BufferAttribute(C,3));return g};
+const barrelG=(()=>{const parts=[],cols=[],lo=srgb(DRY.green[0]),hi=srgb(DRY.green[1]),pink=srgb(DRY.flower);
+  for(const[x,z,r,fl]of[[0,0,.5,1],[.62,.2,.34,0],[-.3,.55,.3,1],[-.5,-.4,.24,0]]){
+    const b=new THREE.SphereGeometry(r,8,5).toNonIndexed();b.scale(1,1.08,1);b.translate(x,r*.8,z);parts.push(b);
+    cols.push(y=>new THREE.Color().copy(lo).lerp(hi,clamp(y/(r*1.9),0,1)**1.5));
+    if(fl){const f=new THREE.OctahedronGeometry(r*.26).toNonIndexed();f.scale(1,.6,1);f.translate(x+r*.15,r*1.9,z);parts.push(f);cols.push(()=>pink)}}
+  return mergeGs(parts,cols)})();
+const slabG=(()=>{const parts=[],cols=[],rs=mulberry(61);let y=0;
+  for(const[r,h,x,z]of[[1.25,.5,0,0],[1,.42,.22,-.1],[.78,.4,-.12,.18],[.5,.34,.2,.1]]){
+    const b=new THREE.CylinderGeometry(r*(.86+rs()*.1),r,h,6).toNonIndexed();b.scale(1+rs()*.5,1,.75+rs()*.3);b.rotateY(rs()*3);b.rotateZ((rs()-.5)*.14);b.translate(x,y+h/2,z);y+=h*.92;
+    const k=.92+rs()*.16;parts.push(b);cols.push((py,ny)=>new THREE.Color().setScalar(ny>.5?1.22*k:.74*k))}
+  for(const[x,z,r]of[[1.7,.5,.34],[-1.5,-.9,.28],[.6,1.5,.22]]){const b=new THREE.DodecahedronGeometry(r).toNonIndexed();b.scale(1.2,.7,1);b.translate(x,r*.4,z);parts.push(b);cols.push((py,ny)=>new THREE.Color().setScalar(ny>.4?1.15:.78))}
+  const g=mergeGs(parts,cols);g.computeVertexNormals();return g})();
+const dryM=new THREE.MeshLambertMaterial({vertexColors:true});
+const SHARED_ARENA_GEOS=new Set([turnedPineG,trunkG,rockG,roundTreeG,cactusG,barrelG,slabG,...cragGs]);
 function disposeGroup(grp){
   for(const o of[...grp.children]){
     grp.remove(o);
@@ -426,6 +449,24 @@ function buildScenery(T){
       stones.forEach(([x,y,z],k)=>{const sc=LITTER.stone[0]+rl()*rl()*(LITTER.stone[1]-LITTER.stone[0]);q.setFromEuler(eu.set(rl()*3,rl()*6,rl()*3));sv.set(sc*(.8+rl()*.5),sc*(.5+rl()*.4),sc*(.8+rl()*.5));
         mx.compose(new THREE.Vector3(x,y+sc*.25,z),q,sv);im.setMatrixAt(k,mx)});
       im.receiveShadow=true;im.castShadow=true;sceneryGroup.add(im)}}
+  // 6. A dry land has its own small things (DRY): clumps of barrel cactus, dry shrubs and outcrops of slab rock,
+  // past the rough ground beside the road and thickest near it.
+  if(dress.cactus){const rd=mulberry(977+(T.seed||0)*19),spots={barrels:[],shrubs:[],slabs:[]},kinds=Object.keys(spots);
+    for(let k=0;k<12000&&kinds.some(n=>spots[n].length<DRY[n]);k++){
+      const i=Math.floor(rd()*T.n),side=rd()<.5?-1:1,kind=kinds[k%3],off=T.hw[i]+VERGE+(kind==='slabs'?4:1.5)+rd()*rd()*DRY.reach,x=T.px[i]+T.nx[i]*side*off,z=T.pz[i]+T.nz[i]*side*off;
+      if(spots[kind].length>=DRY[kind]||nearTrack(x,z,VERGE+(kind==='slabs'?3:1)))continue;
+      const y=hillY(x,z);if(y<waterLevel()+.25||Math.abs(y-T.py[i])>8)continue;
+      if(Math.abs(hillY(x+1.5,z)-y)+Math.abs(hillY(x,z+1.5)-y)>.5)continue; // not on a step or a cliff
+      if(kind!=='shrubs'&&spots[kind].some(p=>Math.hypot(p[0]-x,p[2]-z)<(kind==='slabs'?9:3)))continue;
+      spots[kind].push([x,y,z])}
+    const put=(g,m,list,size,sink,tint)=>{if(!list.length)return;const im=new THREE.InstancedMesh(g,m,list.length),col=new THREE.Color();
+      list.forEach(([x,y,z],k)=>{const sc=size[0]+rd()*(size[1]-size[0]);q.setFromEuler(eu.set(0,rd()*Math.PI*2,0));sv.set(sc,sc*(.85+rd()*.3),sc);
+        mx.compose(new THREE.Vector3(x,y-sink*sc,z),q,sv);im.setMatrixAt(k,mx);if(tint)im.setColorAt(k,col.copy(tint(k)).multiplyScalar(.88+rd()*.24))});
+      im.castShadow=im.receiveShadow=true;sceneryGroup.add(im)};
+    const str=(TH.strata||[TH.rock,TH.rock]).map(c=>srgb(hexMix(c,TH.rock,.2))),shrub=srgb(DRY.shrub),white=srgb(0xffffff);
+    put(barrelG,dryM,spots.barrels,DRY.barrel,.04,()=>white);
+    put(slabG,dryM,spots.slabs,DRY.slab,.08,k=>str[k%2]);
+    put(tuftG,tuftM,spots.shrubs,[1.6,3],.03,()=>shrub)}
   themeDecor(T); // lamps, snow banks and the like for the current theme (js/theme.js)
 }
 // The stepped birch-plywood valley, the cerulean water plane and the gradient sky dome.
