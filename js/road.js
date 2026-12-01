@@ -311,6 +311,7 @@ function buildEdges(){
   // the rough ground beside the road is bare earth: the sand, soil or scree of the look (the dust off it has the same colour)
   const LAND=TH.snow?0xe9eef2:TH.ground[0],LAND2=TH.snow?0xdde5ea:hexMix(TH.ground[0],TH.ground[1],.22);
   const ROCK=TH.rock,ROCK2=hexMix(TH.rock,0x1c1d20,.18),ROCK_TOP=hexMix(TH.rock,0xffffff,.16),rockH=i=>1.1+1.1*Math.abs(Math.sin(i*1.31)*Math.sin(i*.47+2.1));
+  const tone=q=>TH.snow?LAND:landTone(q[1]+.06); // where the rough ground meets the land it has the land's own colour there
   const BANK=TH.snow?0x8b959c:0x7a6248,QUAY=TH.snow?0x7f8990:0x858078,QUAY2=TH.snow?0x6f7980:0x74706a;
   const WALL=0xc89b62,WALL_TOP=0xe4c28f; // a wall on one side
   for(let i=0;i<N;i++){
@@ -326,8 +327,8 @@ function buildEdges(){
           quad(pt(i,s*(hi+m),-.04),pt(i,s*oi,-.04),pt(j,s*oj,-.04),pt(j,s*(hj+m),-.04),[LAND,far,far,LAND],UP);
         }else quad(pt(i,s*hi,-.04),pt(i,s*oi,-.04),pt(j,s*oj,-.04),pt(j,s*hj,-.04),Math.floor(i/8)%2?LAND:LAND2,UP);   // the rough ground
         if(e===2&&!ARENA){ // open land: the rough ground runs down to the land beyond it
-          const far=TH.snow?LAND2:TH.dry?LAND2:hexMix(LAND,TH.ground[1],RUT.green),gnd=TH.snow?LAND:TH.dry?LAND:TH.ground[1];
-          quad(pt(i,s*oi,-.04),ramp(i,s*(oi+OPEN.ramp)),ramp(j,s*(oj+OPEN.ramp)),pt(j,s*oj,-.04),[far,gnd,gnd,far],UP);
+          const far=TH.snow?LAND2:TH.dry?LAND2:hexMix(LAND,TH.ground[1],RUT.green),ri=ramp(i,s*(oi+OPEN.ramp)),rj=ramp(j,s*(oj+OPEN.ramp));
+          quad(pt(i,s*oi,-.04),ri,rj,pt(j,s*oj,-.04),[far,tone(ri),tone(rj),far],UP);
         }else if(e===2){ // a ragged bank of rock at its far side
           const ri=rockH(i),rj=rockH(j),c=Math.floor(i/2)%3?ROCK:ROCK2;
           quad(pt(i,s*(oi-1.25)),pt(j,s*(oj-1.25)),pt(j,s*(oj-.75),rj),pt(i,s*(oi-.75),ri),c,inw);
@@ -336,8 +337,8 @@ function buildEdges(){
         }else quad(pt(i,s*oi,-.04),pt(j,s*oj,-.04),foot(j,s*oj),foot(i,s*oi),Math.floor(i/6)%2?QUAY:QUAY2,out); // a shore: the face of the cliff under its far edge
       }else{
         if(!ARENA){ // a race has no walls: where one was, the land comes up to the road
-          if((e===1||RAIL[i])&&!BRIDGE[i]&&!CROSS[i]){const sh=shoulderAt(i)||LAND,gnd=TH.snow?LAND:TH.dry?LAND:hexMix(LAND,TH.ground[1],RUT.green);
-            quad(pt(i,s*hi,-.02),ramp(i,s*(hi+OPEN.ramp)),ramp(j,s*(hj+OPEN.ramp)),pt(j,s*hj,-.02),[sh,gnd,gnd,sh],UP)}
+          if((e===1||RAIL[i])&&!BRIDGE[i]&&!CROSS[i]){const sh=shoulderAt(i)||LAND,ri=ramp(i,s*(hi+OPEN.ramp)),rj=ramp(j,s*(hj+OPEN.ramp));
+            quad(pt(i,s*hi,-.02),ri,rj,pt(j,s*hj,-.02),[sh,tone(ri),tone(rj),sh],UP)}
         }else if(softRoad&&(e===1||RAIL[i])){ // beside an earth road a wall is a ragged ridge of rock
           if(!CROSS[i]){const a=rockH(i)*.62+.25,b=rockH(j)*.62+.25,c=Math.floor(i/2)%3?ROCK:ROCK2;
             quad(pt(i,s*(hi-.6)),pt(j,s*(hj-.6)),pt(j,s*(hj-.28),b),pt(i,s*(hi-.28),a),c,inw);
