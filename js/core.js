@@ -1,4 +1,8 @@
 // Ledge Rush · Constants, the car table (SPECS), shared feel (FEEL) and camera (CAM) settings, and small helpers.
+// three.js keeps colours the game's own way: the game converts them itself (srgb in js/scene.js)
+THREE.ColorManagement.enabled=false;
+// a see-through, two-sided surface is drawn once, as before (three would draw its back and its front apart)
+Object.defineProperty(THREE.Material.prototype,'forceSinglePass',{get(){return true},set(){}});
 // Touches no page or WebGL state when it loads, so the tests can load it in Node.
 const $=id=>document.getElementById(id);
 // the one typeface of the game, for text drawn on a canvas (numbers on the cars, call-outs over them, the podium);

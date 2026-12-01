@@ -1,5 +1,5 @@
 // Loads game files that touch no page or WebGL state (js/core.js, js/track.js) into a Node sandbox,
-// with three.js r128 from npm standing in for the copy the page loads from cdnjs.
+// with three.js from npm standing in for js/three.js, which is built from the same package.
 // Returns a function that evaluates an expression inside the sandbox, so tests see the game's own top-level names.
 const fs = require('fs');
 const path = require('path');

@@ -22,7 +22,7 @@ function badgeTex(k){
     gl.addColorStop(0,'rgba(255,255,255,.44)');gl.addColorStop(1,'rgba(255,255,255,0)');
     g.beginPath();g.arc(c,c,84,Math.PI+.395,-.395);g.quadraticCurveTo(c,120,c-77.67,96);g.closePath();g.fillStyle=gl;g.fill()};
   disc();gloss();
-  const t=new THREE.CanvasTexture(cv);t.encoding=THREE.sRGBEncoding;pickTex[k]=t;
+  const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;pickTex[k]=t;
   const img=new Image();
   img.onload=()=>{disc();g.save();g.shadowColor='rgba(20,23,29,.26)';g.shadowBlur=6;g.shadowOffsetY=5;
     g.drawImage(img,S*.208,S*.212,S*.584,S*.584);g.restore();gloss();t.needsUpdate=true};
@@ -128,7 +128,7 @@ function callName(k){
   const t=it.name.toUpperCase(),w=Math.min(W-28,g.measureText(t).width);
   g.lineWidth=16;g.strokeStyle='#1c1d20';g.strokeText(t,W/2,H/2+4,w);g.lineWidth=7;g.strokeStyle='#fffaf0';g.strokeText(t,W/2,H/2+4,w); // a cream edge on a dark one: the Oil slick's own colour is near black
   g.fillStyle=it.col;g.fillText(t,W/2,H/2+4,w);
-  const tex=new THREE.CanvasTexture(cv);tex.encoding=THREE.sRGBEncoding;return callTex[k]=tex;
+  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;return callTex[k]=tex;
 }
 function callOut(x,y,z,k,size=1,car=null){
   if(!ITEMS[k]&&!CALLS[k])return;
