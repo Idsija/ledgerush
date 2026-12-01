@@ -53,7 +53,7 @@ const FX={
   ring:(x,z,max,col,y=.5)=>ring(x,z,max,col,fxY(x,z,y)),
   sparks:(x,z)=>{const y=fxY(x,z,1);for(let k=0;k<6;k++)puff(x,y,z,0xffd75e,(Math.random()-.5)*14,4+Math.random()*5,(Math.random()-.5)*14,.45,.25,25)},
   splat:(x,z)=>{const y=fxY(x,z,.6);for(let k=0;k<8;k++)puff(x,y,z,k%3?0x120f14:0x5b4f8a,(Math.random()-.5)*10,3+Math.random()*4,(Math.random()-.5)*10,.5,.3,25)},
-  mine:(x,z,R=11)=>{const y=fxY(x,z,0);ring(x,z,R,0xff5a22,y+.5);ring(x,z,R*.6,0xffe033,y+.5);burst(x,z,0xff6a1f,18,18+R*.5,y+1.2);burst(x,z,0x2b2622,10,12,y+1)}, // a blast R metres across
+  mine:(x,z,R=11)=>{const y=fxY(x,z,0);ring(x,z,R,0xff5a22,y+.5);ring(x,z,R*.6,0xffe033,y+.5);burst(x,z,0xff6a1f,14,18+R*.5,y+1.2);boom(x,y,z,R)}, // a blast R metres across
   got:(x,z,ki)=>callOut(x,fxY(x,z,0),z,ITEMKEYS[ki]),             // a car took the pickup there: its name, for everyone
   start:(slot,good)=>{const c=cars.find(c=>c.slot===slot);if(c)callOut(c.x,fxY(c.x,c.z,0),c.z,good?'turbo':'bog',.36,c)}, // a turbo start, or an engine that bogged down on the line
   bump:n=>{if(pickups[n])pickups[n].bumpT=GEM.bump},                // a car that already holds something ran into pickup n: it hops
