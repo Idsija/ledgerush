@@ -290,7 +290,7 @@ function disposeGroup(grp){
 }
 const sceneryGroup=new THREE.Group();scene.add(sceneryGroup);
 function buildScenery(T){
-  disposeGroup(sceneryGroup);
+  disposeGroup(sceneryGroup);grassRoad(T);
   const r=mulberry(91+(T.seed||0)*31);
   const nearTrack=(x,z,pad)=>{
     for(let i=0;i<T.n;i+=3){const dx=x-T.px[i],dz=z-T.pz[i],lim=T.hw[i]+pad;if(dx*dx+dz*dz<lim*lim)return true}
@@ -492,6 +492,12 @@ function paintGround(shore,valley,mid,hill){
   // how deep the water is over every point of the land, for the water to draw its shore by (waterCoat below)
   {const wy=waterLevel(),d=depthTex.image.data;for(let i=0;i<pos.count;i++)d[i]=clamp(Math.round((SEA.above+wy-pos.getY(i))/SEA.span*255),0,255);depthTex.needsUpdate=true}
   seaU.uSeaBed.value.copy(srgb(hexMix(shore,SEA.tints[0],SEA.bed)));seaU.uSeaIce.value=TH.snow?1:0;
+  // the land's height and colour for the grass field, and where it is green enough and level enough for grass to grow
+  {const h=grassH.image.data,c=grassC.image.data,lin=v=>Math.round(clamp(v,0,1)*255);let green=0;
+    for(let i=0;i<pos.count;i++){const v=Math.round(clamp((pos.getY(i)-GRASS.hi[0])/(GRASS.hi[1]-GRASS.hi[0]),0,1)*65535),r=cols[i*3],g=cols[i*3+1],b=cols[i*3+2],
+        ok=!TH.snow&&!TH.dry&&g>r*1.04&&g>=b*.98&&nor.getY(i)>=.92;
+      h[i*4]=v>>8;h[i*4+1]=v&255;h[i*4+2]=ok?255:0;h[i*4+3]=255;c[i*4]=lin(r);c[i*4+1]=lin(g);c[i*4+2]=lin(b);c[i*4+3]=255;if(ok)green++}
+    grassH.needsUpdate=grassC.needsUpdate=true;grassU.uGW.value.set(green?1:0,0,waterLevel(),grassU.uGW.value.w)}
 }
 // The water shows how deep it is. Over the shallows it has the colour of the bed, then turns teal and, where it is
 // deep, dark blue. A white line of foam lies where it meets the land, and thin rings of ripples run in to the shore
@@ -528,6 +534,67 @@ diffuseColor.rgb*=mix(sC,vec3(1.),sW*(1.-sP));`)};
 const waterMat=waterCoat(new THREE.MeshPhongMaterial({color:srgb(0xffffff),map:waterTex,specular:srgb(0xc6ecff),shininess:70}));
 const water=new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE,GROUND_SIZE,4,4),waterMat);
 water.rotation.x=-Math.PI/2;water.position.y=WATER_Y;water.receiveShadow=true;scene.add(water);
+// Grass stands on the land. A square field of single blades (one triangle each, turned to face the view) moves with
+// the view: a blade that leaves the square on one side comes back in on the other, so the same blades cover whatever
+// land is in sight. Each stands on the land under it, has that land's colour (darker at its foot, lighter at its
+// tip, so the field needs no shadows of its own), bends in the wind of the trees, and is shorter in some patches than
+// in others. None grow where the land is not green (sand, rock, snow, the desert), on the road or its rough ground,
+// in the water, or at the rim of the square, where they shrink away to nothing. The graphics card does all of it from
+// three small pictures: the land's height and colour (one value per point of its grid, made by paintGround) and where
+// the road is (grassRoad, called when a track is built). Needs WebGL 2; without it there is no field.
+// Numbers in GRASS: size is the side of the square in metres and step the distance between blades (phones get the
+// second, wider one); tall and wide are a blade's size, wind how far its tip sways, foot and tip its shade at either
+// end, px the size of the road picture, clear the metres kept bare beside a road that has no rough ground.
+const GRASS={size:104,step:[.42,.6],tall:.6,wide:.42,wind:.16,foot:.56,tip:1.02,px:512,clear:1.2,hi:[-40,220]};
+const grassH=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2*4),GROUND_SEG+1,GROUND_SEG+1,THREE.RGBAFormat),
+  grassC=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2*4),GROUND_SEG+1,GROUND_SEG+1,THREE.RGBAFormat),
+  grassM=new THREE.DataTexture(new Uint8Array(GRASS.px**2).fill(255),GRASS.px,GRASS.px,THREE.LuminanceFormat);
+grassC.magFilter=grassC.minFilter=grassM.magFilter=grassM.minFilter=THREE.LinearFilter;
+for(const t of[grassH,grassC,grassM])t.needsUpdate=true;
+const grassU={uGH:{value:grassH},uGC:{value:grassC},uGM:{value:grassM},uGP:{value:new THREE.Vector4()},uGW:{value:new THREE.Vector4(0,0,-999,0)}};
+const grassField=(()=>{
+  if(!detailOK())return null;
+  const phone=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,step=GRASS.step[phone?1:0],n=Math.round(GRASS.size/step),S=n*step,rg=mulberry(77);
+  const pos=new Float32Array(n*n*9),bl=new Float32Array(n*n*9),nor=new Float32Array(n*n*9);
+  for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++){const x=(i+rg())*step,z=(j+rg())*step,h=rg();
+    for(const[cx,cy]of[[-.5,0],[.5,0],[0,1]]){pos[k]=cx;pos[k+1]=cy;pos[k+2]=0;bl[k]=x;bl[k+1]=z;bl[k+2]=h;nor[k+1]=1;k+=3}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('aBlade',new THREE.BufferAttribute(bl,3));
+  const m=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});
+  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,grassU,{uSway:swayU});
+    const W=GROUND_SEG+1;
+    sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
+uniform sampler2D uGH,uGC,uGM;uniform vec4 uGP,uGW;uniform vec2 uSway;attribute vec3 aBlade;varying vec3 vGrass;
+vec4 gAt(vec2 c){return texture2D(uGH,(c+.5)/${W}.);}
+float gY(vec4 t){return(t.r*255.*256.+t.g*255.)/65535.*${(GRASS.hi[1]-GRASS.hi[0]).toFixed(1)}+${GRASS.hi[0].toFixed(1)};}`)
+    .replace('#include <begin_vertex>',`float gS=${S.toFixed(3)};vec2 gp=mod(aBlade.xy-uGP.xy,gS)-gS*.5+uGP.xy;
+vec2 gg=(gp/${GROUND_SIZE}.+.5)*${GROUND_SEG}.,gi=floor(gg),gf=gg-gi;
+vec4 ta=gAt(gi),tb=gAt(gi+vec2(0.,1.)),tc=gAt(gi+vec2(1.,1.)),td=gAt(gi+vec2(1.,0.));
+float ya=gY(ta),yb=gY(tb),yc=gY(tc),yd=gY(td); // the land is two triangles per square of its grid: stand on the one the blade is over
+float gy=gf.x+gf.y<=1.?ya+(yd-ya)*gf.x+(yb-ya)*gf.y:yc+(yb-yc)*(1.-gf.x)+(yd-yc)*(1.-gf.y);
+float grow=mix(mix(ta.b,td.b,gf.x),mix(tb.b,tc.b,gf.x),gf.y);
+vec2 gd=abs(gp-uGP.xy)/(gS*.5);
+float gk=smoothstep(.45,.8,grow)*smoothstep(.3,.75,texture2D(uGM,gp/${GROUND_SIZE}.+.5).r)*(1.-smoothstep(.8,1.,max(gd.x,gd.y)))*step(uGW.z+.35,gy);
+float gt=${GRASS.tall.toFixed(2)}*(.55+.9*aBlade.z)*gk*(.75+.5*fract(aBlade.z*7.3+gp.x*.05));
+float bend=position.y*gt;
+vec3 transformed=vec3(gp.x+position.x*${GRASS.wide.toFixed(2)}*uGP.z,gy+bend-.03,gp.y+position.x*${GRASS.wide.toFixed(2)}*uGP.w);
+transformed.xz+=bend*uGW.w*vec2(sin(uSway.x*1.7+gp.x*.21+gp.y*.13),cos(uSway.x*1.3+gp.y*.19));
+vGrass=texture2D(uGC,(gg+.5)/${W}.).rgb*mix(${GRASS.foot.toFixed(2)},${GRASS.tip.toFixed(2)},position.y)*(.9+.2*aBlade.z);`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vGrass;').replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vGrass;')};
+  const f=new THREE.Mesh(g,m);f.frustumCulled=false;f.receiveShadow=true;f.visible=false;scene.add(f);return f})();
+// where the road and its rough ground are, for the grass to keep off (called when a track is built)
+function grassRoad(T){
+  const P=GRASS.px,d=grassM.image.data,el=typeof EL!=='undefined'&&EL&&EL.length===T.n?EL:T.el,er=typeof ER!=='undefined'&&ER&&ER.length===T.n?ER:T.er;d.fill(255);
+  const dot=(x,z,r)=>{const cx=(x/GROUND_SIZE+.5)*P-.5,cz=(z/GROUND_SIZE+.5)*P-.5,R=r/GROUND_SIZE*P;
+    for(let j=Math.max(0,Math.floor(cz-R));j<=Math.min(P-1,Math.ceil(cz+R));j++)for(let i=Math.max(0,Math.floor(cx-R));i<=Math.min(P-1,Math.ceil(cx+R));i++)if((i-cx)**2+(j-cz)**2<=R*R)d[j*P+i]=0};
+  for(let i=0;i<T.n;i++)for(const s of[-1,1]){const e=el?(s<0?el[i]:er[i]):0,reach=T.hw[i]+(e>=2?VERGE*.8:GRASS.clear);
+    for(let o=0;o<reach+2;o+=2.4){const q=Math.min(o,reach)*s;dot(T.px[i]+T.nx[i]*q,T.pz[i]+T.nz[i]*q,2.6)}}
+  grassM.needsUpdate=true}
+// each frame: the square follows the view (cx, cz: what the view looks at), its blades face it, and there is none in the lobby's wide view
+function grassTick(cx,cz,far){
+  if(!grassField)return;
+  grassField.visible=grassU.uGW.value.x>0&&!far;if(!grassField.visible)return;
+  const e=camera.matrixWorld.elements,l=Math.hypot(e[0],e[2])||1;grassU.uGP.value.set(cx,cz,e[0]/l,e[2]/l);
+  grassU.uGW.value.w=calmView?0:GRASS.wind*(TH.rain?SWAY.rain:1)}
 const skyGeo=new THREE.SphereGeometry(950,16,10);
 skyGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(skyGeo.attributes.position.count*3),3));
 scene.add(new THREE.Mesh(skyGeo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false,depthWrite:false})));
