@@ -64,11 +64,13 @@ if(GPU){const S=THREE.TSL,band=d=>S.mix(d.clamp(),S.smoothstep(LIGHT.band[0],LIG
 // WebGPU pipeline would mix the haze in first and run both curves over the whole picture afterwards. So the renderer's
 // own curves are off there (js/scene.js top, pvInit in js/cars.js) and each material does them itself; a material
 // with toneMapped off skips the tone curve, as on the classic engine.
-if(GPU)THREE.NodeMaterial.prototype.setupOutput=function(b,out){const S=THREE.TSL,f=b.scene&&b.scene.fog;let c=out.rgb;
-  if(this.toneMapped!==false)c=S.toneMapping(THREE.ACESFilmicToneMapping,S.toneMappingExposure,c);
-  c=S.sRGBTransferOETF(c);
-  if(this.fog===true&&f&&f.isFog)c=S.mix(c,S.reference('color','color',f),S.rangeFogFactor(S.reference('near','float',f),S.reference('far','float',f)));
-  out=S.vec4(c,out.a);return this.premultipliedAlpha===true?this.setupPremultipliedAlpha(b,out):out};
+const rawU=GPU?THREE.TSL.uniform(0):null; // 1 while the picture is drawn for the Glow or PS1 look, which do the curves at the end themselves (js/render.js)
+if(GPU)THREE.NodeMaterial.prototype.setupOutput=function(b,out){if(this.rawOut)return out; // rawOut: a full-screen pass of a look, which writes its colour as it is
+  const S=THREE.TSL,f=b.scene&&b.scene.fog,haze=c=>this.fog===true&&f&&f.isFog?S.mix(c,S.reference('color','color',f),S.rangeFogFactor(S.reference('near','float',f),S.reference('far','float',f))):c;
+  let c=out.rgb;if(this.toneMapped!==false)c=S.toneMapping(THREE.ACESFilmicToneMapping,S.toneMappingExposure,c);
+  // for the Glow and PS1 looks: no curves, and the haze mixed in before them, as the classic engine draws into a picture
+  out=S.vec4(S.select(rawU.greaterThan(.5),haze(out.rgb),haze(S.sRGBTransferOETF(c))),out.a);
+  return this.premultipliedAlpha===true?this.setupPremultipliedAlpha(b,out):out};
 const rimLight=new THREE.DirectionalLight(srgb(0xb4d6f4),.36);rimLight.position.set(-90,50,-70);scene.add(rimLight);
 function canvasTex(size,draw,nearest,isLinear){
   const cv=document.createElement('canvas');cv.width=cv.height=size;draw(cv.getContext('2d'),size);

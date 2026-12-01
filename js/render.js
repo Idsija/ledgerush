@@ -86,6 +86,7 @@ function drawView(dt,v,multi){
       a=ct.x*rx+ct.z*rz,b=ct.x*ux+ct.y*uy+ct.z*uz,da=Math.round(a/px)*px-a,db=Math.round(b/px)*px-b;
     shTarget.set(ct.x+rx*da+ux*db,ct.y+uy*db,ct.z+rz*da+uz*db)}
   sun.position.set(shTarget.x+sa[0],shTarget.y+sa[1]-ct.y,shTarget.z+sa[2]);sun.target.position.copy(shTarget);
+  if(GPU)rawU.value=look==='clean'?0:1;
   if(look==='clean'){const x=VR.x*W,y=(1-VR.y-VR.h)*Hh,w=VR.w*W,h=VR.h*Hh;
     renderer.setViewport(x,y,w,h);renderer.setScissor(x,y,w,h);renderer.setScissorTest(multi);renderer.render(scene,camera)}
   else{const t=look==='glow'?glowRT:rt,rw=t.width,rh=t.height,x=Math.round(VR.x*rw),y=Math.round((1-VR.y-VR.h)*rh);
@@ -310,11 +311,23 @@ function sync(dt){
 }
 const origin=new THREE.Vector3(),shTarget=new THREE.Vector3(),SUN_AT=[66,84,-41];
 // PS1 pass: draw the scene small, then blow it up with hard pixels, ordered dithering and 15-bit-style colour
-const rt=new THREE.WebGLRenderTarget(320,180,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
+const RT=GPU?THREE.RenderTarget:THREE.WebGLRenderTarget;
+const rt=new RT(320,180,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
 // depth and stencil: the stencil keeps see-through car silhouettes off the cars' own visible pixels
 rt.stencilBuffer=true;rt.depthTexture=new THREE.DepthTexture(320,180);rt.depthTexture.format=THREE.DepthStencilFormat;rt.depthTexture.type=THREE.UnsignedInt248Type;
 const postScene=new THREE.Scene(),postCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
-const postMat=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{t:{value:rt.texture},res:{value:new THREE.Vector2(320,180)}},
+// A full-screen pass on the WebGPU engine: a node material with the same `uniforms` to set as the classic shader has
+// (each is a node underneath). build gets the nodes by name and gives the colour. A picture drawn earlier is read
+// with its rows the other way up there (flipY on every place it is read), because three's WebGPU pictures start at the top.
+const blankTex=new THREE.DataTexture(new Uint8Array(4),1,1);blankTex.needsUpdate=true;
+function fsNodeMat(uniforms,build){const S=THREE.TSL,m=new THREE.NodeMaterial(),n={};m.depthTest=m.depthWrite=false;m.fog=false;m.rawOut=true;m.uniforms={};
+  for(const k in uniforms){const v=uniforms[k].value,node=n[k]=v===null||v&&v.isTexture?S.texture(v||blankTex):S.uniform(v);
+    m.uniforms[k]={get value(){return node.value},set value(x){node.value=x}}}
+  m.fragmentNode=build(n,S);return m}
+const postMat=GPU?fsNodeMat({t:{value:rt.texture},res:{value:new THREE.Vector2(320,180)}},(n,S)=>{
+  const b2=a=>{const q=a.floor();return S.fract(q.x.div(2).add(q.y.mul(q.y).mul(.75)))},b4=a=>b2(a.mul(.5)).mul(.25).add(b2(a));
+  const px=S.uv().mul(n.res).floor().toVar(),c=S.sRGBTransferOETF(S.acesFilmicToneMapping(n.t.sample(px.add(.5).div(n.res).flipY()).level(0).rgb,S.float(1.02)));
+  return S.vec4(c.add(b4(px).sub(.5).div(22)).clamp().mul(28).add(.5).floor().div(28),1)}):new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{t:{value:rt.texture},res:{value:new THREE.Vector2(320,180)}},
   vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader:`uniform sampler2D t;uniform vec2 res;varying vec2 v;
     float b2(vec2 a){a=floor(a);return fract(a.x/2.+a.y*a.y*.75);}
@@ -344,22 +357,60 @@ const GLOW={bloom:.5,thresh:.95,knee:.7,mist:.045,tilt:.8,vig:.1,warm:.06,sat:1.
   drops:.9,    // rain on the lens when it rains: how much each drop bends the picture (0: none)
   ao:2.4,      // shade where things meet: under and beside the cars, along rails and barriers, at the foot of cliffs, rocks and
   aoR:3};      // tufts. It is worked out from how far every pixel is from the eye, within aoR metres (not in split screen)
-const glowOK=renderer.capabilities.isWebGL2&&renderer.extensions.has('EXT_color_buffer_float');
-const glowRT=glowOK?new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,stencilBuffer:true,samples:4}):null;
+const glowOK=GPU||renderer.capabilities.isWebGL2&&renderer.extensions.has('EXT_color_buffer_float');
+const glowRT=glowOK?new RT(4,4,{type:THREE.HalfFloatType,stencilBuffer:true,samples:4}):null;
 // the picture also keeps how far each pixel is from the eye (the shade above reads it)
 if(glowOK){glowRT.depthTexture=new THREE.DepthTexture(4,4);glowRT.depthTexture.format=THREE.DepthStencilFormat;glowRT.depthTexture.type=THREE.UnsignedInt248Type}
-const glowBuf=()=>new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false});
+const glowBuf=()=>new RT(4,4,{type:THREE.HalfFloatType,depthBuffer:false});
 const gQ=glowOK?[glowBuf(),glowBuf()]:null,gE=glowOK?[glowBuf(),glowBuf()]:null; // a quarter and an eighth of the picture, two each for the blur
 const FSV='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
-const fsMat=(uniforms,frag)=>new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,vertexShader:FSV,fragmentShader:frag});
+const fsMat=(uniforms,frag,nodes)=>GPU?fsNodeMat(uniforms,nodes):new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,vertexShader:FSV,fragmentShader:frag});
+// the last pass of the Glow look on the WebGPU engine: the same steps as the classic shader below, as nodes
+function glowNodes(n,S){return S.Fn(()=>{
+  const v=S.uv(),fc=S.screenCoordinate.xy,LW=S.vec3(.299,.587,.114),hash=p=>S.fract(S.sin(p.dot(S.vec2(12.9898,78.233))).mul(43758.5453));
+  const T=uv=>n.t.sample(uv.flipY()).level(0).rgb,Z=uv=>n.dep.sample(uv.flipY()).level(0).x;
+  // rain on the lens
+  const o=S.vec2(0).toVar();
+  for(let k=0;k<2;k++){const sc=k?11:7,g=v.mul(S.vec2(sc*1.78,sc)),id=g.floor(),r=hash(id.add(k*7)),ph=S.fract(n.time.mul(r.mul(.1).add(.12)).add(r));
+    const d=S.fract(g).sub(S.vec2(hash(id.add(3.1)).mul(.5).add(.25),ph.mul(-.5).add(.75))),rad=hash(id.add(9.7)).mul(.14).add(.16);
+    o.addAssign(d.mul(S.smoothstep(rad.mul(.4),rad,d.length()).oneMinus().mul(S.smoothstep(.75,1,ph).oneMinus()).mul(S.step(r,.3)).mul(n.drops).div(sc)))}
+  const w=v.sub(o).toVar(),c=T(w).toVar();
+  // tilt: the top and bottom go softly out of focus
+  const f=n.tilt.mul(S.smoothstep(.7,1,v.y).add(S.smoothstep(0,.18,v.y).oneMinus().mul(.7))).toVar();
+  S.If(f.greaterThan(.01),()=>{const r=n.px.mul(f).mul(3.2);
+    c.assign(c.mul(2).add(T(v.add(r.mul(S.vec2(1,0))))).add(T(v.add(r.mul(S.vec2(-1,0))))).add(T(v.add(r.mul(S.vec2(.5,.866))))).add(T(v.add(r.mul(S.vec2(-.5,.866))))).add(T(v.add(r.mul(S.vec2(.5,-.866))))).add(T(v.add(r.mul(S.vec2(-.5,-.866))))).div(8))});
+  // shade where things meet, from how far every pixel is from the eye
+  S.If(n.ao.greaterThan(0),()=>{
+    const eye=uv=>{const d=n.cam.x.mul(n.cam.y).div(n.cam.y.sub(Z(uv).mul(n.cam.y.sub(n.cam.x))));return S.vec3(uv.mul(2).sub(1).mul(n.cam.zw).mul(d),d.negate())};
+    S.If(Z(w).lessThan(.99999),()=>{
+      const P=eye(w).toVar(),r=eye(w.add(S.vec2(n.px.x,0))).toVar(),l=eye(w.sub(S.vec2(n.px.x,0))).toVar(),u=eye(w.add(S.vec2(0,n.px.y))).toVar(),d=eye(w.sub(S.vec2(0,n.px.y))).toVar();
+      const dx=S.select(r.z.sub(P.z).abs().lessThan(P.z.sub(l.z).abs()),r.sub(P),P.sub(l)),dy=S.select(u.z.sub(P.z).abs().lessThan(P.z.sub(d.z).abs()),u.sub(P),P.sub(d)),N=dx.cross(dy).normalize().toVar();
+      const a0=S.fract(S.fract(fc.dot(S.vec2(.06711056,.00583715))).mul(52.9829189)).mul(6.2831853).toVar(),rad=n.aoR.div(P.z.negate().mul(2).mul(n.cam.zw)).toVar(),occ=S.float(0).toVar();
+      for(let i=0;i<10;i++){const a=a0.add(i*2.39996),V=eye(w.add(S.vec2(S.cos(a),S.sin(a)).mul(rad).mul(Math.sqrt((i+.5)/10)))).sub(P).toVar(),vv=V.dot(V).toVar();
+        occ.addAssign(S.max(0,V.dot(N).sub(vv.sqrt().mul(.06)).sub(.03)).div(vv.add(.12)).mul(S.step(vv,n.aoR.mul(n.aoR))))}
+      c.mulAssign(occ.mul(n.ao).mul(.22).oneMinus().clamp(.25,1))})});
+  c.addAssign(n.b1.sample(v.flipY()).level(0).rgb.add(n.b2.sample(v.flipY()).level(0).rgb).mul(n.bloom));
+  c.assign(S.sRGBTransferOETF(S.acesFilmicToneMapping(c,n.ex)));
+  const l=c.dot(LW);
+  c.addAssign(S.vec3(1,.3,-.7).mul(S.smoothstep(.45,1,l)).add(S.vec3(-.6,0,.9).mul(S.smoothstep(0,.5,l).oneMinus())).mul(n.warm));
+  c.assign(c.clamp());c.assign(S.mix(c,n.hazeC,n.haze.mul(S.smoothstep(.55,1,v.y))));c.assign(S.mix(c,c.mul(c).mul(c.mul(-2).add(3)),n.curve));
+  c.assign(S.mix(S.vec3(c.dot(LW)),c,n.sat));
+  c.mulAssign(n.vig.mul(S.smoothstep(.35,.95,v.sub(.5).mul(S.vec2(1.1,1)).length().mul(1.25))).oneMinus());
+  c.addAssign(hash(fc.add(S.fract(n.time).mul(61))).sub(.5).mul(n.grain).mul(c.dot(LW).mul(2).sub(1).abs().oneMinus()));
+  c.addAssign(hash(fc).sub(.5).div(255));
+  return S.vec4(c,1)})()}
 const brightMat=fsMat({t:{value:null},px:{value:new THREE.Vector2()},thresh:{value:GLOW.thresh},knee:{value:GLOW.knee},mist:{value:GLOW.mist}},
   `uniform sampler2D t;uniform vec2 px;uniform float thresh,knee,mist;varying vec2 v;
    void main(){vec3 c=texture2D(t,v+px*vec2(-1.,-1.)).rgb+texture2D(t,v+px*vec2(1.,-1.)).rgb+texture2D(t,v+px*vec2(-1.,1.)).rgb+texture2D(t,v+px*vec2(1.,1.)).rgb;
-     c=min(c*.25,vec3(8.));float l=dot(c,vec3(.2126,.7152,.0722));gl_FragColor=vec4(c*(mist+smoothstep(thresh,thresh+knee,l)),1.);}`);
+     c=min(c*.25,vec3(8.));float l=dot(c,vec3(.2126,.7152,.0722));gl_FragColor=vec4(c*(mist+smoothstep(thresh,thresh+knee,l)),1.);}`,
+  (n,S)=>{const v=S.uv(),s=(x,y)=>n.t.sample(v.add(n.px.mul(S.vec2(x,y))).flipY()).level(0).rgb,c=S.min(s(-1,-1).add(s(1,-1)).add(s(-1,1)).add(s(1,1)).mul(.25),S.vec3(8)).toVar();
+    return S.vec4(c.mul(n.mist.add(S.smoothstep(n.thresh,n.thresh.add(n.knee),c.dot(S.vec3(.2126,.7152,.0722))))),1)});
 const blurMat=fsMat({t:{value:null},d:{value:new THREE.Vector2()}},
   `uniform sampler2D t;uniform vec2 d;varying vec2 v;
-   void main(){gl_FragColor=vec4(texture2D(t,v).rgb*.227027+(texture2D(t,v+d*1.384615).rgb+texture2D(t,v-d*1.384615).rgb)*.316216+(texture2D(t,v+d*3.230769).rgb+texture2D(t,v-d*3.230769).rgb)*.070270,1.);}`);
-const copyMat=fsMat({t:{value:null}},'uniform sampler2D t;varying vec2 v;void main(){gl_FragColor=vec4(texture2D(t,v).rgb,1.);}');
+   void main(){gl_FragColor=vec4(texture2D(t,v).rgb*.227027+(texture2D(t,v+d*1.384615).rgb+texture2D(t,v-d*1.384615).rgb)*.316216+(texture2D(t,v+d*3.230769).rgb+texture2D(t,v-d*3.230769).rgb)*.070270,1.);}`,
+  (n,S)=>{const v=S.uv(),s=k=>n.t.sample(v.add(n.d.mul(k)).flipY()).level(0).rgb;
+    return S.vec4(s(0).mul(.227027).add(s(1.384615).add(s(-1.384615)).mul(.316216)).add(s(3.230769).add(s(-3.230769)).mul(.07027)),1)});
+const copyMat=fsMat({t:{value:null}},'uniform sampler2D t;varying vec2 v;void main(){gl_FragColor=vec4(texture2D(t,v).rgb,1.);}',(n,S)=>S.vec4(n.t.sample(S.uv().flipY()).level(0).rgb,1));
 const glowMat=fsMat({t:{value:null},b1:{value:null},b2:{value:null},px:{value:new THREE.Vector2()},ex:{value:1},bloom:{value:GLOW.bloom},tilt:{value:GLOW.tilt},
     vig:{value:GLOW.vig},warm:{value:GLOW.warm},sat:{value:GLOW.sat},curve:{value:GLOW.curve},
     time:{value:0},grain:{value:GLOW.grain},haze:{value:0},hazeC:{value:new THREE.Color()},drops:{value:0},
@@ -405,7 +456,7 @@ const glowMat=fsMat({t:{value:null},b1:{value:null},b2:{value:null},px:{value:ne
      vec2 q=(v-.5)*vec2(1.1,1.);c*=1.-vig*smoothstep(.35,.95,length(q)*1.25);
      float lum=dot(c,vec3(.299,.587,.114));c+=(hash(gl_FragCoord.xy+fract(time)*61.)-.5)*grain*(1.-abs(2.*lum-1.));
      c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
-     gl_FragColor=vec4(c,1.);}`);
+     gl_FragColor=vec4(c,1.);}`,glowNodes);
 function glowPass(mat,target){postQuad.material=mat;renderer.setRenderTarget(target);renderer.render(postScene,postCam)}
 function glowDraw(multi){
   brightMat.uniforms.t.value=glowRT.texture;glowPass(brightMat,gQ[0]);
@@ -423,7 +474,7 @@ function glowDraw(multi){
     u.dep.value=glowRT.depthTexture;u.ao.value=multi||LITE?0:GLOW.ao;u.cam.value.set(camera.near,camera.far,Math.tan(HALF_FOV)*camera.aspect,Math.tan(HALF_FOV))}
   renderer.setScissorTest(false);glowPass(glowMat,null);
 }
-const LOOKS=GPU?['clean']:glowOK?['clean','glow','ps1']:['clean','ps1'],LOOKNAME={ps1:'Look: PS1',clean:'Look: Clean',glow:'Look: Glow'};
+const LOOKS=glowOK?['clean','glow','ps1']:['clean','ps1'],LOOKNAME={ps1:'Look: PS1',clean:'Look: Clean',glow:'Look: Glow'};
 // with no choice saved, a computer starts in the Glow look and a phone or tablet in the lighter Clean one
 let look=store.get('lr2-look',glowOK&&!(typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches)?'glow':'clean');if(!LOOKS.includes(look))look='clean';
 // PS1 pixel size: how many rows of pixels the small picture has (the slider next to the Look button).
