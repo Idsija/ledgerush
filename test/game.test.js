@@ -1448,6 +1448,22 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('flowers stand in the grass in clusters as one mesh, off the road, and not in the desert or the snow', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'clean' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const fl = () => sceneryGroup.children.filter(o => o.userData.flowers), out = {}, m = new THREE.Matrix4(), v = new THREE.Vector3();
+      const f = fl(); out.meshes = f.length; out.count = f[0].count; out.geo = f[0].geometry === flowerG; let onRoad = 0;
+      for (let k = 0; k < f[0].count; k++) { f[0].getMatrixAt(k, m); v.setFromMatrixPosition(m); let best = 1e9, bi = 0; for (let i = 0; i < PX.length; i++) { const d = Math.hypot(v.x - PX[i], v.z - PZ[i]); if (d < best) { best = d; bi = i; } } if (best < HW[bi] + 1) onRoad++; }
+      out.onRoad = onRoad;
+      setTheme('desert/day/clear'); out.desert = fl().length; setTheme('valley/day/snow'); out.snow = fl().length;
+      return out;
+    });
+    assert.equal(r.meshes, 1); assert.ok(r.geo && r.count > 400 && r.count <= 3000, `clusters of flowers (${r.count})`);
+    assert.equal(r.onRoad, 0, 'none stands on the road'); assert.deepEqual([r.desert, r.snow], [0, 0]);
+    await page.close();
+  });
+
   test('the Lens button switches to a long lens from farther away that frames the same road at the aim point, and who is out does not depend on it', async () => {
     const page = await race('classic', [0, 1], 'race', { 'lr2-theme': 'day', 'lr2-look': 'clean' });
     const r = await page.evaluate(() => {

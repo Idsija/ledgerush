@@ -222,6 +222,13 @@ function groundAt(x,z){
   const h=hillY(x,z),wy=waterLevel();
   return h<wy?{y:wy,water:true}:{y:h,water:false};
 }
+// Several meshes as one: each keeps its place and turn, and (unless `plain`) its material's colour, painted on its corners.
+function bakeMeshes(list,mat,plain){const P=[],N=[],U=[],C=[],v=new THREE.Vector3(),nm=new THREE.Matrix3();
+  for(const m of list){m.updateMatrix();const g=m.geometry.index?m.geometry.toNonIndexed():m.geometry,p=g.attributes.position,n=g.attributes.normal,u=g.attributes.uv,c=m.material.color;nm.getNormalMatrix(m.matrix);
+    for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(m.matrix);P.push(v.x,v.y,v.z);v.fromBufferAttribute(n,i).applyMatrix3(nm).normalize();N.push(v.x,v.y,v.z);U.push(u?u.getX(i):0,u?u.getY(i):0);if(plain)C.push(1,1,1);else C.push(c.r,c.g,c.b)}
+    if(g!==m.geometry)g.dispose();m.geometry.dispose()}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));if(!plain)g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));return new THREE.Mesh(g,mat)}
 // Painted Scandinavian wooden block cabin
 function makeCabin(wallCol,roofCol,s=1){
   const g=new THREE.Group();
@@ -245,8 +252,10 @@ function makeCabin(wallCol,roofCol,s=1){
   bx(1.1*s,2.3*s,1.1*s,0xdcb47e,2.2*s,h+2.9*s,-1.0*s,g,woodMat(0xdcb47e,.38));
   const zf=d/2+.08*s;
   bx(1.75*s,2.95*s,.22*s,0xf5ebd6,0,1.75*s,zf,g,woodMat(0xf5ebd6,.34));
-  for(const sx of[-1,1])bx(1.35*s,1.35*s,.22*s,0xf7ecd4,sx*2.8*s,3.25*s,zf,g,TH.windowM);
-  return g;
+  // the whole cabin is one mesh, coloured by vertex, and its two windows another (they glow at night): 3 draws with its shadow, not 18
+  const body=bakeMeshes(g.children,propM);body.castShadow=body.receiveShadow=true;
+  const win=bakeMeshes([-1,1].map(sx=>{const m=new THREE.Mesh(new THREE.BoxGeometry(1.35*s,1.35*s,.22*s),TH.windowM);m.position.set(sx*2.8*s,3.25*s,zf);return m}),TH.windowM,true);
+  const out=new THREE.Group();out.add(body,win);return out;
 }
 // Lathe-turned Danish wooden pine conifer (smooth 3-tier toy tree)
 const turnedPineG=(()=>{
@@ -310,6 +319,19 @@ const tuftG=(()=>{const pos=[],col=[],rt=mulberry(5);
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
   g.setAttribute('normal',new THREE.Float32BufferAttribute(pos.map((v,k)=>k%3===1?1:0),3));return g})(); // lit like the ground they stand on
 const tuftM=new THREE.MeshLambertMaterial({vertexColors:true});
+// Flowers stand in the grass beside the road in clusters, each cluster one colour (buildScenery); all of them are one
+// mesh. FLOWERS: how many clusters and how many flowers in one, how wide a cluster is and how far from the road they
+// reach (metres), a flower's size, and the colours. None in the snow, the desert or at night under rain.
+const FLOWERS={clusters:300,each:[4,10],spread:1.9,near:2.2,reach:30,size:[1.7,2.6],tints:[0xfff6e6,0xffd84a,0xff8fb0,0xb48cff,0xff5a4a,0xffffff]};
+// a flower: a thin dark stem and a flat head of six petals round a darker heart, tipped a little toward the view
+const flowerG=(()=>{const pos=[],col=[],h=.34,r=.17,tri=(A,B,C,k)=>{pos.push(...A,...B,...C);for(let v=0;v<3;v++)col.push(k[v],k[v],k[v])};
+  tri([-.02,0,0],[.02,0,0],[0,h,0],[.16,.16,.2]);tri([.02,0,0],[-.02,0,0],[0,h,0],[.16,.16,.2]);
+  for(let k=0;k<6;k++){const a=k/6*Math.PI*2,b=(k+1)/6*Math.PI*2,m=(a+b)/2;
+    tri([0,h,0],[Math.cos(b)*r*.55,h+.02,Math.sin(b)*r*.55],[Math.cos(a)*r*.55,h+.02,Math.sin(a)*r*.55],[.5,.62,.62]);
+    tri([Math.cos(a)*r*.55,h+.02,Math.sin(a)*r*.55],[Math.cos(b)*r*.55,h+.02,Math.sin(b)*r*.55],[Math.cos(m)*r,h+.05,Math.sin(m)*r],[1.05,1.05,1.25])}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(pos.map((v,k)=>k%3===1?1:0),3));return g})();
+const flowerM=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
 // a round-crowned tree for the forest, and a saguaro cactus (a column with two bent arms) for the desert
 // LEAF: lumps in a crown, how far their normals turn toward the ball's own (1: a smooth ball, 0: every lump for
 // itself), the colours underneath and on top (they multiply the look's green), and how far a bush's green moves to `warm`.
@@ -406,7 +428,7 @@ function obstHit(b,mode,at=b.idx){
       if(vn>0){b.vx+=nx*vn*OBS.hard.bounce;b.vz+=nz*vn*OBS.hard.bounce;
         if(mode===2&&vn>6){bodyHit(b,o.x,o.z,vn*OBS.hard.dent);shake=Math.min(1,shake+vn/40);rumble(b,vn/25,160);emit('snd',1,b.x,b.z,vn);emit('sparks',b.x-nx*(b.rr||1),b.z-nz*(b.rr||1))}}}}
 }
-const SHARED_ARENA_GEOS=new Set([turnedPineG,trunkG,rockG,roundTreeG,cactusG,barrelG,slabG,bushG,...cragGs]);
+const SHARED_ARENA_GEOS=new Set([turnedPineG,trunkG,rockG,flowerG,roundTreeG,cactusG,barrelG,slabG,bushG,...cragGs]);
 function disposeGroup(grp){
   for(const o of[...grp.children]){
     grp.remove(o);
@@ -553,7 +575,20 @@ function buildScenery(T){
     if(stones.length){const im=new THREE.InstancedMesh(rockG,rockMat(TH.rock),stones.length);
       stones.forEach(([x,y,z],k)=>{const sc=LITTER.stone[0]+rl()*rl()*(LITTER.stone[1]-LITTER.stone[0]);q.setFromEuler(eu.set(rl()*3,rl()*6,rl()*3));sv.set(sc*(.8+rl()*.5),sc*(.5+rl()*.4),sc*(.8+rl()*.5));
         mx.compose(new THREE.Vector3(x,y+sc*.25,z),q,sv);im.setMatrixAt(k,mx)});
-      im.receiveShadow=true;im.castShadow=true;sceneryGroup.add(im)}}
+      im.receiveShadow=true;sceneryGroup.add(im)}} // loose stones are too small for a shadow of their own to show
+  // 5b. Flowers in the grass, in clusters of one colour (FLOWERS)
+  if(!TH.snow&&!TH.dry){const rf=mulberry(1543+(T.seed||0)*29),wy=waterLevel(),spots=[],col=new THREE.Color();
+    for(let k=0,c=0;k<FLOWERS.clusters*8&&c<FLOWERS.clusters;k++){
+      const i=Math.floor(rf()*T.n),side=rf()<.5?-1:1,off=T.hw[i]+VERGE+FLOWERS.near+rf()*rf()*FLOWERS.reach,cx=T.px[i]+T.nx[i]*side*off,cz=T.pz[i]+T.nz[i]*side*off;
+      if(nearTrack(cx,cz,VERGE+FLOWERS.near*.6))continue;
+      const tint=FLOWERS.tints[Math.floor(rf()*FLOWERS.tints.length)],n=FLOWERS.each[0]+Math.floor(rf()*(FLOWERS.each[1]-FLOWERS.each[0]+1));c++;
+      for(let f=0;f<n;f++){const a=rf()*Math.PI*2,d=Math.sqrt(rf())*FLOWERS.spread,x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d,y=hillY(x,z);
+        if(y<wy+.3||Math.abs(y-T.py[i])>6||Math.abs(hillY(x+1,z)-y)+Math.abs(hillY(x,z+1)-y)>.3||nearTrack(x,z,VERGE))continue;
+        spots.push([x,y,z,tint])}}
+    if(spots.length){const im=new THREE.InstancedMesh(flowerG,flowerM,spots.length);
+      spots.forEach(([x,y,z,tint],k)=>{const sc=FLOWERS.size[0]+rf()*(FLOWERS.size[1]-FLOWERS.size[0]);q.setFromEuler(eu.set((rf()-.5)*.5,rf()*Math.PI*2,(rf()-.5)*.5));sv.set(sc,sc*(.8+rf()*.6),sc);
+        mx.compose(new THREE.Vector3(x,y-.02,z),q,sv);im.setMatrixAt(k,mx);im.setColorAt(k,col.copy(srgb(tint)).multiplyScalar(.9+rf()*.2))});
+      im.receiveShadow=true;im.userData.flowers=true;sceneryGroup.add(im)}}
   // 6. A dry land has its own small things (DRY): clumps of barrel cactus, dry shrubs and outcrops of slab rock,
   // past the rough ground beside the road and thickest near it.
   if(dress.cactus){const rd=mulberry(977+(T.seed||0)*19),spots={barrels:[],shrubs:[],slabs:[]},kinds=Object.keys(spots);
