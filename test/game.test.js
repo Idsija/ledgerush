@@ -1483,6 +1483,51 @@ test.describe('browser', { skip }, () => {
     await plain.close();
   });
 
+  test('the WebGPU engine shades a plain sheet exactly as the classic one does (lamps, the light band, a spot lamp, the tone curve), draws haze in the colour meant, and coats the ground', async () => {
+    const shade = () => {
+      const cases = {
+        ambient: sc => { sc.add(new THREE.AmbientLight(0xffffff, .5)); },
+        sky: sc => { sc.add(new THREE.HemisphereLight(0xffffff, 0x000000, .5)); },
+        sun: sc => { const d = new THREE.DirectionalLight(0xffffff, .5); d.position.set(1, 1, 0); sc.add(d); },
+        spot: sc => { const d = new THREE.SpotLight(0xffffff, 2.4, 46, .5, .55, 1); d.position.set(0, 8, 0); d.target.position.set(3, 0, 0); sc.add(d, d.target); },
+        sprite: sc => { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(.6, .3, .1), toneMapped: false }); return m; },
+        shiny: sc => { const d = new THREE.DirectionalLight(0xffffff, .5); d.position.set(0, 1, 0); sc.add(d); return new THREE.MeshPhongMaterial({ color: new THREE.Color(.5, .5, .5), specular: new THREE.Color(.3, .3, .3), shininess: 20 }); },
+        haze: sc => { sc.add(new THREE.AmbientLight(0xffffff, .5)); sc.fog = new THREE.Fog(new THREE.Color(.5, .3, .1), 1, 19); },
+      };
+      const out = {}, cv = document.createElement('canvas'); cv.width = cv.height = 8; const g = cv.getContext('2d', { willReadFrequently: true });
+      for (const k in cases) {
+        const sc = new THREE.Scene(), geo = new THREE.PlaneGeometry(100, 100); geo.rotateX(-Math.PI / 2);
+        const m = cases[k](sc) || new THREE.MeshLambertMaterial({ color: new THREE.Color(.5, .5, .5) });
+        sc.add(new THREE.Mesh(geo, m)); const cam = new THREE.PerspectiveCamera(50, 1, .1, 100); cam.position.set(0, 10, 0); cam.lookAt(0, 0, 0);
+        renderer.setViewport(0, 0, innerWidth, innerHeight); renderer.setScissorTest(false); renderer.render(sc, cam);
+        const W = renderer.domElement.width, H = renderer.domElement.height;
+        out[k] = [.5, .62].map(x => { g.drawImage(renderer.domElement, Math.round(W * x), Math.round(H / 2), 1, 1, 0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3); });
+      }
+      return out;
+    };
+    const gl = await openGame(browser, server.url + '/', { store: { 'lr2-look': 'clean' } }), a = await gl.evaluate(shade); await gl.close();
+    const page = await openGame(browser, server.url + '/?gpu=1'), b = await page.evaluate(shade);
+    for (const k in a) for (let i = 0; i < 2; i++) for (let c = 0; c < 3; c++) assert.ok(Math.abs(a[k][i][c] - b[k][i][c]) <= 2, `${k}: classic ${a[k][i]}, WebGPU ${b[k][i]}`);
+    assert.ok(a.sun[0][0] > 60 && a.spot[1][0] > 60 && a.haze[0][0] > a.haze[0][2] + 20, 'the sheets are lit and the haze has its colour: ' + JSON.stringify(a));
+    const r = await page.evaluate(() => ({ ground: [ground.material.isNodeMaterial === true, !!ground.material.colorNode, !!ground.material.normalNode], road: roadMat.isNodeMaterial === true, button: $('gpub').textContent }));
+    assert.deepEqual(r, { ground: [true, true, true], road: true, button: 'Engine: WebGPU' });
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
+  test('the Engine button in the lobby switches to the WebGPU engine and back, reloading the game, and the choice is kept', async () => {
+    const page = await openGame(browser, server.url + '/');
+    assert.equal(await page.evaluate(() => $('gpub').textContent), 'Engine: Classic');
+    await Promise.all([page.waitForNavigation(), page.evaluate(() => $('gpub').click())]);
+    await page.waitForFunction(() => window.__game, null, { timeout: 15000 });
+    assert.deepEqual(await page.evaluate(() => [GPU, renderer.isWebGPURenderer === true, $('gpub').textContent, localStorage.getItem('lr2-gpu')]), [true, true, 'Engine: WebGPU', '1']);
+    await Promise.all([page.waitForNavigation(), page.evaluate(() => $('gpub').click())]);
+    await page.waitForFunction(() => window.__game, null, { timeout: 15000 });
+    assert.deepEqual(await page.evaluate(() => [GPU, $('gpub').textContent, localStorage.getItem('lr2-gpu')]), [false, 'Engine: Classic', null]);
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+
   test('the Lens button switches to a long lens from farther away that frames the same road at the aim point, and who is out does not depend on it', async () => {
     const page = await race('classic', [0, 1], 'race', { 'lr2-theme': 'day', 'lr2-look': 'clean' });
     const r = await page.evaluate(() => {
