@@ -119,18 +119,25 @@ const grain=canvasTex(128,(g,S)=>{
 });
 grain.anisotropy=4;
 // a stack of three tyres, the top two painted: what stands along an open edge of the road (setupProps in js/game.js)
-const TYRE_G=new THREE.CylinderGeometry(1.02,1.02,.52,12),TYRE_HOLE_G=new THREE.CylinderGeometry(.52,.52,.06,10);
+// Each is one mesh, coloured by vertex (oneMesh), so twenty of them beside the road are twenty draws and not eighty.
+const propM=new THREE.MeshPhongMaterial({color:srgb(0xffffff),vertexColors:true,map:woodTex,shininess:14,specular:srgb(0x3a3024)});
+function oneMesh(parts){ // parts: [geometry, colour, x, y, z]
+  const P=[],N=[],U=[],C=[];
+  for(const[g0,col,x,y,z]of parts){const g=g0.index?g0.toNonIndexed():g0,c=srgb(col),p=g.attributes.position,n=g.attributes.normal,u=g.attributes.uv;
+    for(let i=0;i<p.count;i++){P.push(p.getX(i)+x,p.getY(i)+y,p.getZ(i)+z);N.push(n.getX(i),n.getY(i),n.getZ(i));U.push(u.getX(i),u.getY(i));C.push(c.r,c.g,c.b)}
+    if(g!==g0)g.dispose();g0.dispose()}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));g.computeBoundingSphere();return g}
+const TYRE_G=oneMesh([0x2a2a2e,0xf2ede2,0xd8402f].map((col,k)=>[new THREE.CylinderGeometry(1.02,1.02,.52,12),col,0,.26+k*.52,0]).concat([[new THREE.CylinderGeometry(.52,.52,.06,10),0x1c1c1f,0,1.56,0]]));
 function tyreMesh(){
-  const root=new THREE.Group();
-  [0x2a2a2e,0xf2ede2,0xd8402f].forEach((col,k)=>{const m=new THREE.Mesh(TYRE_G,lam(col));m.position.y=.26+k*.52;m.castShadow=true;root.add(m)});
-  const hole=new THREE.Mesh(TYRE_HOLE_G,lam(0x1c1c1f));hole.position.y=1.56;root.add(hole);
+  const root=new THREE.Group(),m=new THREE.Mesh(TYRE_G,propM);m.castShadow=true;root.add(m);
   scene.add(root);return{root};
 }
+const crateGs={};
 function crateMesh(s=1,parent=scene){
-  const root=new THREE.Group(),w=2*s,h=1.7*s;
-  bx(w,h,w,0xdcb47e,0,h/2,0,root,woodMat(0xdcb47e,.38));
-  bx(w*.3,.04,w+.04,0xf8edd0,0,h+.01,0,root);bx(w+.04,.04,w*.3,0xf8edd0,0,h+.02,0,root);
-  bx(w*.3,h*.4,w+.04,0xf8edd0,0,h*.8,0,root);
+  const root=new THREE.Group(),w=2*s,h=1.7*s,B=(a,b,c)=>new THREE.BoxGeometry(a,b,c);
+  const g=crateGs[s]||(crateGs[s]=oneMesh([[B(w,h,w),0xdcb47e,0,h/2,0],[B(w*.3,.04,w+.04),0xf8edd0,0,h+.01,0],[B(w+.04,.04,w*.3),0xf8edd0,0,h+.02,0],[B(w*.3,h*.4,w+.04),0xf8edd0,0,h*.8,0]]));
+  const m=new THREE.Mesh(g,propM);m.castShadow=true;root.add(m);
   parent.add(root);return{root};
 }
 
@@ -748,18 +755,19 @@ function paintSky(hor,midC,zen){
 // Soft slow-drifting low-poly clouds high above the valley
 const cloudGroup=new THREE.Group();scene.add(cloudGroup);
 const cloudMat=new THREE.MeshBasicMaterial({color:srgb(0xfaf2e2),transparent:true,opacity:.72,fog:false});
-{
-  const cMat=cloudMat;
-  const cr=mulberry(313);
+{ // all the clouds are one mesh, so the sky costs one draw
+  const cr=mulberry(313),P=[],mx=new THREE.Matrix4(),q=new THREE.Quaternion(),eu=new THREE.Euler(),v=new THREE.Vector3(),sc=new THREE.Vector3(1.8,.42,1.1),one=new THREE.Vector3(1,1,1);
   for(let k=0;k<7;k++){
-    const cg=new THREE.Group(),ang=k/7*Math.PI*2+cr()*.4,rad=340+cr()*220,y=145+cr()*55;
-    cg.position.set(Math.cos(ang)*rad,y,Math.sin(ang)*rad);cg.rotation.y=cr()*Math.PI;
+    const ang=k/7*Math.PI*2+cr()*.4,rad=340+cr()*220,y=145+cr()*55;
+    const G=new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(ang)*rad,y,Math.sin(ang)*rad),q.setFromEuler(eu.set(0,cr()*Math.PI,0)).clone(),one);
     for(let p=0;p<3;p++){
-      const m=new THREE.Mesh(new THREE.IcosahedronGeometry(16+cr()*14,0),cMat);
-      m.position.set((p-1)*18,(cr()-.5)*4,(cr()-.5)*8);m.scale.set(1.8,.42,1.1);cg.add(m);
+      const g=new THREE.IcosahedronGeometry(16+cr()*14,0);
+      mx.compose(new THREE.Vector3((p-1)*18,(cr()-.5)*4,(cr()-.5)*8),q.identity(),sc).premultiply(G);
+      const a=g.attributes.position;for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i).applyMatrix4(mx);P.push(v.x,v.y,v.z)}g.dispose();
     }
-    cloudGroup.add(cg);
   }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));
+  const m=new THREE.Mesh(g,cloudMat);m.frustumCulled=false;cloudGroup.add(m);
 }
 // Cloud shade (SHADE): `n` wide soft patches, `size` metres across (least and most), that darken what lies under them
 // by `dark` at their middle (`snow` of that on snow, which is bright enough) and drift with the `wind` (m/s, x and z)

@@ -261,6 +261,7 @@ function glassCoat(m){glossCoat(m);const coat=m.onBeforeCompile;
   m.onBeforeCompile=sh=>{coat(sh);sh.fragmentShader=sh.fragmentShader.replace('sky*uGloss.x*(uGloss.y+(1.-uGloss.y)*fres)',`sky*${GLASS.gloss.toFixed(3)}*(${GLASS.edge.toFixed(3)}+${(1-GLASS.edge).toFixed(3)}*fres)`)};
   m.customProgramCacheKey=()=>'glass'+GLASS.gloss+GLASS.edge;return m}
 const PAPER_CAR={glass:()=>glassCoat(new THREE.MeshPhongMaterial({color:srgb(0x1c2836),shininess:110,specular:srgb(0xc4d6e8)})),
+  wheel:()=>new THREE.MeshPhongMaterial({color:srgb(0xffffff),vertexColors:true,shininess:26,specular:srgb(0x3a3630)}),
   trim:()=>lam(0x2e2a27),under:()=>lam(0x26221f),tyre:()=>lam(0x26221f),barrel:()=>lam(0x3a3531),chrome:()=>new THREE.MeshPhongMaterial({color:srgb(0xd8d4cc),shininess:80,specular:srgb(0xffffff)}),
   rim:()=>woodMat(0xe3d5b8,.35),white:()=>lam(0xfbf8f0),lamp:()=>headLightM,tail:()=>tailIdleM,engine:()=>lam(0x6e6559),disc:()=>lam(0x8a847c),caliper:()=>lam(0xd8402c),
   seal:()=>lam(0x1c1a18),seam:()=>lam(0x2a2623),helmet:()=>lam(0xfbf8f0),visor:()=>lam(0x1c2630),seat:()=>lam(0x3a3531),orange:()=>lam(0xff8a1f),amber:()=>lam(0xffb23e)};
@@ -292,9 +293,20 @@ function buildCar(id,color,body){
   return{B,brakes,loose,M};
 }
 // one wheel: [tyre and rim that spin], plus the brake parts for its steering pivot
+// A wheel is one mesh and its brake another: the tyre, barrel, rim and chrome (and the disc and caliper) are one
+// geometry each, coloured by vertex, so a car's four wheels are eight draws and not twenty-four. WHEEL_TONE: the
+// colour of each part; a blueprint's rim.mat picks the rim's.
+const WHEEL_TONE={tyre:0x26221f,barrel:0x3a3531,chrome:0xd8d4cc,rim:0xe3d5b8,white:0xfbf8f0,disc:0x8a847c,caliper:0xd8402c},MERGED={};
+function mergeParts(key,parts,tone){
+  if(MERGED[key])return MERGED[key];
+  const n=parts.reduce((t,p)=>t+p.g.attributes.position.count,0),P=new Float32Array(n*3),N=new Float32Array(n*3),C=new Float32Array(n*3);let o=0;
+  for(const p of parts){const c=srgb(WHEEL_TONE[tone(p.m)]??WHEEL_TONE.rim),k=p.g.attributes.position.count;P.set(p.g.attributes.position.array,o*3);N.set(p.g.attributes.normal.array,o*3);
+    for(let i=0;i<k;i++){C[(o+i)*3]=c.r;C[(o+i)*3+1]=c.g;C[(o+i)*3+2]=c.b}o+=k}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setAttribute('normal',new THREE.BufferAttribute(N,3));g.setAttribute('color',new THREE.BufferAttribute(C,3));
+  g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(n*2),2));g.computeBoundingSphere();SHARED.add(g);return MERGED[key]=g}
 function buildWheel(B,M){
-  const w=new THREE.Group(),rim=B.rim||{};
-  for(const p of wheelGeo(rim.style||'spoke',rim.spokes||5))w.add(new THREE.Mesh(p.g,M(p.m==='rim'?(rim.mat||'rim'):p.m)));
-  const brake=new THREE.Group();for(const p of brakeGeos())brake.add(new THREE.Mesh(p.g,M(p.m)));
+  const w=new THREE.Group(),rim=B.rim||{},style=rim.style||'spoke',spokes=rim.spokes||5,rm=rim.mat||'rim';
+  w.add(new THREE.Mesh(mergeParts('w'+style+spokes+rm,wheelGeo(style,spokes),m=>m==='rim'?rm:m),M('wheel')));
+  const brake=new THREE.Group();brake.add(new THREE.Mesh(mergeParts('brake',brakeGeos(),m=>m),M('wheel')));
   return{w,brake};
 }
