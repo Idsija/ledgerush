@@ -47,6 +47,8 @@ addEventListener('load',()=>gameVersion());
 // effect heights from -3 to 3 are above the road at that spot (see baseY); anything else is a world height (wrecks on the ground)
 const fxY=(x,z,y)=>y>-3&&y<3?y+baseY(x,z):y;
 const FX={
+  tree:(k,dx,dz)=>{fellTree(k,dx,dz)},       // a car knocked tree k over, that way (js/scene.js)
+  pop:(x,z,R)=>obstPop(x,z,R),             // a blast broke the scenery in its reach
   burst:(x,z,col,n,sp,y)=>burst(x,z,col,Math.min(n,40),sp,fxY(x,z,y===undefined?1:y)),
   ring:(x,z,max,col,y=.5)=>ring(x,z,max,col,fxY(x,z,y)),
   sparks:(x,z)=>{const y=fxY(x,z,1);for(let k=0;k<6;k++)puff(x,y,z,0xffd75e,(Math.random()-.5)*14,4+Math.random()*5,(Math.random()-.5)*14,.45,.25,25)},

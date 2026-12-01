@@ -1635,6 +1635,37 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('scenery breaks: a fast car knocks a tree over and ploughs on, a slow one is stopped, a blast fells trees and bursts bushes, and a new round stands them up again', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'forest/day/clear' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const c = cars[0], out = { trees: TREES.length, solid: TREES.every(t => t.o.alive && t.o.hard && t.o.tree === TREES.indexOf(t)) };
+      // into tree t along +x at v m/s
+      const ram = (t, v) => { c.x = t.x - (t.o.r + c.rr) + .2; c.z = t.z; c.y = c.gy = t.y; c.vx = v; c.vz = 0; c.alive = true; c.falling = false; const h = c.hits | 0; obstHit(c, 2); return { v: c.vx, dent: (c.hits | 0) - h, up: t.o.alive, fall: t.fall > 0 }; };
+      const [a, b] = TREES, far = TREES.reduce((m, t) => Math.hypot(t.x - a.x, t.z - a.z) > Math.hypot(m.x - a.x, m.z - a.z) ? t : m);
+      out.slow = ram(a, 6); out.fast = ram(b, 20); out.way = [b.dx, b.dz];
+      const m0 = new THREE.Matrix4(), m1 = new THREE.Matrix4(), [im, k] = b.parts[b.parts.length - 1], top = () => { im.getMatrixAt(k, m1); return new THREE.Vector3(0, 6, 0).applyMatrix4(m1).y - b.y; };
+      out.standing = top(); for (let n = 0; n < 90; n++) treeTick(1 / 60); out.lying = top(); out.done = b.fall;
+      out.again = ram(b, 20).v; // nothing left to hit
+      // a blast next to the first tree, and a bush by the road
+      const bush = OBST.find(o => !o.hard && !o.scenery);
+      blast(a.x + 3, a.y, a.z, 11, 1); blast(bush.x + 2, bush.y, bush.z, 11, 1);
+      out.blast = { tree: a.fall > 0 && !a.o.alive, away: a.dx < 0, bush: !bush.alive, farTree: far.o.alive && !far.fall };
+      startRound(0); out.back = [a.o.alive, b.o.alive, a.fall, b.fall, bush.alive, Math.abs(top() - out.standing) < 1e-6];
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.trees > 20 && r.solid, `the forest's trees can all be hit (${r.trees})`);
+    assert.ok(r.slow.up && !r.slow.fall && r.slow.v <= 0, `a slow car is stopped by a tree (${r.slow.v.toFixed(1)} m/s)`);
+    assert.ok(!r.fast.up && r.fast.fall && Math.abs(r.fast.v - 20 * .5) < .01 && r.fast.dent === 1, `a fast one knocks it over, keeps half its speed and is dented (${r.fast.v.toFixed(1)} m/s)`);
+    assert.ok(r.way[0] > .9, 'it falls the way the car was going');
+    assert.ok(r.standing > 4 && r.lying < 1.5 && r.done === 1, `it ends up lying down (crown from ${r.standing.toFixed(1)} m to ${r.lying.toFixed(1)} m up)`);
+    assert.equal(r.again, 20, 'and is no longer in the way');
+    assert.deepEqual(r.blast, { tree: true, away: true, bush: true, farTree: true }, 'a blast fells the tree beside it, away from it, and bursts a bush; trees out of reach stand');
+    assert.deepEqual(r.back, [true, true, 0, 0, true, true], 'a new round stands everything up again');
+    await page.close();
+  });
+
   test('things beside the road can be hit: a car goes through a bush, which bursts and costs it speed; a boulder stops it and dents it; a new round puts the bushes back', async () => {
     const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
     const r = await page.evaluate(() => {

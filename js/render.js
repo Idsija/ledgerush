@@ -188,7 +188,7 @@ function worldTick(dt){
     p.x+=SHADE.wind[0]*dt;p.z+=SHADE.wind[1]*dt;if(p.x>B)p.x-=B*2;if(p.z>B)p.z-=B*2}
 }
 function sync(dt){
-  fenceSync(dt);
+  fenceSync(dt);treeTick(dt);
   for(const c of cars.concat(crates)){
     const m=c.mesh,r=m.root;if(m.sil)showSil(m,r.visible&&state!=='lobby'&&c.alive&&!c.falling&&!c.crashed);if(!r.visible)continue;
     r.position.set(c.x,c.y,c.z);
