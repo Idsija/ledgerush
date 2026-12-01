@@ -34,10 +34,13 @@ const LIGHT={flat:.8,band:[-.08,.42],gain:.8};
 // lamp fades evenly out to its range, as the game's lamps were tuned (three's own falls off with the square of the
 // distance). three's lamps are also a factor pi dimmer than in the version the game's numbers were tuned on; that is
 // put back in js/core.js, on the lamps themselves.
-let BandLighting=null;
+// liftU: a little light of its own colour that every lit surface gives off whatever its own colour is (MOOD.lift in
+// js/theme.js), so the shade is violet instead of a darker version of the ground.
+let BandLighting=null;const liftU=THREE.TSL.uniform(new THREE.Color(0,0,0));
 {const S=THREE.TSL,band=d=>S.mix(d.clamp(),S.smoothstep(LIGHT.band[0],LIGHT.band[1],d).mul(LIGHT.gain),LIGHT.flat);
   BandLighting=class extends THREE.PhongLightingModel{
     constructor(specular,shine){super(specular);this.shine=shine||S.materialSpecularStrength} // shine: how much of the mirror light a surface shows
+    indirect(i){super.indirect(i);(i.context||i).reflectedLight.indirectDiffuse.addAssign(liftU)}
     direct({lightDirection,lightColor,reflectedLight}){
       const irr=band(S.normalView.dot(lightDirection)).mul(lightColor);
       reflectedLight.directDiffuse.addAssign(irr.mul(S.BRDF_Lambert({diffuseColor:S.diffuseColor.rgb})));

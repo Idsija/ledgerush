@@ -1466,6 +1466,7 @@ test.describe('browser', { skip }, () => {
         haze: sc => { sc.add(new THREE.AmbientLight(0xffffff, .5)); sc.fog = new THREE.Fog(new THREE.Color(.5, .3, .1), 1, 19); },
       };
       const out = {}, cv = document.createElement('canvas'); cv.width = cv.height = 8; const g = cv.getContext('2d', { willReadFrequently: true });
+      out.lift = liftU.value.toArray(); liftU.value.setRGB(0, 0, 0); // the scenery's violet lift in the shade is measured apart
       for (const k in cases) {
         const sc = new THREE.Scene(), geo = new THREE.PlaneGeometry(100, 100); geo.rotateX(-Math.PI / 2);
         const m = cases[k](sc) || new THREE.MeshLambertMaterial({ color: new THREE.Color(.5, .5, .5) });
@@ -1480,6 +1481,7 @@ test.describe('browser', { skip }, () => {
     const a = { ambient: [[149, 149, 149], [149, 149, 149]], sky: [[149, 149, 149], [149, 149, 149]], sun: [[130, 130, 130], [130, 130, 130]], spot: [[200, 200, 200], [218, 218, 218]], sprite: [[203, 149, 89], [203, 149, 89]], shiny: [[200, 200, 200], [199, 199, 199]], haze: [[138, 113, 87], [138, 113, 87]] };
     const page = await openGame(browser, server.url + '/'), b = await page.evaluate(shade);
     for (const k in a) for (let i = 0; i < 2; i++) for (let c = 0; c < 3; c++) assert.ok(Math.abs(a[k][i][c] - b[k][i][c]) <= 2, `${k}: meant ${a[k][i]}, drawn ${b[k][i]}`);
+    assert.ok(b.lift[2] > b.lift[0] && b.lift[0] > b.lift[1] && b.lift[2] > .01 && b.lift[2] < .08, `the shade is lifted a little toward violet: ${b.lift}`);
     const r = await page.evaluate(() => ({ ground: [ground.material.isNodeMaterial === true, !!ground.material.colorNode, !!ground.material.normalNode], road: roadMat.isNodeMaterial === true }));
     assert.deepEqual(r, { ground: [true, true, true], road: true });
     assert.deepEqual(page.errors, []);
