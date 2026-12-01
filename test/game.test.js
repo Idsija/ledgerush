@@ -1498,7 +1498,7 @@ test.describe('browser', { skip }, () => {
       { const x = shot(true), y = shot(false); let d = 0; for (let k = 0; k < x.length; k += 4) if (Math.abs(x[k] - y[k]) > 8) d++; out.open = d; }
       // under a bridge deck: it shows through in the car's colour
       const cx = CROSSINGS.find(c => c.bridge), low = BRIDGE[cx.ci] ? cx.cj : cx.ci;
-      place(a, low, 0); place(b, low - 60, 0); camT.set(a.x, a.gy, a.z); camD = 50; update(STEP); sync(1 / 60);
+      place(a, low, 0); place(b, low - 30, 0); camT.set(a.x, a.gy, a.z); camD = 50; update(STEP); sync(1 / 60);
       const at = on => { const d = shot(on), v = new THREE.Vector3(a.x, a.y + .8, a.z).project(camera), i = (Math.round((.5 - v.y * .5) * el.height) * el.width + Math.round((v.x * .5 + .5) * el.width)) * 4; return [d[i], d[i + 1], d[i + 2]]; };
       out.under = at(true); out.hidden = at(false); out.deck = deckAt(a.x, a.z, a.gy + 2, a.gy + 60) >= 0;
       return out;
@@ -2957,7 +2957,7 @@ test.describe('browser', { skip }, () => {
     const r = await page.evaluate(() => {
       __game.sim(3.5);
       const cx = CROSSINGS.find(c => c.bridge), low = BRIDGE[cx.ci] ? cx.cj : cx.ci, [a, b] = cars;
-      place(a, low, 0); place(b, low - 60, 0); leader = a; camT.set(a.x, a.gy, a.z); camD = 50;
+      place(a, low, 0); place(b, low - 30, 0); leader = a; camT.set(a.x, a.gy, a.z); camD = 50;
       update(STEP); sync(1 / 60);
       const sil = a.mesh.sil.length, on = a.mesh.silOn, gl = renderer.getContext(), px = new Uint8Array(4);
       const pixel = show => { a.mesh.sil.forEach(g => g.visible = show); renderer.render(scene, camera);
