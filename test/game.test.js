@@ -300,9 +300,9 @@ test.describe('browser', { skip }, () => {
       while (state !== 'race') update(STEP);
       const c = cars[0], m = c.mesh, out = { D: DMG }, hit = (dir, hard) => { bodyHit(c, c.x + Math.sin(c.h) * 2.4 * dir, c.z + Math.cos(c.h) * 2.4 * dir, hard); sync(1 / 60); };
       const smoke = () => { let n = 0; const was = puff; puff = (...a) => { n++; return was(...a); }; for (let k = 0; k < 24; k++) sync(.1); puff = was; return n; }; // puffs made in 24 frames of a tenth of a second: a frame makes one at the most, and frames this long leave little to chance
-      const gone = () => m.loose.filter(p => !p.visible).map(p => p.userData.loose).sort().join();
+      const ends = l => [...new Set(l.map(p => p.userData.loose))].sort().join(), gone = () => ends(m.loose.filter(p => !p.visible)); // an end can have parts of several materials
       c.vx = c.vz = 0; m.pipes = null; cars[1].mesh.pipes = null; // no exhaust puffs
-      out.fresh = { loose: m.loose.map(p => p.userData.loose).sort().join(), gone: gone(), smoke: smoke() };
+      out.fresh = { loose: ends(m.loose), gone: gone(), smoke: smoke() };
       hit(-1, 10); out.tap = { crumple: m.crumple, gone: gone(), smoke: smoke() };                 // a light knock on the tail
       hit(-1, 30); out.rear = { crumple: m.crumple, rear: m.dmg.rear, front: m.dmg.front, gone: gone(), flying: flying.length, smoke: smoke() };
       hit(1, 30); out.front = { crumple: m.crumple, gone: gone(), flying: flying.length };
