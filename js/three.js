@@ -1,4 +1,4 @@
-/* three.js 0.187.0, built as a plain script by tools/three-global.js. Do not edit.
+/* three.js 0.187.0 (three.module.js), built as a plain script by tools/three-global.js. Do not edit.
  *
  * The MIT License
  * 

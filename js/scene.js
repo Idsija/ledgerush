@@ -5,7 +5,13 @@
 // so antialiasing is on only below that. The Glow look leaves out its tilt blur, grain and contact shade when lite
 // (js/render.js).
 const LITE=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,QUALITY={shadow:[2048,1024],smoothBelow:2};
-const renderer=new THREE.WebGLRenderer({antialias:(window.devicePixelRatio||1)<QUALITY.smoothBelow,stencil:true});
+// With GPU the renderer is three's WebGPURenderer: WebGPU where the browser has it, WebGL 2 where not (?gl=1 forces
+// that, to compare). It has to be started before it can draw (gpuStart, awaited in js/main.js), and it has no
+// `capabilities` or `extensions` of its own, so the few questions the game asks of them get plain answers here.
+const renderer=GPU?new THREE.WebGPURenderer({antialias:(window.devicePixelRatio||1)<QUALITY.smoothBelow,stencil:true,forceWebGL:/[?&]gl=1(&|$)/.test(location.search)})
+  :new THREE.WebGLRenderer({antialias:(window.devicePixelRatio||1)<QUALITY.smoothBelow,stencil:true});
+if(GPU){renderer.capabilities={isWebGL2:false,maxTextureSize:8192};renderer.extensions={has:()=>false}}
+const gpuInits=GPU?[renderer.init()]:[],gpuStart=()=>Promise.all(gpuInits);
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -28,7 +34,7 @@ sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;scene.add(sun,sun.target);
 // the rest. flat: how much of that replaces the plain fade (0: none); gain: full light on every lit face is brighter
 // overall, this evens it out. It is patched into three's own shading, for every Lambert and Phong material.
 const LIGHT={flat:.8,band:[-.08,.42],gain:.8};
-{const C=THREE.ShaderChunk,f=n=>n.toFixed(3);
+if(!GPU){const C=THREE.ShaderChunk,f=n=>n.toFixed(3);
   C.common+=`\nfloat sunBand(float d){return mix(clamp(d,0.,1.),smoothstep(${f(LIGHT.band[0])},${f(LIGHT.band[1])},d)*${f(LIGHT.gain)},${f(LIGHT.flat)});}\n`;
   // a spot lamp fades evenly out to its range, as the game's lamps were tuned (three's own falls off with the square of the distance)
   C.lights_pars_begin=C.lights_pars_begin.replace('float distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );','if ( cutoffDistance > 0.0 && decayExponent > 0.0 ) return pow( saturate( - lightDistance / cutoffDistance + 1.0 ), decayExponent );\n\tfloat distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );');
