@@ -639,6 +639,10 @@ function placeWater(){water.position.y=waterLevel();water.visible=water.position
 const landU=detailUniforms('grass'),rockU=detailUniforms('rock');
 const ground=new THREE.Mesh(groundGeo,detailCoat(new THREE.MeshPhongMaterial({vertexColors:true,map:grassTex,specular:srgb(0xffffff),shininess:14}),landU,'land'));
 ground.receiveShadow=true;scene.add(ground);
+// the colour the level land has at a height (the same run paintGround gives it), as a hex number: what lies beside
+// a road fades into this, so the road's rough edge ends in the colour of the land that is really there
+function landTone(y){const g=TH.ground,m=(a,b,t)=>hexMix(a,b,clamp(t,0,1));
+  return y<WATER_Y+1?m(g[0],g[1],(y-(WATER_Y-1.5))/2.5):y<FLOOR+6?m(g[1],g[2],(y-(WATER_Y+1))/(FLOOR+5-WATER_Y)):m(g[2],g[3],(y-(FLOOR+6))/20)}
 // shore, valley floor, mid slopes and hill tops (with warm birch-plywood edge strata on vertical contour steps)
 function paintGround(shore,valley,mid,hill){
   const pos=groundGeo.attributes.position,nor=groundGeo.attributes.normal,cols=groundGeo.attributes.color.array;
