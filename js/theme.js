@@ -4,12 +4,12 @@
 // change how things look; rain also makes the road wet, and ice freezes it (SURFACES in js/core.js). The host's look goes to guests with the
 // lobby message (js/net.js). THEMES holds the hand-made rows; SCENERY below says how they combine.
 const THEMES={
-  day:{name:'Day',
+  day:{name:'Day',road:'gravel',
     sky:[0xf6dcb4,0xcfdde2,0x7fb0d2],fog:0xf0d6ae,fogK:1.05,
     hemi:[0xfff0dc,0x8a6238,.64],sun:[0xffd9a0,1.46],rim:.3,
     ground:[0xc4a46b,0x6b965a,0x7aa664,0x90ba76],water:[0xffffff,0xc6ecff,70],cloud:[0xfaf2e2,.72],
     pine:[0x2a5a38,0x356c42,0x224c30,0x1e4028],trunk:0xd8ae78,rock:0xa49b8c,roof:0x2d333b,window:0xf7ecd4},
-  night:{name:'Night',
+  night:{name:'Night',road:'gravel',
     sky:[0x1d2a4a,0x111a33,0x050913],fog:0x0e1426,fogK:.78,
     hemi:[0x7d92d4,0x18202a,.78],sun:[0xa9bcff,.46],rim:.12,
     ground:[0x2a4048,0x264444,0x31504a,0x3c5a52],water:[0x5f7aa8,0x8aa2d8,30],cloud:[0x323c62,.42],
@@ -25,17 +25,17 @@ const THEMES={
   // and scenery (`dress`: cabins, groves, trees, trees per grove, rocks and their size, leafy or cactus trees; crags:
   // clusters of rock beside the road, peaks and peakH: small mountains and how tall, skyline and skyH: the far ones,
   // snowcap: snow on the high ones, tall: some crags stand up as spires).
-  forest:{name:'Forest',terrain:'forest',strata:[0x8d6c44,0x735638],dress:{groves:46,trees:230,per:5,rocks:14,leafy:true,crags:8,peaks:5,peakH:30,skyline:14,skyH:100},
+  forest:{name:'Forest',road:'gravel',terrain:'forest',strata:[0x8d6c44,0x735638],dress:{groves:46,trees:230,per:5,rocks:14,leafy:true,crags:8,peaks:5,peakH:30,skyline:14,skyH:100},
     sky:[0xeee2c0,0xbcd6d8,0x6aa3c4],fog:0xdcd8b4,fogK:.92,
     hemi:[0xf4f0d4,0x5a5a30,.62],sun:[0xffdda0,1.36],rim:.26,
     ground:[0x8f7d52,0x35643a,0x3f7240,0x4d8048],water:[0xffffff,0xc6ecff,70],cloud:[0xf4f4e6,.7],
     pine:[0x1f5a30,0x2b6a39,0x5a9e3e,0x1e4028],trunk:0x8a6844,rock:0x7f8a80,roof:0x2d333b,window:0xf7ecd4},
-  mountain:{name:'Mountain',terrain:'mountain',strata:[0x9da2a6,0x7e858b],dress:{cabins:true,groves:10,trees:34,per:2,rocks:64,rockSize:1.9,crags:22,peaks:14,peakH:70,skyline:22,skyH:230,snowcap:true,tall:true},
+  mountain:{name:'Mountain',road:'gravel',terrain:'mountain',strata:[0x9da2a6,0x7e858b],dress:{cabins:true,groves:10,trees:34,per:2,rocks:64,rockSize:1.9,crags:22,peaks:14,peakH:70,skyline:22,skyH:230,snowcap:true,tall:true},
     sky:[0xf0e6d6,0xb0cee6,0x4f8fd0],fog:0xe4ddd0,fogK:1.18,
     hemi:[0xf6f2ea,0x6a6258,.66],sun:[0xffe2b0,1.48],rim:.38,
     ground:[0x9a9484,0x7c9668,0x8a8f92,0xf3f6f8],water:[0xffffff,0xd6f0ff,80],cloud:[0xffffff,.8],
     pine:[0x24503a,0x2c5c40,0x1f4632,0x1e4028],trunk:0x7a5c40,rock:0x8e949a,roof:0x3a3f46,window:0xf7ecd4},
-  desert:{name:'Desert',terrain:'desert',dry:true,strata:[0xc8794a,0xa85e38],dress:{cabins:false,groves:18,trees:44,per:1,rocks:40,rockSize:1.4,cactus:true,crags:18,peaks:11,peakH:44,skyline:14,skyH:110,tall:true},
+  desert:{name:'Desert',road:'dirt',terrain:'desert',dry:true,strata:[0xc8794a,0xa85e38],dress:{cabins:false,groves:18,trees:44,per:1,rocks:40,rockSize:1.4,cactus:true,crags:18,peaks:11,peakH:44,skyline:14,skyH:110,tall:true},
     sky:[0xfadcaa,0xcadce0,0x5fa6d6],fog:0xf4d4a0,fogK:1.2,
     hemi:[0xffe8c0,0xa86a34,.7],sun:[0xffcf86,1.62],rim:.24,
     ground:[0xe6d4a6,0xdcbd82,0xd2a468,0xc98a52],water:[0xffffff,0xc6ecff,70],cloud:[0xfff4e0,.3],
@@ -48,9 +48,9 @@ const WEATHERS={clear:{name:'Clear'},rain:{name:'Rain',surface:'wet'},snow:{name
 // day row (nightLook, rainLook, snowLook). weather: the kinds that happen there, all of them when not given.
 const SCENERY={
   valley:{name:'Valley',day:'day',night:'night',snow:'winter'},
-  forest:{name:'Forest',day:'forest'},
-  mountain:{name:'Mountain',day:'mountain'},
-  desert:{name:'Desert',day:'desert',weather:['clear','rain']}}; // it never snows or freezes in the desert
+  forest:{name:'Forest',road:'gravel',day:'forest'},
+  mountain:{name:'Mountain',road:'gravel',day:'mountain'},
+  desert:{name:'Desert',road:'dirt',day:'desert',weather:['clear','rain']}}; // it never snows or freezes in the desert
 const SCENERYORDER=Object.keys(SCENERY);
 const timesOf=s=>Object.keys(TIMES);
 const weathersOf=s=>SCENERY[s].weather||Object.keys(WEATHERS);
