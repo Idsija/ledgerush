@@ -575,25 +575,26 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('a rail keeps a car on the road', async () => {
+  test('a race has no rails: where one stood a car runs off onto the land', async () => {
     const page = await race('classic', [0]);
     const r = await page.evaluate(() => {
       let k = 0; while (k < N && !(RAIL[k] && !BRIDGE[k] && RAIL[(k + 8) % N] && RAIL[(k + N - 8) % N])) k++;
       const c = cars[0]; place(c, k, .8); c.vx = NX[k] * 25; c.vz = NZ[k] * 25;
-      let fell = false, out = 0;
+      let fell = false, out = 0, land = false;
       for (let t = 0; t < 1; t += STEP) {
-        track(c, STEP); if (c.falling) fell = true;
+        track(c, STEP); if (c.falling) fell = true; land = land || !!c.land;
         out = Math.max(out, Math.abs((c.x - PX[c.idx]) * NX[c.idx] + (c.z - PZ[c.idx]) * NZ[c.idx]) - HW[c.idx]);
       }
-      return { k, fell, out };
+      return { k, fell, out, land, bar: barrierAt(k, 1), y: c.y - landY(c.x, c.z) };
     });
     assert.ok(r.k < 2000, 'found a railed stretch');
-    assert.equal(r.fell, false);
-    assert.ok(r.out <= 0, 'the car never got past the edge');
+    assert.equal(r.bar, 0, 'nothing holds a car there');
+    assert.ok(!r.fell && r.land && r.out > 5, `the car ran ${r.out.toFixed(1)} m out onto the land`);
+    assert.ok(Math.abs(r.y) < .3, `and stands on the ground as it is drawn (${r.y.toFixed(2)} m off it)`);
     await page.close();
   });
 
-  test('a car can slide off the road and come back: rough ground lies beside it, a bank of rock ends it along the road and a drop ends it on the outside of a bend', async () => {
+  test('a car can slide off the road and come back: rough ground lies beside it, open land lies beyond that along the road and a drop ends it on the outside of a bend', async () => {
     const page = await race('classic', [0]);
     const r = await page.evaluate(() => {
       const c = cars[0], pick = e => { for (let k = 60; k < N; k++) { let ok = Math.abs(slopeAt(k)) < .05; for (let d = -10; d <= 14 && ok; d++) ok = ER[(k + d + N) % N] === e && !fenceAt((k + d + N) % N); if (ok) return k; } return -1; };
@@ -607,7 +608,7 @@ test.describe('browser', { skip }, () => {
           drive(c, { thr: 1, steer: back && lat() > HW[k] - 1 ? -clamp(err * 2, -1, 1) : 0, hb: false, item: false }, STEP); track(c, STEP);
           out = Math.max(out, lat() - HW[c.idx]); rough = rough || !!c.rough; fell = fell || c.falling; if (c.rough) v = Math.min(v, Math.hypot(c.vx, c.vz)); }
         return { out, rough, fell, crashed: c.crashed, end: lat() - HW[c.idx], slowest: v, v: Math.hypot(c.vx, c.vz) }; };
-      const land = pick(2), shore = pick(3), out = { land, shore, V: VERGE, kinds: [0, 0, 0, 0], top: c.spec.maxV, rough: FEEL.rough };
+      const land = pick(2), shore = pick(3), out = { land, shore, landHW: HW[land], V: VERGE, kinds: [0, 0, 0, 0], top: c.spec.maxV, rough: FEEL.rough };
       for (let i = 0; i < N; i++) { out.kinds[EL[i]]++; out.kinds[ER[i]]++; }
       out.landRun = wide(land, false); out.shoreRun = wide(shore, false, 4); out.landBack = wide(land, true); out.shoreBack = wide(shore, true, 4); // round the outside of a bend the way back is longer
       out.drop = [dropEdge(land, 1), dropEdge(shore, 1) - HW[shore], barrierAt(land, 1) - HW[land], barrierAt(shore, 1)];
@@ -617,8 +618,8 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.land > 0 && r.shore > 0, 'Classic has both kinds of rough ground');
     const n = r.kinds.reduce((a, b) => a + b, 0);
     assert.ok((r.kinds[2] + r.kinds[3]) / n > .7 && r.kinds[1] / n < .25, `most of its edges are rough ground, few are a rail (${r.kinds.map(v => Math.round(v / n * 100) + '%')}: drop at the road, rail, land, shore)`);
-    assert.deepEqual(r.drop, [0, r.V, r.V, 0], 'land ends at a bank, shore at a drop, each the width of the strip from the road');
-    assert.ok(r.landRun.rough && r.landRun.out > r.V - 4 && r.landRun.out < r.V && !r.landRun.fell && !r.landRun.crashed, `a car that runs wide along the road ends against the bank of rock (${r.landRun.out.toFixed(1)} m out)`);
+    assert.deepEqual(r.drop, [0, r.V, -r.landHW, 0], 'no bank ends the land; a shore ends at a drop the width of the strip from the road');
+    assert.ok(r.landRun.rough && r.landRun.out > r.V && !r.landRun.fell && !r.landRun.crashed, `a car that runs wide along the road goes on over the open land (${r.landRun.out.toFixed(1)} m out)`);
     assert.ok(r.shoreRun.rough && r.shoreRun.fell && r.shoreRun.out > r.V, 'on the outside of a bend it goes over the drop beyond the rough ground');
     for (const [name, q] of [['along the road', r.landBack], ['on the outside of a bend', r.shoreBack]]) {
       assert.ok(q.rough && q.out > 1 && q.out < r.V - 1 && !q.fell, `${name}, a driver who steers back has been ${q.out.toFixed(1)} m off the road`);
@@ -627,7 +628,7 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('frost pier: land beside the road slows a car and its barrier holds it, the pier side still drops into the sea', async () => {
+  test('frost pier: the quay beside the road slows a car and ends in the sea, as the pier does', async () => {
     const page = await race('pier', [0], 'practice', { 'lr2-theme': 'winter' });
     const r = await page.evaluate(() => {
       const c = cars[0], lat = () => (c.x - PX[c.idx]) * NX[c.idx] + (c.z - PZ[c.idx]) * NZ[c.idx];
@@ -637,6 +638,7 @@ test.describe('browser', { skip }, () => {
       let fell = false, out = 0, rough = false;
       for (let t = 0; t < 1.5; t += STEP) { track(c, STEP); if (c.falling) fell = true; rough = rough || !!c.rough; out = Math.max(out, lat() * sg - HW[c.idx]); }
       // flat out along the rough ground
+      place(c, k, .8 * sg); c.falling = c.crashed = false; c.y = c.gy = PY[k]; c.vy = 0;
       c.vx = TX[c.idx] * 5; c.vz = TZ[c.idx] * 5; c.h = Math.atan2(TX[c.idx], TZ[c.idx]);
       let v = 0; for (let t = 0; t < 2; t += STEP) { c.rough = true; drive(c, { thr: 1, steer: 0, hb: false }, STEP); v = Math.hypot(c.vx, c.vz); }
       // and off the pier, where both sides are open
@@ -646,8 +648,7 @@ test.describe('browser', { skip }, () => {
       return { k, p, other, fell, out, rough, v, top: c.spec.maxV, fellAt, crashed: c.crashed, y: c.y, sea: waterLevel(), road: PY[p] };
     });
     assert.ok(r.k < 2000 && r.p < 2000, 'found a land edge and an open pier');
-    assert.equal(r.fell, false, 'the barrier held');
-    assert.ok(r.rough && r.out > 3 && r.out <= 12, `the car ran ${r.out.toFixed(1)} m onto the land`);
+    assert.ok(r.rough && r.out > 12 && r.fell, `nothing holds a car on the quay: it ran ${r.out.toFixed(1)} m out and went over its end`);
     assert.ok(r.v < r.top * .9 && r.v > r.top * .6, `a little slower on rough ground: ${r.v.toFixed(1)} of ${r.top}`);
     assert.ok(r.fellAt >= 0 && r.fellAt < .6 && r.crashed, 'off the pier into the sea');
     assert.ok(r.road - r.sea < 4, `the pier stands low over the water (${(r.road - r.sea).toFixed(1)} m)`);
@@ -1380,12 +1381,45 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
+  test('open land: a car on it keeps at most half its top speed, trees and rocks stop it, a cactus bursts, and water ends the round for it', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const c = cars[0], out = { O: OPEN, top: c.spec.maxV, solids: OBST.filter(o => o.scenery && o.hard).length };
+      const put = (x, z, hx, hz, v) => { c.x = x; c.z = z; c.y = c.gy = landY(x, z); c.vy = 0; c.h = Math.atan2(hx, hz); c.vx = hx * v; c.vz = hz * v; c.falling = c.crashed = false; c.alive = true; c.tip = 0; c.idx = nearest(x, z, 0, N); };
+      // flat out over the land beside a stretch that had a rail, along the road and 12 m from it
+      const off = (i, sd) => HW[i] + ((sd < 0 ? EL : ER)[i] === 2 ? VERGE : 0) + 10, dry = (i, sd) => { const e = (sd < 0 ? EL : ER)[i], x = PX[i] + NX[i] * sd * off(i, sd), z = PZ[i] + NZ[i] * sd * off(i, sd), g = landY(x, z); return !BRIDGE[i] && !CROSS[i] && !fenceAt(i) && (e === 1 || e === 2) && g > waterLevel() + .5 && Math.abs(g - PY[i]) < 4; };
+      let k = 0, sd = 1; find: for (k = 0; k < N; k++) for (sd of [1, -1]) if ([0, 8, 16, 24, 32].every(d => dry((k + d) % N, sd))) break find;
+      out.k = k < N; put(PX[k] + NX[k] * sd * off(k, sd), PZ[k] + NZ[k] * sd * off(k, sd), TX[k], TZ[k], 30); c.idx = k;
+      let land = 0, n = 0; for (let t = 0; t < 1.2; t += STEP) { drive(c, { thr: 1, steer: 0, hb: false }, STEP); track(c, STEP); n++; if (c.land) land++; }
+      out.cruise = { v: Math.hypot(c.vx, c.vz), land: land / n, fell: c.falling };
+      // into a tree
+      const tree = OBST.filter(o => o.scenery && o.hard && o.r < 1.2 && !OBST.some(q => q !== o && Math.hypot(q.x - o.x, q.z - o.z) < q.r + 9)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+      put(tree.x - 5, tree.z, 1, 0, 14); const h0 = c.hits | 0; let min = 1e9; for (let t = 0; t < 1; t += STEP) { c.idx = nearest(c.x, c.z, c.idx, 25); obstHit(c, 2); c.x += c.vx * STEP; c.z += c.vz * STEP; min = Math.min(min, Math.hypot(c.x - tree.x, c.z - tree.z)); }
+      out.tree = { min, R: tree.r + c.rr, hits: (c.hits | 0) - h0, v: c.vx };
+      // into the water
+      let w = null; for (let i = 0; i < N && !w; i += 5) for (const s of [-1, 1]) for (let d = 14; d < 80 && !w; d += 4) { const x = PX[i] + NX[i] * s * (HW[i] + d), z = PZ[i] + NZ[i] * s * (HW[i] + d); if (landY(x, z) < waterLevel() - .4 && landY(x - NX[i] * s * 8, z - NZ[i] * s * 8) > waterLevel() + .2 && !BRIDGE[i]) w = [x - NX[i] * s * 8, z - NZ[i] * s * 8, NX[i] * s, NZ[i] * s]; }
+      out.water = !!w;
+      if (w) { put(w[0], w[1], w[2], w[3], 14); for (let t = 0; t < 4 && !c.crashed; t += STEP) track(c, STEP); out.sunk = [c.crashed, !!c.inWater]; }
+      setTheme('desert/day/clear'); out.cactus = OBST.filter(o => o.scenery && !o.hard).length;
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.cruise.land > .9 && !r.cruise.fell, `the car stayed on the land (${JSON.stringify(r.cruise)})`);
+    assert.ok(r.cruise.v < r.top * .6 && r.cruise.v > r.top * .3 && r.O.slow <= .5, `at half its top speed or less (${r.cruise.v.toFixed(1)} of ${r.top})`);
+    assert.ok(r.solids > 30, `trees, rocks and cabins are solid (${r.solids})`);
+    assert.ok(r.tree.min > r.tree.R - .2 && r.tree.hits === 1 && r.tree.v < 1, `a tree stops a car and dents it (${r.tree.min.toFixed(2)} m)`);
+    assert.ok(r.water && r.sunk[0] && r.sunk[1], 'a car that drives into the water is out');
+    assert.ok(r.cactus > 20, `a cactus is something a car breaks (${r.cactus})`);
+    await page.close();
+  });
+
   test('things beside the road can be hit: a car goes through a bush, which bursts and costs it speed; a boulder stops it and dents it; a new round puts the bushes back', async () => {
     const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
-      const c = cars[0], soft = OBST.find(o => !o.hard), hard = OBST.find(o => o.hard), out = { n: OBST.length, soft: OBST.filter(o => !o.hard).length, hard: OBST.filter(o => o.hard).length };
-      out.onVerge = OBST.every(o => { const lat = Math.abs((o.x - PX[o.i]) * NX[o.i] + (o.z - PZ[o.i]) * NZ[o.i]); return lat > HW[o.i] + 2 && lat < HW[o.i] + VERGE - 2 && (lat > 0) && o.i >= OBS.clear; });
+      const V = OBST.filter(o => !o.scenery), c = cars[0], soft = V.find(o => !o.hard && o.i > 220), hard = V.find(o => o.hard && o.i > 220), out = { n: V.length, soft: V.filter(o => !o.hard).length, hard: V.filter(o => o.hard).length, scenery: OBST.length - V.length };
+      out.onVerge = V.every(o => { const lat = Math.abs((o.x - PX[o.i]) * NX[o.i] + (o.z - PZ[o.i]) * NZ[o.i]); return lat > HW[o.i] + 2 && lat < HW[o.i] + VERGE - 2 && (lat > 0) && o.i >= OBS.clear; });
       // drive at o from the road side, along the road's normal
       const ram = (o, v) => { const s = Math.sign((o.x - PX[o.i]) * NX[o.i] + (o.z - PZ[o.i]) * NZ[o.i]), nx = NX[o.i] * s, nz = NZ[o.i] * s; c.x = o.x - nx * 3.2; c.z = o.z - nz * 3.2; c.idx = o.i; c.y = c.gy = PY[o.i]; c.vy = 0; c.h = Math.atan2(nx, nz); c.vx = nx * v; c.vz = nz * v; c.falling = false; c.alive = true;
         let min = 1e9; for (let k = 0; k < 120; k++) { track(c, STEP); min = Math.min(min, Math.hypot(c.x - o.x, c.z - o.z)); } return { min, v: c.vx * nx + c.vz * nz }; };
@@ -2289,7 +2323,7 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.hit > 10 && r.by, 'the car behind is thrown');
     assert.deepEqual(r.second, [1, null], 'the second press rolls the second barrel and empties the hands');
     assert.ok(r.near && !r.far, 'the blast reaches 14 m');
-    assert.ok(r.railed && r.wall && r.wallT < .4, `a barrel rolling into a wall goes off there (after ${r.wallT.toFixed(2)} s)`);
+    assert.ok(r.railed, 'found the stretch that had rails'); // a race has no walls now; a barrel that leaves the road is gone like any other
     assert.deepEqual(page.errors, []);
     await page.close();
   });

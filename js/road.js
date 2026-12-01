@@ -3,7 +3,7 @@
 // the current track, filled in by buildTrack
 let N=0,PX,PZ,PY,TX,TZ,NX,NZ,HW,RAIL,CROSS,CROSSINGS=[],BRIDGE;
 // what is beside the road at each sample, on the left (lat<0) and right (lat>0) of the way the lap runs:
-// 0 open (a drop right at the edge of the road), 1 a wall, 2 land (rough ground VERGE wide, then a bank of rock),
+// 0 open (a drop right at the edge of the road), 1 a wall (in a race: open land right at the road), 2 land (rough ground VERGE wide, then open land; a bank of rock in a battle arena),
 // 3 shore (the same rough ground, then a drop). RAIL is 1 where both sides are walls, SAFE where neither side is a
 // drop at the road. SOLID: the road is the top of a quay or bank, not a deck on stilts.
 let EL,ER,SAFE,SOLID=false;
@@ -109,7 +109,7 @@ function buildTrack(T){
       const p0=pt(i,s*hi,0),p1=pt(j,s*hj,0),inX=insideOther((p0[0]+p1[0])*.5,(p0[2]+p1[2])*.5,i);
       if(inX){
         deckQuad(pt(i,s*hi),pt(i,s*(hi-1.15)),pt(j,s*(hj-1.15)),pt(j,s*hj),deck(i)[0],UP);
-      }else if(RAIL[i]&&!soft){
+      }else if(RAIL[i]&&!soft&&ARENA){
         quad(pt(i,s*hi),pt(i,s*(hi-1.15)),pt(j,s*(hj-1.15)),pt(j,s*hj),TRIM_TOP,UP);
       }else{
         const e=s<0?EL[i]:ER[i];
@@ -125,7 +125,7 @@ function buildTrack(T){
         quad(pt(i,s*hi,-.36),pt(j,s*hj,-.36),pt(j,s*hj,-1.72),pt(i,s*hi,-1.72),SIDE?SIDE[1+Math.floor(i/3)%2]:TRIM_SIDE,out);
         quad(pt(i,s*hi,-1.72),pt(j,s*hj,-1.72),pt(j,s*hj,-2.05),pt(i,s*hi,-2.05),SIDE?SIDE[2]:TRIM_BOT,out);
       }
-      if(RAIL[i]&&!inX&&!soft){ // wooden toy track rail (an earth road has rock there, see buildEdges)
+      if(RAIL[i]&&!inX&&!soft&&ARENA){ // wooden toy track rail, in a battle arena only
         const r1=hi-.42,r2=hj-.42,H=1.25;
         quad(pt(i,s*r1,0),pt(j,s*r2,0),pt(j,s*r2,H),pt(i,s*r1,H),RAIL_SIDE,[-out[0],0,-out[2]]);
         quad(pt(i,s*r1,H),pt(j,s*r2,H),pt(j,s*hj,H),pt(i,s*hi,H),RAIL_TOP,UP);
@@ -289,7 +289,7 @@ const fenceSpan=i=>{const d=((i-lastBase)%N+N)%N;return!CROSS[i]&&(d<START.fence
 function fenceAt(i){return fenceUp()&&fenceSpan(i)}
 // where a body is held on that side of sample i: the distance from the middle of the road to the wall, the start
 // fence or the bank of rock beyond a land edge; 0 where the side is open or ends in a drop (a shore)
-const barrierAt=(i,lat)=>{const e=edgeOf(i,lat);return e===2?HW[i]+VERGE:e===1||fenceAt(i)?HW[i]:0};
+const barrierAt=(i,lat)=>{const e=edgeOf(i,lat);return ARENA?(e===2?HW[i]+VERGE:e===1||fenceAt(i)?HW[i]:0):fenceAt(i)?HW[i]:0}; // only a battle arena has walls; a race has the start fence and nothing else
 // What stands beside and under the edges of the road: land (a strip of rough ground, its barrier and the bank under
 // it), walls on one side only, and under every other edge the face of the cliff or the quay, down to the ground or
 // the water. One mesh, in every look.
@@ -304,6 +304,8 @@ function buildEdges(){
     for(let k=0;k<3;k++){c.set(g?g[k]:color).convertSRGBToLinear();col.push(c.r,c.g,c.b)}};
   const quad=(a,b,d,e,color,dir)=>{const g=color.length;tri(a,b,d,g?[color[0],color[1],color[2]]:color,dir);tri(a,d,e,g?[color[0],color[2],color[3]]:color,dir)};
   const pt=(i,o,y=0)=>[PX[i]+NX[i]*o,PY[i]+y,PZ[i]+NZ[i]*o],UP=[0,1,0];
+  // on the land at that spot (a little into it, so no gap shows)
+  const ramp=(i,o)=>{const q=pt(i,o);return[q[0],Math.min(landY(q[0],q[2]),q[1])-.06,q[2]]};
   // down to the ground or the water at that spot
   const foot=(i,o)=>{const q=pt(i,o);return[q[0],Math.min(groundAt(q[0],q[2]).y,q[1]-2.05)-1.5,q[2]]};
   // the rough ground beside the road is bare earth: the sand, soil or scree of the look (the dust off it has the same colour)
@@ -323,14 +325,20 @@ function buildEdges(){
           quad(pt(i,s*hi,-.04),pt(i,s*(hi+m),-.04),pt(j,s*(hj+m),-.04),pt(j,s*hj,-.04),[sh,LAND,LAND,sh],UP);
           quad(pt(i,s*(hi+m),-.04),pt(i,s*oi,-.04),pt(j,s*oj,-.04),pt(j,s*(hj+m),-.04),[LAND,far,far,LAND],UP);
         }else quad(pt(i,s*hi,-.04),pt(i,s*oi,-.04),pt(j,s*oj,-.04),pt(j,s*hj,-.04),Math.floor(i/8)%2?LAND:LAND2,UP);   // the rough ground
-        if(e===2){ // a ragged bank of rock at its far side
+        if(e===2&&!ARENA){ // open land: the rough ground runs down to the land beyond it
+          const far=TH.snow?LAND2:TH.dry?LAND2:hexMix(LAND,TH.ground[1],RUT.green),gnd=TH.snow?LAND:TH.dry?LAND:TH.ground[1];
+          quad(pt(i,s*oi,-.04),ramp(i,s*(oi+OPEN.ramp)),ramp(j,s*(oj+OPEN.ramp)),pt(j,s*oj,-.04),[far,gnd,gnd,far],UP);
+        }else if(e===2){ // a ragged bank of rock at its far side
           const ri=rockH(i),rj=rockH(j),c=Math.floor(i/2)%3?ROCK:ROCK2;
           quad(pt(i,s*(oi-1.25)),pt(j,s*(oj-1.25)),pt(j,s*(oj-.75),rj),pt(i,s*(oi-.75),ri),c,inw);
           quad(pt(i,s*(oi-.75),ri),pt(j,s*(oj-.75),rj),pt(j,s*oj,rj*.8),pt(i,s*oi,ri*.8),ROCK_TOP,UP);
           quad(pt(i,s*oi,ri*.8),pt(j,s*oj,rj*.8),foot(j,s*oj),foot(i,s*oi),BANK,out);
         }else quad(pt(i,s*oi,-.04),pt(j,s*oj,-.04),foot(j,s*oj),foot(i,s*oi),Math.floor(i/6)%2?QUAY:QUAY2,out); // a shore: the face of the cliff under its far edge
       }else{
-        if(softRoad&&(e===1||RAIL[i])){ // beside an earth road a wall is a ragged ridge of rock
+        if(!ARENA){ // a race has no walls: where one was, the land comes up to the road
+          if((e===1||RAIL[i])&&!BRIDGE[i]&&!CROSS[i]){const sh=shoulderAt(i)||LAND,gnd=TH.snow?LAND:TH.dry?LAND:hexMix(LAND,TH.ground[1],RUT.green);
+            quad(pt(i,s*hi,-.02),ramp(i,s*(hi+OPEN.ramp)),ramp(j,s*(hj+OPEN.ramp)),pt(j,s*hj,-.02),[sh,gnd,gnd,sh],UP)}
+        }else if(softRoad&&(e===1||RAIL[i])){ // beside an earth road a wall is a ragged ridge of rock
           if(!CROSS[i]){const a=rockH(i)*.62+.25,b=rockH(j)*.62+.25,c=Math.floor(i/2)%3?ROCK:ROCK2;
             quad(pt(i,s*(hi-.6)),pt(j,s*(hj-.6)),pt(j,s*(hj-.28),b),pt(i,s*(hi-.28),a),c,inw);
             quad(pt(i,s*(hi-.28),a),pt(j,s*(hj-.28),b),pt(j,s*(hj+.3),b*.8),pt(i,s*(hi+.3),a*.8),ROCK_TOP,UP);

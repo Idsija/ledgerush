@@ -168,10 +168,12 @@ function sync(dt){
     }else{
       r.rotation.set(0,c.h,0);
       if(m.rig){
-        const up=c.y-c.gy,pitch=-Math.atan(slopeAt(c.idx)*Math.cos(c.h-Math.atan2(TX[c.idx],TZ[c.idx]))); // nose follows the hill
+        const up=c.y-c.gy,fx0=Math.sin(c.h),fz0=Math.cos(c.h),tilt=c.land&&up<.05, // on open land the car lies the way the ground does
+          pitch=tilt?-Math.atan((landY(c.x+fx0*1.6,c.z+fz0*1.6)-landY(c.x-fx0*1.6,c.z-fz0*1.6))/3.2):-Math.atan(slopeAt(c.idx)*Math.cos(c.h-Math.atan2(TX[c.idx],TZ[c.idx]))), // nose follows the hill
+          bank=tilt?Math.atan((landY(c.x+fz0,c.z-fx0)-landY(c.x-fz0,c.z+fx0))/2):0;
         // teetering on an edge: the car tips out over the drop and trembles
         const lr=c.leanR||0,lf=c.leanF||0,lean=Math.hypot(lr,lf),tr=lean>.02&&!calmView?Math.sin(performance.now()*.045+c.slot)*.035*lean:0;
-        m.rig.rotation.x=(up>.04?clamp(-c.vy*.022,-.42,.42):pitch)+lf*TEETER_LEAN+tr;m.rig.rotation.y=0;m.rig.rotation.z=lr*TEETER_LEAN+tr;
+        m.rig.rotation.x=(up>.04?clamp(-c.vy*.022,-.42,.42):pitch)+lf*TEETER_LEAN+tr;m.rig.rotation.y=0;m.rig.rotation.z=lr*TEETER_LEAN+tr+bank;
         m.contact.visible=!!c.overRoad&&up<8;m.contact.position.y=.055-up;m.contact.scale.setScalar(clamp(1-up*.09,.3,1));
       }
     }
