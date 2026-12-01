@@ -1475,7 +1475,7 @@ test.describe('browser', { skip }, () => {
     });
     assert.deepEqual(page.errors, []);
     assert.ok(r.gpu && r.kind && ['webgpu', 'webgl2'].includes(r.backend), `the WebGPU renderer, on ${r.backend}`);
-    assert.equal(r.state, 'race'); assert.equal(r.looks, 'clean', 'the looks that are not ported yet are not offered');
+    assert.equal(r.state, 'race'); assert.equal(r.looks, 'clean,glow,ps1', 'all three looks are offered');
     assert.deepEqual(r.sun, [true, true], 'lamps keep the strength the game was tuned on');
     await page.close();
     const plain = await openGame(browser, server.url + '/');
@@ -1541,6 +1541,28 @@ test.describe('browser', { skip }, () => {
     assert.ok(r.deck && r.under[0] > r.hidden[0] + 40, 'under the deck the car shows up red: ' + JSON.stringify(r));
     assert.deepEqual(page.errors, []);
     await page.close();
+  });
+
+  test('the Glow and PS1 looks draw on the WebGPU engine, the right way up and close to the classic picture', async () => {
+    const shot = async (url, look) => {
+      const page = await openGame(browser, url, { store: { 'lr2-mode': 'race', 'lr2-track': 'ridge', 'lr2-theme': 'forest/day/clear', 'lr2-look': look } });
+      const r = await page.evaluate(() => {
+        // the lobby's wide view: sky at the top, land and water below, the same on both engines
+        sync(1 / 60); sync(1 / 60);
+        const el = renderer.domElement, cv = document.createElement('canvas'); cv.width = 16; cv.height = 9; const g = cv.getContext('2d', { willReadFrequently: true });
+        g.drawImage(el, 0, 0, 16, 9); return { look, px: [...g.getImageData(0, 0, 16, 9).data] };
+      });
+      assert.deepEqual(page.errors, []); await page.close(); return r;
+    };
+    for (const look of ['glow', 'ps1']) {
+      const a = await shot(server.url + '/', look), b = await shot(server.url + '/?gpu=1', look);
+      assert.equal(a.look, look); assert.equal(b.look, look, 'the look is offered on the WebGPU engine');
+      let d = 0, flip = 0; const at = (p, x, y, c) => p[(y * 16 + x) * 4 + c];
+      for (let y = 0; y < 9; y++) for (let x = 0; x < 16; x++) for (let c = 0; c < 3; c++) { d += Math.abs(at(a.px, x, y, c) - at(b.px, x, y, c)); flip += Math.abs(at(a.px, x, y, c) - at(b.px, x, 8 - y, c)); }
+      d /= 432; flip /= 432;
+      assert.ok(d < 14, `${look}: the two engines draw nearly the same picture (mean difference ${d.toFixed(1)} of 255)`);
+      assert.ok(flip > d * 2, `${look}: and not upside down (${flip.toFixed(1)} against ${d.toFixed(1)})`);
+    }
   });
 
   test('the Engine button in the lobby switches to the WebGPU engine and back, reloading the game, and the choice is kept', async () => {

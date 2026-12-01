@@ -256,7 +256,7 @@ function pvCar(id,slot){ // one model per car type and colour, built with the sa
   m.root.visible=false;PV.scene.add(m.root);return PV.cars[k]=m;
 }
 function pvShot(id,slot,w,h,ang,s,thumb){
-  const r=pvInit(),m=id&&pvCar(id,slot);
+  const r=pvInit(),m=id&&pvCar(id,slot);if(GPU)rawU.value=0;
   PV.disc.visible=PV.rim.visible=!thumb;
   if(thumb)PV.cam.position.set(0,6.2,6.4);else PV.cam.position.set(0,5.1,8.9);PV.cam.lookAt(0,thumb?.9:.95,0);
   for(const k in PV.cars)PV.cars[k].root.visible=PV.cars[k]===m;
