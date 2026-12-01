@@ -61,7 +61,7 @@ function fakeBroker() {
 
 let seed = 100;
 async function open(url, opts = {}) {
-  const page = await openGame(browser, url, { live: true, seed: seed++, size: SMALL, store: { 'lr2-look': 'clean', ...opts.store } });
+  const page = await openGame(browser, url, { live: true, seed: seed++, size: SMALL, store: { ...opts.store } });
   await page.evaluate(() => { NETCFG.lost = 2500; NETCFG.drop = 5000; NETCFG.retry = 8000; });
   return page;
 }

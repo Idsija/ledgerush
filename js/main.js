@@ -4,7 +4,7 @@ const boot=()=>{
 rollTrack();renderSlots();requestAnimationFrame(frame);
 if(!document.hasFocus())$('focus').style.display='grid';
 window.__camH=()=>camD;
-window.__game={get state(){return state},get cars(){return cars},get N(){return N},get pickups(){return pickups},get hazards(){return hazards},get missiles(){return missiles},get shots(){return shots},get mortars(){return mortars},blast,ITEMS,get seed(){return trackSeed},get look(){return look},LOOKS,
+window.__game={get state(){return state},get cars(){return cars},get N(){return N},get pickups(){return pickups},get hazards(){return hazards},get missiles(){return missiles},get shots(){return shots},get mortars(){return mortars},blast,ITEMS,get seed(){return trackSeed},get pxRows(){return pxRows},
   join,startMatch,quickStart,useItem,giveItem,netSnapshot,netSnap,CAM,net,NETCFG,groundAt,get views(){return views},get battle(){return battle},get roundTime(){return roundTime},slowMo,timeScale,get slowT(){return slowT},set roundTime(v){roundTime=v},randomTrack,validLoop,analyzeLoop,sampleLoop,setTrack,SPECS,FEEL,KB,sim(sec){for(let k=0;k<sec/STEP;k++){update(STEP);if(k%2)aimCamera(STEP*2)}},
   // puts cars out of the round the way the game does it: left far behind the leader, once the start fence is down
   drop(...out){roundTime=Math.max(roundTime,START.fenceT+1);

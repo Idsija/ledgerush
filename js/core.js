@@ -86,7 +86,7 @@ const TEETER={out:.9,base:2.5,over:10,self:4,drag:1.4,assist:.5,saved:.3,back:4,
 // How an open edge is marked and what its last strip of road does (js/road.js buildRim, js/physics.js drive).
 // band: metres from the edge that count as the loose strip; drag: speed it costs a car per second there (the road
 // itself costs .12). hot, deep: the colours of the glowing rim, top and lower down; glow: how far past white the
-// rim line is driven, which is what the Glow look blooms; line: its width on top; drip: how far down the side it runs.
+// rim line is driven, brighter than white; line: its width on top; drip: how far down the side it runs.
 const RIM={band:2.1,drag:.45,hot:0xff5a1e,deep:0xd81a12,glow:1.9,line:.32,drip:[1.2,2.9],grit:0xcdb38a};
 // What the road is made of. Every number is a share of the car's own value on a dry road: grip (how fast a sideways
 // slide dies, which is also how far a shove carries), drive (pull under throttle), brake, and top speed.

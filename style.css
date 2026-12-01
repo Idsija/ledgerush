@@ -390,26 +390,26 @@ thead th{font:600 11px var(--face);color:rgba(255,255,255,.5);text-transform:upp
 #focus div{font:700 18px var(--face);letter-spacing:.06em;text-transform:uppercase;background:var(--amber);color:var(--ink);padding:12px 22px;border-radius:5px;box-shadow:0 10px 28px rgba(0,0,0,.45)}
 #keydbg{position:fixed;left:12px;bottom:40px;z-index:2;font:600 11px var(--face);background:var(--pit);color:var(--soft);border:1px solid var(--pit-bdr);padding:3px 9px;border-radius:4px;opacity:.72;pointer-events:none}
 #keydbg.ok{animation:kb 3s forwards}@keyframes kb{0%,65%{opacity:.72}100%{opacity:0;visibility:hidden}}
-#fs,#fx,#snd{
+#fs,#snd{
   position:fixed;bottom:10px;z-index:4;min-height:28px;font:600 11px var(--face);letter-spacing:.04em;
   padding:0 10px;background:var(--pit);color:rgba(255,255,255,.78);border:1px solid var(--pit-bdr);
   box-shadow:none;transition:opacity .25s,background .15s;
 }
-#fs:hover,#fx:hover,#snd:hover{background:#252c36;color:#fff}
-#fs{right:12px}#fx{right:112px}#snd{right:214px}
+#fs:hover,#snd:hover{background:#252c36;color:#fff}
+#fs{right:12px}#snd{right:112px}
 #fpsb,#lensb,#gpub{position:fixed;left:12px;bottom:10px;z-index:4;min-height:28px;font:600 11px var(--face);letter-spacing:.04em;padding:0 10px;background:var(--pit);color:rgba(255,255,255,.78);border:1px solid var(--pit-bdr);box-shadow:none;opacity:.78}
 #fpsb[aria-pressed=true]{color:var(--amber)}body.playing #fpsb,body.playing #lensb,body.playing #gpub{display:none}#lensb{left:64px}#gpub{left:164px}
 #fps{position:fixed;left:12px;top:calc(env(safe-area-inset-top) + 8px);z-index:5;font:600 11px ui-monospace,monospace;background:rgba(10,12,16,.72);color:#e8f0e0;padding:3px 8px;border-radius:4px;pointer-events:none;white-space:pre}
 #fps[hidden]{display:none}
-#pxs{position:fixed;bottom:10px;right:316px;z-index:4;display:flex;align-items:center;gap:6px;min-height:28px;box-sizing:border-box;padding:0 10px;
+#pxs{position:fixed;bottom:10px;right:214px;z-index:4;display:flex;align-items:center;gap:6px;min-height:28px;box-sizing:border-box;padding:0 10px;
   font:600 11px var(--face);letter-spacing:.04em;background:var(--pit);color:rgba(255,255,255,.78);border:1px solid var(--pit-bdr);border-radius:4px;transition:opacity .25s}
 #pxs[hidden]{display:none}#pxs input{width:96px;margin:0;accent-color:var(--amber);cursor:pointer}
 body:not(.playing) #pxs{opacity:.78}body.playing #pxs{opacity:.32}body.playing #pxs:hover,body.playing #pxs:focus-within{opacity:1}
 body.touch.playing #pxs{display:none}
-body:not(.playing) #fs,body:not(.playing) #fx,body:not(.playing) #snd{opacity:.78}
+body:not(.playing) #fs,body:not(.playing) #snd{opacity:.78}
 body:not(.playing) #keydbg{display:none}
-body.playing #fs,body.playing #fx,body.playing #snd{opacity:.32}
-body.playing #fs:hover,body.playing #fx:hover,body.playing #snd:hover,body.playing #fs:focus-visible,body.playing #fx:focus-visible,body.playing #snd:focus-visible{opacity:1}
+body.playing #fs,body.playing #snd{opacity:.32}
+body.playing #fs:hover,body.playing #snd:hover,body.playing #fs:focus-visible,body.playing #snd:focus-visible{opacity:1}
 
 /* ================= Touch Controls (phones & tablets: body.touch) ================= */
 html,body{overscroll-behavior:none;-webkit-text-size-adjust:100%}
@@ -448,7 +448,7 @@ body.touch.playing #touch{display:block;position:fixed;inset:0;z-index:5;pointer
 #touch .tmenu{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);display:none;gap:10px}
 #touch.over .tmenu{display:flex}#touch.over .tpad,#touch.over .tzone{display:none}
 #touch .tmenu button{min-height:52px;font-size:18px;padding:0 22px}#touch .tmenu button[hidden]{display:none}
-body.touch.playing #fs,body.touch.playing #fx,body.touch.playing #snd{display:none}
+body.touch.playing #fs,body.touch.playing #snd{display:none}
 #turn{display:none}
 @keyframes turnby{0%,80%{opacity:1}100%{opacity:0}}
 @media (orientation:portrait){body.touch.playing #turn{display:block;position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 74px);animation:turnby 6s forwards;transform:translateX(-50%) skewX(-8deg);z-index:6;background:var(--amber);color:var(--ink);font:700 13px var(--face);letter-spacing:.05em;text-transform:uppercase;padding:8px 14px;border-radius:4px;box-shadow:0 4px 12px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap}}
@@ -465,10 +465,9 @@ body.touch.playing #fs,body.touch.playing #fx,body.touch.playing #snd{display:no
   .bc-logo{width:fit-content;max-width:calc(100% - 104px);min-height:74px;display:flex;align-items:center;padding:8px 14px 8px 12px}
   h1{font-size:clamp(22px,6vw,28px)}
   .tagline{font-size:9.5px;letter-spacing:.1em}
-  body:not(.playing) #snd,body:not(.playing) #fx,body:not(.playing) #fs{top:10px;bottom:auto;right:10px;min-height:22px;padding:0 6px;font-size:9.5px;width:92px;text-align:center}
-  body:not(.playing) #fx{top:36px}
-  body:not(.playing) #fs{top:62px}
-  body:not(.playing) #pxs{top:88px;bottom:auto;right:10px;min-height:22px;padding:0 6px;font-size:9.5px;width:92px;box-sizing:border-box}
+  body:not(.playing) #snd,body:not(.playing) #fs{top:10px;bottom:auto;right:10px;min-height:22px;padding:0 6px;font-size:9.5px;width:92px;text-align:center}
+  body:not(.playing) #fs{top:36px}
+  body:not(.playing) #pxs{top:62px;bottom:auto;right:10px;min-height:22px;padding:0 6px;font-size:9.5px;width:92px;box-sizing:border-box}
   body:not(.playing) #pxs span{display:none}body:not(.playing) #pxs input{width:100%}
   .rc-card{width:100%}
   .bc-spacer{min-height:8px}

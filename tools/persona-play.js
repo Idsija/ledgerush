@@ -48,7 +48,7 @@ const CB = {
 async function run(browser, url, P) {
   const dir = path.join(OUT, P.id);
   fs.mkdirSync(dir, { recursive: true });
-  const store = Object.assign({ 'lr2-mode': P.mode || 'race', 'lr2-track': P.track || 'classic', 'lr2-cpu': P.cpu || 'normal', 'lr2-look': P.look || 'ps1' }, P.store || {});
+  const store = Object.assign({ 'lr2-mode': P.mode || 'race', 'lr2-track': P.track || 'classic', 'lr2-cpu': P.cpu || 'normal' }, P.store || {});
   if (P.theme) store['lr2-theme'] = P.theme;
   const device = { viewport: P.viewport || { width: 1366, height: 768 }, deviceScaleFactor: P.dpr || 1, hasTouch: !!P.touch, isMobile: !!P.mobile };
   if (P.reducedMotion) device.reducedMotion = 'reduce';

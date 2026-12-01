@@ -60,7 +60,7 @@ function flamesMesh(){
   }
   g.visible=false;return{group:g,layers};
 }
-// lamps are brighter than white, so they glow in the Glow look (LAMP: head lamps and brake lights)
+// lamps are brighter than white, so they stand out bright (LAMP: head lamps and brake lights)
 const LAMP=[2.2,2];
 const headLightM=new THREE.MeshBasicMaterial({color:srgb(0xfff5d4).multiplyScalar(LAMP[0])});
 const tailIdleM=lam(0xa62620),tailBrakeM=new THREE.MeshBasicMaterial({color:srgb(0xff3e2e).multiplyScalar(LAMP[1])});
@@ -266,7 +266,7 @@ function pvShot(id,slot,w,h,ang,s,thumb){
 const carThumb=(id,slot)=>PV.thumbs[id+slot]||(PV.thumbs[id+slot]=pvShot(id,slot,138,88,-.75,1,true).toDataURL());
 function pvTick(dt){ // spin the cars on the lobby cards
   const cvs=document.querySelectorAll('#slots canvas[data-k]');if(!cvs.length)return;
-  const px=look!=='clean',w=px?192:384,h=px?120:240;
+  const px=true,w=192,h=120; // small, as the picture itself is drawn
   for(const cv of cvs){
     if(cv.width!==w){cv.width=w;cv.height=h}cv.classList.toggle('px',px);
     const g=cv.getContext('2d');

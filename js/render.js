@@ -1,4 +1,4 @@
-// Ledge Rush · Drawing: syncing meshes to the simulation, tags and badges, the PS1 post filter and the frame loop.
+// Ledge Rush · Drawing: syncing meshes to the simulation, tags and badges, the pixel filter and the frame loop.
 // ================= render =================
 // the system's reduce-motion setting: no camera shake and no speed lines (the countdown bounce is already off in style.css)
 let calmView=false;try{const q=matchMedia('(prefers-reduced-motion: reduce)');calmView=q.matches;q.addEventListener('change',()=>calmView=q.matches)}catch(e){}
@@ -86,10 +86,8 @@ function drawView(dt,v,multi){
       a=ct.x*rx+ct.z*rz,b=ct.x*ux+ct.y*uy+ct.z*uz,da=Math.round(a/px)*px-a,db=Math.round(b/px)*px-b;
     shTarget.set(ct.x+rx*da+ux*db,ct.y+uy*db,ct.z+rz*da+uz*db)}
   sun.position.set(shTarget.x+sa[0],shTarget.y+sa[1]-ct.y,shTarget.z+sa[2]);sun.target.position.copy(shTarget);
-  if(GPU)rawU.value=look==='clean'?0:1;
-  if(look==='clean'){const x=VR.x*W,y=(1-VR.y-VR.h)*Hh,w=VR.w*W,h=VR.h*Hh;
-    renderer.setViewport(x,y,w,h);renderer.setScissor(x,y,w,h);renderer.setScissorTest(multi);renderer.render(scene,camera)}
-  else{const t=look==='glow'?glowRT:rt,rw=t.width,rh=t.height,x=Math.round(VR.x*rw),y=Math.round((1-VR.y-VR.h)*rh);
+  // the view is drawn small into `rt`; the pixel pass at the end of the frame blows it up (below)
+  {if(GPU)rawU.value=1;const t=rt,rw=t.width,rh=t.height,x=Math.round(VR.x*rw),y=Math.round((1-VR.y-VR.h)*rh);
     t.viewport.set(x,y,Math.round((VR.x+VR.w)*rw)-x,Math.round((1-VR.y)*rh)-y);t.scissor.copy(t.viewport);t.scissorTest=multi;
     renderer.setRenderTarget(t);renderer.render(scene,camera)}
 }
@@ -303,14 +301,14 @@ function sync(dt){
     if(multi)for(const c of cars)if(!c.mine){show(c.tag,false);show(c.warn,false);show(c.edge,false);show(c.pin,false)} // in split screen only your own car carries tags
     for(const v of views)drawView(dt,v,multi);
   }else drawView(dt,null,false);
-  if(look==='ps1'){postQuad.material=postMat;renderer.setRenderTarget(null);renderer.render(postScene,postCam)}
-  else if(look==='glow')glowDraw(state!=='lobby'&&views.length>1);
+  renderer.setRenderTarget(null);renderer.render(postScene,postCam);
   const clock=battle&&$('clock');
   if(clock){const left=Math.max(0,Math.ceil(battleWin-roundTime)),s=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
     if(clock.textContent!==s){clock.textContent=s;clock.parentElement.classList.toggle('low',left<=10)}}
 }
 const origin=new THREE.Vector3(),shTarget=new THREE.Vector3(),SUN_AT=[66,84,-41];
-// PS1 pass: draw the scene small, then blow it up with hard pixels, ordered dithering and 15-bit-style colour
+// The picture has one look. Pixel pass: draw the scene small, then blow it up with hard pixels, ordered dithering and
+// 15-bit-style colour. How small is the player's choice (the Pixels slider, PXROWS below), from chunky to fine.
 const RT=GPU?THREE.RenderTarget:THREE.WebGLRenderTarget;
 const rt=new RT(320,180,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
 // depth and stencil: the stencil keeps see-through car silhouettes off the cars' own visible pixels
@@ -342,142 +340,7 @@ const postMat=GPU?fsNodeMat({t:{value:rt.texture},res:{value:new THREE.Vector2(3
       c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));
       float d=(b4(px)-.5)/22.;c=floor(clamp(c+d,0.,1.)*28.+.5)/28.;gl_FragColor=vec4(c,1.);}`});
 const postQuad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMat);postScene.add(postQuad);
-// Glow look: the scene is drawn into a picture that keeps brightness above white, and a last pass finishes it:
-//   bloom   whatever is brighter than `thresh` (the rim of an open edge, lamps, flames, boosts) spills light, plus a
-//           faint `mist` of glow from the whole picture
-//   tilt    the top and bottom of the screen go softly out of focus, like a photo of a model (not in split screen)
-//   grade   warm highlights and cool shadows (`warm`), a little more contrast (`curve`) and colour (`sat`)
-//   vig     darker corners; lift: a touch more exposure, to make up for the contrast curve
-// Tone mapping is the same ACES curve the Clean look uses. It needs WebGL 2 with float render targets; where a
-// device has none the look is not offered. Numbers in GLOW.
-const GLOW={bloom:.5,thresh:.95,knee:.7,mist:.045,tilt:.8,vig:.1,warm:.06,sat:1.08,curve:.1,lift:1.05,
-  grain:.012,  // film grain, strongest in the mid tones and none in black or white; it also hides banding
-  speedVig:.12,// the vignette tightens by this much at top speed
-  haze:.07,    // the far part of the picture (its top) is lifted toward the colour of the horizon
-  drops:.9,    // rain on the lens when it rains: how much each drop bends the picture (0: none)
-  ao:2.4,      // shade where things meet: under and beside the cars, along rails and barriers, at the foot of cliffs, rocks and
-  aoR:3};      // tufts. It is worked out from how far every pixel is from the eye, within aoR metres (not in split screen)
-const glowOK=GPU||renderer.capabilities.isWebGL2&&renderer.extensions.has('EXT_color_buffer_float');
-const glowRT=glowOK?new RT(4,4,{type:THREE.HalfFloatType,stencilBuffer:true,samples:4}):null;
-// the picture also keeps how far each pixel is from the eye (the shade above reads it)
-if(glowOK){glowRT.depthTexture=new THREE.DepthTexture(4,4);glowRT.depthTexture.format=THREE.DepthStencilFormat;glowRT.depthTexture.type=THREE.UnsignedInt248Type}
-const glowBuf=()=>new RT(4,4,{type:THREE.HalfFloatType,depthBuffer:false});
-const gQ=glowOK?[glowBuf(),glowBuf()]:null,gE=glowOK?[glowBuf(),glowBuf()]:null; // a quarter and an eighth of the picture, two each for the blur
-const FSV='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
-const fsMat=(uniforms,frag,nodes)=>GPU?fsNodeMat(uniforms,nodes):new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,vertexShader:FSV,fragmentShader:frag});
-// the last pass of the Glow look on the WebGPU engine: the same steps as the classic shader below, as nodes
-function glowNodes(n,S){return S.Fn(()=>{
-  const v=S.uv(),fc=S.screenCoordinate.xy,LW=S.vec3(.299,.587,.114),hash=p=>S.fract(S.sin(p.dot(S.vec2(12.9898,78.233))).mul(43758.5453));
-  const T=uv=>n.t.sample(uv.flipY()).level(0).rgb,Z=uv=>n.dep.sample(uv.flipY()).level(0).x;
-  // rain on the lens
-  const o=S.vec2(0).toVar();
-  for(let k=0;k<2;k++){const sc=k?11:7,g=v.mul(S.vec2(sc*1.78,sc)),id=g.floor(),r=hash(id.add(k*7)),ph=S.fract(n.time.mul(r.mul(.1).add(.12)).add(r));
-    const d=S.fract(g).sub(S.vec2(hash(id.add(3.1)).mul(.5).add(.25),ph.mul(-.5).add(.75))),rad=hash(id.add(9.7)).mul(.14).add(.16);
-    o.addAssign(d.mul(S.smoothstep(rad.mul(.4),rad,d.length()).oneMinus().mul(S.smoothstep(.75,1,ph).oneMinus()).mul(S.step(r,.3)).mul(n.drops).div(sc)))}
-  const w=v.sub(o).toVar(),c=T(w).toVar();
-  // tilt: the top and bottom go softly out of focus
-  const f=n.tilt.mul(S.smoothstep(.7,1,v.y).add(S.smoothstep(0,.18,v.y).oneMinus().mul(.7))).toVar();
-  S.If(f.greaterThan(.01),()=>{const r=n.px.mul(f).mul(3.2);
-    c.assign(c.mul(2).add(T(v.add(r.mul(S.vec2(1,0))))).add(T(v.add(r.mul(S.vec2(-1,0))))).add(T(v.add(r.mul(S.vec2(.5,.866))))).add(T(v.add(r.mul(S.vec2(-.5,.866))))).add(T(v.add(r.mul(S.vec2(.5,-.866))))).add(T(v.add(r.mul(S.vec2(-.5,-.866))))).div(8))});
-  // shade where things meet, from how far every pixel is from the eye
-  S.If(n.ao.greaterThan(0),()=>{
-    const eye=uv=>{const d=n.cam.x.mul(n.cam.y).div(n.cam.y.sub(Z(uv).mul(n.cam.y.sub(n.cam.x))));return S.vec3(uv.mul(2).sub(1).mul(n.cam.zw).mul(d),d.negate())};
-    S.If(Z(w).lessThan(.99999),()=>{
-      const P=eye(w).toVar(),r=eye(w.add(S.vec2(n.px.x,0))).toVar(),l=eye(w.sub(S.vec2(n.px.x,0))).toVar(),u=eye(w.add(S.vec2(0,n.px.y))).toVar(),d=eye(w.sub(S.vec2(0,n.px.y))).toVar();
-      const dx=S.select(r.z.sub(P.z).abs().lessThan(P.z.sub(l.z).abs()),r.sub(P),P.sub(l)),dy=S.select(u.z.sub(P.z).abs().lessThan(P.z.sub(d.z).abs()),u.sub(P),P.sub(d)),N=dx.cross(dy).normalize().toVar();
-      const a0=S.fract(S.fract(fc.dot(S.vec2(.06711056,.00583715))).mul(52.9829189)).mul(6.2831853).toVar(),rad=n.aoR.div(P.z.negate().mul(2).mul(n.cam.zw)).toVar(),occ=S.float(0).toVar();
-      for(let i=0;i<10;i++){const a=a0.add(i*2.39996),V=eye(w.add(S.vec2(S.cos(a),S.sin(a)).mul(rad).mul(Math.sqrt((i+.5)/10)))).sub(P).toVar(),vv=V.dot(V).toVar();
-        occ.addAssign(S.max(0,V.dot(N).sub(vv.sqrt().mul(.06)).sub(.03)).div(vv.add(.12)).mul(S.step(vv,n.aoR.mul(n.aoR))))}
-      c.mulAssign(occ.mul(n.ao).mul(.22).oneMinus().clamp(.25,1))})});
-  c.addAssign(n.b1.sample(v.flipY()).level(0).rgb.add(n.b2.sample(v.flipY()).level(0).rgb).mul(n.bloom));
-  c.assign(S.sRGBTransferOETF(S.acesFilmicToneMapping(c,n.ex)));
-  const l=c.dot(LW);
-  c.addAssign(S.vec3(1,.3,-.7).mul(S.smoothstep(.45,1,l)).add(S.vec3(-.6,0,.9).mul(S.smoothstep(0,.5,l).oneMinus())).mul(n.warm));
-  c.assign(c.clamp());c.assign(S.mix(c,n.hazeC,n.haze.mul(S.smoothstep(.55,1,v.y))));c.assign(S.mix(c,c.mul(c).mul(c.mul(-2).add(3)),n.curve));
-  c.assign(S.mix(S.vec3(c.dot(LW)),c,n.sat));
-  c.mulAssign(n.vig.mul(S.smoothstep(.35,.95,v.sub(.5).mul(S.vec2(1.1,1)).length().mul(1.25))).oneMinus());
-  c.addAssign(hash(fc.add(S.fract(n.time).mul(61))).sub(.5).mul(n.grain).mul(c.dot(LW).mul(2).sub(1).abs().oneMinus()));
-  c.addAssign(hash(fc).sub(.5).div(255));
-  return S.vec4(c,1)})()}
-const brightMat=fsMat({t:{value:null},px:{value:new THREE.Vector2()},thresh:{value:GLOW.thresh},knee:{value:GLOW.knee},mist:{value:GLOW.mist}},
-  `uniform sampler2D t;uniform vec2 px;uniform float thresh,knee,mist;varying vec2 v;
-   void main(){vec3 c=texture2D(t,v+px*vec2(-1.,-1.)).rgb+texture2D(t,v+px*vec2(1.,-1.)).rgb+texture2D(t,v+px*vec2(-1.,1.)).rgb+texture2D(t,v+px*vec2(1.,1.)).rgb;
-     c=min(c*.25,vec3(8.));float l=dot(c,vec3(.2126,.7152,.0722));gl_FragColor=vec4(c*(mist+smoothstep(thresh,thresh+knee,l)),1.);}`,
-  (n,S)=>{const v=S.uv(),s=(x,y)=>n.t.sample(v.add(n.px.mul(S.vec2(x,y))).flipY()).level(0).rgb,c=S.min(s(-1,-1).add(s(1,-1)).add(s(-1,1)).add(s(1,1)).mul(.25),S.vec3(8)).toVar();
-    return S.vec4(c.mul(n.mist.add(S.smoothstep(n.thresh,n.thresh.add(n.knee),c.dot(S.vec3(.2126,.7152,.0722))))),1)});
-const blurMat=fsMat({t:{value:null},d:{value:new THREE.Vector2()}},
-  `uniform sampler2D t;uniform vec2 d;varying vec2 v;
-   void main(){gl_FragColor=vec4(texture2D(t,v).rgb*.227027+(texture2D(t,v+d*1.384615).rgb+texture2D(t,v-d*1.384615).rgb)*.316216+(texture2D(t,v+d*3.230769).rgb+texture2D(t,v-d*3.230769).rgb)*.070270,1.);}`,
-  (n,S)=>{const v=S.uv(),s=k=>n.t.sample(v.add(n.d.mul(k)).flipY()).level(0).rgb;
-    return S.vec4(s(0).mul(.227027).add(s(1.384615).add(s(-1.384615)).mul(.316216)).add(s(3.230769).add(s(-3.230769)).mul(.07027)),1)});
-const copyMat=fsMat({t:{value:null}},'uniform sampler2D t;varying vec2 v;void main(){gl_FragColor=vec4(texture2D(t,v).rgb,1.);}',(n,S)=>S.vec4(n.t.sample(S.uv().flipY()).level(0).rgb,1));
-const glowMat=fsMat({t:{value:null},b1:{value:null},b2:{value:null},px:{value:new THREE.Vector2()},ex:{value:1},bloom:{value:GLOW.bloom},tilt:{value:GLOW.tilt},
-    vig:{value:GLOW.vig},warm:{value:GLOW.warm},sat:{value:GLOW.sat},curve:{value:GLOW.curve},
-    time:{value:0},grain:{value:GLOW.grain},haze:{value:0},hazeC:{value:new THREE.Color()},drops:{value:0},
-    dep:{value:null},ao:{value:0},cam:{value:new THREE.Vector4()},aoR:{value:GLOW.aoR}},
-  `uniform sampler2D t,b1,b2;uniform vec2 px;uniform float ex,bloom,tilt,vig,warm,sat,curve,time,grain,haze,drops,ao,aoR;uniform vec3 hazeC;uniform sampler2D dep;uniform vec4 cam;varying vec2 v;
-   // where a pixel is, seen from the eye (cam: near, far, and the tangent of half the lens across and up)
-   vec3 eyeAt(vec2 uv){float z=texture2D(dep,uv).x*2.-1.,d=2.*cam.x*cam.y/(cam.y+cam.x-z*(cam.y-cam.x));return vec3((uv*2.-1.)*cam.zw*d,-d);}
-   float shade(vec2 uv){
-     float z0=texture2D(dep,uv).x;if(z0>.99999)return 1.;
-     vec3 P=eyeAt(uv),r=eyeAt(uv+vec2(px.x,0.)),l=eyeAt(uv-vec2(px.x,0.)),u=eyeAt(uv+vec2(0.,px.y)),d=eyeAt(uv-vec2(0.,px.y));
-     vec3 dx=abs(r.z-P.z)<abs(P.z-l.z)?r-P:P-l,dy=abs(u.z-P.z)<abs(P.z-d.z)?u-P:P-d,N=normalize(cross(dx,dy));
-     float occ=0.,a0=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2831853;
-     vec2 rad=aoR/(2.*-P.z*cam.zw);
-     for(int i=0;i<10;i++){float fi=(float(i)+.5)/10.,a=a0+float(i)*2.39996;
-       vec3 V=eyeAt(uv+vec2(cos(a),sin(a))*rad*sqrt(fi))-P;float vv=dot(V,V);
-       occ+=max(0.,dot(V,N)-.06*sqrt(vv)-.03)/(vv+.12)*step(vv,aoR*aoR);}
-     return clamp(1.-occ*ao*.22,.25,1.);}
-   float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-   // rain on the lens: a few drops in a loose grid, each born, running down a little and drying; inside one the picture is bent
-   vec2 lens(vec2 uv){vec2 o=vec2(0.);for(int k=0;k<2;k++){float sc=k==0?7.:11.;vec2 g=uv*vec2(sc*1.78,sc),id=floor(g);float r=hash(id+float(k)*7.),ph=fract(time*(.12+.1*r)+r);
-       if(r>.3)continue;vec2 c=vec2(.25+.5*hash(id+3.1),.75-.5*ph),d=fract(g)-c;float rad=.16+.14*hash(id+9.7),a=smoothstep(rad,rad*.4,length(d))*smoothstep(1.,.75,ph);
-       o+=d*a*drops/sc;}return o;}
-   vec3 rrt(vec3 c){return(c*(c+.0245786)-.000090537)/(c*(.983729*c+.432951)+.238081);}
-   vec3 aces(vec3 c){
-     mat3 M1=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777);
-     mat3 M2=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
-     return clamp(M2*rrt(M1*(c*(ex/.6))),0.,1.);
-   }
-   void main(){
-     vec2 w=drops>0.?v-lens(v):v;
-     vec3 c=texture2D(t,w).rgb;
-     float f=tilt*(smoothstep(.7,1.,v.y)+.7*smoothstep(.18,0.,v.y));
-     if(f>.01){vec2 r=px*f*3.2;
-       c=(c*2.+texture2D(t,v+r*vec2(1.,0.)).rgb+texture2D(t,v+r*vec2(-1.,0.)).rgb+texture2D(t,v+r*vec2(.5,.866)).rgb+texture2D(t,v+r*vec2(-.5,.866)).rgb
-         +texture2D(t,v+r*vec2(.5,-.866)).rgb+texture2D(t,v+r*vec2(-.5,-.866)).rgb)/8.;}
-     if(ao>0.)c*=shade(w);
-     c+=(texture2D(b1,v).rgb+texture2D(b2,v).rgb)*bloom;
-     c=aces(c);c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));
-     float l=dot(c,vec3(.299,.587,.114));
-     c+=warm*(vec3(1.,.3,-.7)*smoothstep(.45,1.,l)+vec3(-.6,0.,.9)*(1.-smoothstep(0.,.5,l)));
-     c=clamp(c,0.,1.);c=mix(c,hazeC,haze*smoothstep(.55,1.,v.y));c=mix(c,c*c*(3.-2.*c),curve);
-     c=mix(vec3(dot(c,vec3(.299,.587,.114))),c,sat);
-     vec2 q=(v-.5)*vec2(1.1,1.);c*=1.-vig*smoothstep(.35,.95,length(q)*1.25);
-     float lum=dot(c,vec3(.299,.587,.114));c+=(hash(gl_FragCoord.xy+fract(time)*61.)-.5)*grain*(1.-abs(2.*lum-1.));
-     c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
-     gl_FragColor=vec4(c,1.);}`,glowNodes);
-function glowPass(mat,target){postQuad.material=mat;renderer.setRenderTarget(target);renderer.render(postScene,postCam)}
-function glowDraw(multi){
-  brightMat.uniforms.t.value=glowRT.texture;glowPass(brightMat,gQ[0]);
-  for(const[B,k]of[[gQ,1],[gE,1]]){
-    if(B===gE){copyMat.uniforms.t.value=gQ[0].texture;glowPass(copyMat,gE[0])}
-    blurMat.uniforms.t.value=B[0].texture;blurMat.uniforms.d.value.set(k/B[0].width,0);glowPass(blurMat,B[1]);
-    blurMat.uniforms.t.value=B[1].texture;blurMat.uniforms.d.value.set(0,k/B[0].height);glowPass(blurMat,B[0]);
-  }
-  const u=glowMat.uniforms;u.t.value=glowRT.texture;u.b1.value=gQ[0].texture;u.b2.value=gE[0].texture;u.ex.value=renderer.toneMappingExposure*GLOW.lift;u.tilt.value=multi||LITE?0:GLOW.tilt;u.grain.value=LITE?0:GLOW.grain;
-  // the additions: grain that moves (still with reduced motion), a vignette that tightens with the leader's speed on a
-  // shared view, the far haze in the colour of the horizon, and drops on the lens when it rains
-  {const racing=state==='race'&&!multi&&typeof leader!=='undefined'&&leader&&!calmView,sp=racing?clamp(Math.hypot(leader.vx,leader.vz)/46-.55,0,.45)/.45:0;
-    u.time.value=calmView?0:performance.now()*.001%1000;u.vig.value=GLOW.vig+GLOW.speedVig*sp;u.haze.value=multi?0:GLOW.haze;u.hazeC.value.copy(scene.fog.color);
-    u.drops.value=TH.rain&&!calmView&&state!=='lobby'?GLOW.drops:0;
-    u.dep.value=glowRT.depthTexture;u.ao.value=multi||LITE?0:GLOW.ao;u.cam.value.set(camera.near,camera.far,Math.tan(HALF_FOV)*camera.aspect,Math.tan(HALF_FOV))}
-  renderer.setScissorTest(false);glowPass(glowMat,null);
-}
-const LOOKS=glowOK?['clean','glow','ps1']:['clean','ps1'],LOOKNAME={ps1:'Look: PS1',clean:'Look: Clean',glow:'Look: Glow'};
-// with no choice saved, a computer starts in the Glow look and a phone or tablet in the lighter Clean one
-let look=store.get('lr2-look',glowOK&&!(typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches)?'glow':'clean');if(!LOOKS.includes(look))look='clean';
-// PS1 pixel size: how many rows of pixels the small picture has (the slider next to the Look button).
+// Pixels setting: how many rows of pixels the small picture has (the Pixels slider in the corner).
 // 180 is the chunkiest; the old fixed look was 300 rows on most screens. A window shorter than the setting
 // simply draws at its own height, so it never gets blown up from more rows than it has.
 const PXROWS={min:180,max:720,step:20,def:360};
@@ -488,13 +351,8 @@ function resize(){
   renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   const h=Math.max(1,Math.min(pxRows,Math.round(innerHeight))),w=Math.max(1,Math.round(h*camera.aspect));
   rt.setSize(w,h);postMat.uniforms.res.value.set(w,h);
-  if(glowOK){const b=renderer.getDrawingBufferSize(new THREE.Vector2()),W=Math.max(8,b.x),H=Math.max(8,b.y);
-    glowRT.setSize(W,H);for(const q of gQ)q.setSize(W>>2,H>>2);for(const q of gE)q.setSize(W>>3,H>>3);
-    brightMat.uniforms.px.value.set(1/W,1/H);glowMat.uniforms.px.value.set(1/W,1/H)}
-  $('fx').textContent=LOOKNAME[look];$('stage').classList.toggle('px',look==='ps1');
-  const ps=$('pxs');ps.hidden=look!=='ps1';const r=$('pxr');if(+r.value!==pxRows)r.value=pxRows;
+  const r=$('pxr');if(+r.value!==pxRows)r.value=pxRows;
 }
-$('fx').onclick=()=>{look=LOOKS[(LOOKS.indexOf(look)+1)%LOOKS.length];store.set('lr2-look',look);resize()};
 {const r=$('pxr');r.min=PXROWS.min;r.max=PXROWS.max;r.step=PXROWS.step;r.value=pxRows;
   r.oninput=()=>setPxRows(+r.value);r.onchange=()=>r.blur()} // let go: the keyboard goes back to the cars
 addEventListener('resize',resize);resize();
