@@ -2365,8 +2365,9 @@ test.describe('browser', { skip }, () => {
   test('CPU drivers that are out use the Airstrike, and nobody gets one in practice or a timed battle', async () => {
     const run = async (mode, store) => {
       const page = await race('switchback', [0, 1, 2, 3], mode, { 'lr2-cpu': 'hard', ...store });
+      // two and a half minutes, with a rematch when a match is over: one short match can go by without a bomb falling
       const r = await page.evaluate(() => { let bombs = 0, seen = 0, t = 0;
-        for (; t < 60 && state !== 'matchover'; t += 1 / 60) { __game.sim(1 / 60); for (const c of cars) if (c.strike) { seen++; if (c.strike.bomb && c.strike.bomb.t <= 1 / 60 + 1e-6) bombs++; } }
+        for (; t < 150; t += 1 / 60) { if (state === 'matchover') startMatch(true); __game.sim(1 / 60); for (const c of cars) if (c.strike) { seen++; if (c.strike.bomb && c.strike.bomb.t <= 1 / 60 + 1e-6) bombs++; } }
         return { bombs, seen }; });
       assert.deepEqual(page.errors, []); await page.close(); return r;
     };
