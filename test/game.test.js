@@ -1022,7 +1022,7 @@ test.describe('browser', { skip }, () => {
           trackMode = t; rollTrack(); setTheme(scn + '/day/clear');
           // nowhere on the road, out to its edges, does the ground come up through the surface
           let worst = 1e9; for (let i = 0; i < N; i += 2) for (const o of [-.95, -.5, 0, .5, .95]) worst = Math.min(worst, PY[i] - hillY(PX[i] + NX[i] * HW[i] * o, PZ[i] + NZ[i] * HW[i] * o));
-          if (worst < .1) out.over.push(scn + ' ' + t + ' ' + worst.toFixed(2)); // the land is laid 0.6 m under the road; on a random track it comes as near as 0.2 in places (seed 68)
+          if (worst < .1) out.over.push(scn + ' ' + t + ' ' + worst.toFixed(2) + ' seed ' + trackSeed); // the land is laid 0.6 m under the road; on a random track it comes as near as 0.2 in places (seed 68)
           // 2 m out from the edge: under the rough ground of a land edge the land is about level with the road. 2 m
           // past a drop (the edge of the road where it is open, the far side of the rough ground of a shore) it is
           // always a step down, and a full drop (or the sea) along most of it: the cliff tapers where such a

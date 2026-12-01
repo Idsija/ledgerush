@@ -345,7 +345,7 @@ const GLOW={bloom:.5,thresh:.95,knee:.7,mist:.045,tilt:.8,vig:.1,warm:.06,sat:1.
   ao:2.4,      // shade where things meet: under and beside the cars, along rails and barriers, at the foot of cliffs, rocks and
   aoR:3};      // tufts. It is worked out from how far every pixel is from the eye, within aoR metres (not in split screen)
 const glowOK=renderer.capabilities.isWebGL2&&renderer.extensions.has('EXT_color_buffer_float');
-const glowRT=glowOK?Object.assign(new THREE.WebGLMultisampleRenderTarget(4,4,{type:THREE.HalfFloatType,stencilBuffer:true}),{samples:4}):null;
+const glowRT=glowOK?new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,stencilBuffer:true,samples:4}):null;
 // the picture also keeps how far each pixel is from the eye (the shade above reads it)
 if(glowOK){glowRT.depthTexture=new THREE.DepthTexture(4,4);glowRT.depthTexture.format=THREE.DepthStencilFormat;glowRT.depthTexture.type=THREE.UnsignedInt248Type}
 const glowBuf=()=>new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false});

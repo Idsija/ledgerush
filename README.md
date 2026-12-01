@@ -8,7 +8,7 @@ It plays on one shared screen, and other devices on the same network can join th
 
 ## Play
 
-Open `index.html` in a modern browser (Chrome, Edge or Firefox). It loads `style.css` and the scripts in `js/` next to it, so keep the folder together. It also loads Three.js r128 from cdnjs, so you need an internet connection. That is enough for play on one screen. For network play, run the game's own server (see [Network play](#network-play)):
+Open `index.html` in a modern browser (Chrome, Edge or Firefox). It loads `style.css` and the scripts in `js/` next to it, so keep the folder together. Three.js is one of those scripts (`js/three.js`), so the game needs no internet connection. That is enough for play on one screen. For network play, run the game's own server (see [Network play](#network-play)):
 
 ```sh
 npm install
@@ -272,6 +272,8 @@ The **Track** button cycles through seven hand-made tracks and Random. Every tra
 
 **Cabins as one mesh.** A cabin is one mesh coloured by vertex plus one for its two windows (`bakeMeshes` in `js/scene.js`), which takes about 14 draws per cabin out of a frame; loose stones no longer cast a shadow of their own.
 
+**Three.js r187.** The game runs on the current Three.js with WebGL. A short block keeps what the game's numbers were tuned on: its own colour handling (`THREE.ColorManagement.enabled=false` in `js/core.js`), lamps a factor pi brighter and spot lamps that fade evenly to their range (patched in `js/scene.js` next to `LIGHT`), and see-through two-sided surfaces drawn once.
+
 **Open land.** A race has no rails and no banks of rock. Where the track has land beside it (a `l` side) or had a wall (a `w` side), a car can drive off the road and on over the ground itself, which is the land as it is drawn (`OPEN` in `js/scene.js`, `landY`, `landUnder`). On the land a car keeps half its top speed, so leaving the road never pays, and it lies the way the ground does. A slope steeper than about 37 degrees stops it like a wall, trees, rocks, crags and cabins stop it and dent it, and a cactus or a bush bursts. What ends a round for a car is unchanged: being left behind off the screen first of all, and falling. A drop of more than a metre is a fall, so a cliff, the side of a bridge or of a raised road, and water all put a car out. A car that reaches another stretch of road over the land is on that stretch from then on, as after a drop. Battle arenas keep their walls. Where the rest of this text speaks of a rail, a wall or a bank of rock beside the road, that now holds for battle arenas only; the start fence is still there for the first seconds of a knockout round.
 
 - **Land.** Along the road lies a strip of rough ground 12 m wide (`VERGE`), in the colour of the bare earth of the look. A car keeps four fifths of its top speed there and has less grip (`FEEL.rough`, `FEEL.roughGrip`), and its wheels kick up dust. The strip ends at a low bank of rock that holds a car like a wall.
@@ -431,7 +433,7 @@ The lobby's CPU button sets the level for every CPU car (`lr2-cpu` in localStora
 
 ## Code layout
 
-There is no build step. `index.html` holds the page markup and loads `style.css`, Three.js r128 from cdnjs, and then the files in `js/` as plain scripts, in this order:
+There is no build step. `index.html` holds the page markup and loads `style.css`, Three.js (`js/three.js`: r187 from npm, built into one plain script by `npm run three` and committed, because Three.js itself ships only as modules now), and then the files in `js/` as plain scripts, in this order:
 
 | File | What is in it |
 |---|---|

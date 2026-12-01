@@ -5,10 +5,10 @@
 // so antialiasing is on only below that. The Glow look leaves out its tilt blur, grain and contact shade when lite
 // (js/render.js).
 const LITE=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,QUALITY={shadow:[2048,1024],smoothBelow:2};
-const renderer=new THREE.WebGLRenderer({antialias:(window.devicePixelRatio||1)<QUALITY.smoothBelow});
+const renderer=new THREE.WebGLRenderer({antialias:(window.devicePixelRatio||1)<QUALITY.smoothBelow,stencil:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.96;
 $('stage').appendChild(renderer.domElement);
 const srgb=c=>new THREE.Color(c).convertSRGBToLinear();
@@ -30,13 +30,16 @@ sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;scene.add(sun,sun.target);
 const LIGHT={flat:.8,band:[-.08,.42],gain:.8};
 {const C=THREE.ShaderChunk,f=n=>n.toFixed(3);
   C.common+=`\nfloat sunBand(float d){return mix(clamp(d,0.,1.),smoothstep(${f(LIGHT.band[0])},${f(LIGHT.band[1])},d)*${f(LIGHT.gain)},${f(LIGHT.flat)});}\n`;
-  C.lights_lambert_vertex=C.lights_lambert_vertex.split('saturate( dotNL )').join('sunBand( dotNL )');
-  C.lights_phong_pars_fragment=C.lights_phong_pars_fragment.replace('float dotNL = saturate( dot( geometry.normal, directLight.direction ) );','float dotNL = sunBand( dot( geometry.normal, directLight.direction ) );')}
+  // a spot lamp fades evenly out to its range, as the game's lamps were tuned (three's own falls off with the square of the distance)
+  C.lights_pars_begin=C.lights_pars_begin.replace('float distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );','if ( cutoffDistance > 0.0 && decayExponent > 0.0 ) return pow( saturate( - lightDistance / cutoffDistance + 1.0 ), decayExponent );\n\tfloat distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );');
+  // three's lamps are a factor pi dimmer than in the version the game's numbers were tuned on: put it back
+  for(const k of['lights_lambert_pars_fragment','lights_phong_pars_fragment'])C[k]=C[k].split('BRDF_Lambert(').join('PI * BRDF_Lambert(').split('BRDF_BlinnPhong(').join('PI * BRDF_BlinnPhong(')
+    .replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );','float dotNL = sunBand( dot( geometryNormal, directLight.direction ) );')}
 const rimLight=new THREE.DirectionalLight(srgb(0xb4d6f4),.36);rimLight.position.set(-90,50,-70);scene.add(rimLight);
 function canvasTex(size,draw,nearest,isLinear){
   const cv=document.createElement('canvas');cv.width=cv.height=size;draw(cv.getContext('2d'),size);
   const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;
-  if(!isLinear)t.encoding=THREE.sRGBEncoding;
+  if(!isLinear)t.colorSpace=THREE.SRGBColorSpace;
   if(nearest){t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapNearestFilter}
   return t;
 }
@@ -630,7 +633,7 @@ function shapeGround(T){
       for(let j=Math.max(0,cj-reach);j<=Math.min(GROUND_SEG,cj+reach);j++)for(let k=Math.max(0,ci-reach);k<=Math.min(GROUND_SEG,ci+reach);k++){
         const gx=(k/GROUND_SEG-.5)*GROUND_SIZE-T.px[i],gz=(j/GROUND_SEG-.5)*GROUND_SIZE-T.pz[i],d=Math.hypot(gx,gz);
         const cap=T.py[i]-CLEAR_Y+Math.max(0,d-T.hw[i]-CLEAR_R-cell)*CLEAR_K;if(cap<clearCap[j*W+k])clearCap[j*W+k]=cap;
-        if(d<T.hw[i]+cell&&low[i]<top[j*W+k])top[j*W+k]=low[i]; // no land lifted to one stretch may come up through another (the road under a bridge, the foot of a ramp)
+        if(d<T.hw[i]+cell*1.45&&low[i]<top[j*W+k])top[j*W+k]=low[i]; // no land lifted to one stretch may come up through another (the road under a bridge, the foot of a ramp)
         // which stretch a spot belongs to: the nearest one, counting the rough ground of a shore as part of its road,
         // so the ground just past its far edge is this stretch's drop and not the land of another one beyond
         if(!br){const de=d-((gx*T.nx[i]+gz*T.nz[i]<0?el[i]:er[i])===3?VERGE:0);if(de<eff[j*W+k]){eff[j*W+k]=de;near[j*W+k]=d;who[j*W+k]=i}}}}
@@ -714,7 +717,7 @@ function paintGround(shore,valley,mid,hill){
 // rings: how many per metre of depth, how fast they run, how deep they still show, how much of each ring is drawn;
 // ice: how deep the solid plates reach, how large a plate is, how much of the open water carries loose ones.
 const SEA={above:3,span:12,tints:[0x63c7bd,0x2f9cc4,0x1a5f93],at:[1.4,6],bed:.62,foam:.22,rings:[1.5,.3,2.6,.26],ice:[2.6,13,.34]};
-const depthTex=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2),GROUND_SEG+1,GROUND_SEG+1,THREE.LuminanceFormat);
+const depthTex=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2),GROUND_SEG+1,GROUND_SEG+1,THREE.RedFormat);
 depthTex.magFilter=depthTex.minFilter=THREE.LinearFilter;depthTex.needsUpdate=true;
 const seaU={uSeaD:{value:depthTex},uSeaN:{value:detailTex.ice},uSeaT:{value:0},uSeaIce:{value:0},uSeaBed:{value:new THREE.Color()},
   uSeaA:{value:srgb(SEA.tints[1])},uSeaB:{value:srgb(SEA.tints[2])}};
@@ -752,7 +755,7 @@ water.rotation.x=-Math.PI/2;water.position.y=WATER_Y;water.receiveShadow=true;sc
 const GRASS={size:104,step:[.42,.6],tall:.6,wide:.42,wind:.16,foot:.56,tip:1.02,px:512,clear:1.2,hi:[-40,220]};
 const grassH=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2*4),GROUND_SEG+1,GROUND_SEG+1,THREE.RGBAFormat),
   grassC=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2*4),GROUND_SEG+1,GROUND_SEG+1,THREE.RGBAFormat),
-  grassM=new THREE.DataTexture(new Uint8Array(GRASS.px**2).fill(255),GRASS.px,GRASS.px,THREE.LuminanceFormat);
+  grassM=new THREE.DataTexture(new Uint8Array(GRASS.px**2).fill(255),GRASS.px,GRASS.px,THREE.RedFormat);
 grassC.magFilter=grassC.minFilter=grassM.magFilter=grassM.minFilter=THREE.LinearFilter;
 for(const t of[grassH,grassC,grassM])t.needsUpdate=true;
 // A car pressing through the grass lays it flat, and it stands up again. PRESS is a small picture of how tall the
@@ -760,7 +763,7 @@ for(const t of[grassH,grassC,grassM])t.needsUpdate=true;
 // smaller than one repeat and the marks fade. r: how wide a wheel presses (metres), press: how tall the grass is left
 // (a share), back: the seconds it takes to stand up, every: how often the picture is refreshed (seconds).
 const PRESS={px:256,span:128,r:.8,press:.12,back:16,every:.2};
-const grassT=new THREE.DataTexture(new Uint8Array(PRESS.px**2).fill(255),PRESS.px,PRESS.px,THREE.LuminanceFormat);
+const grassT=new THREE.DataTexture(new Uint8Array(PRESS.px**2).fill(255),PRESS.px,PRESS.px,THREE.RedFormat);
 grassT.magFilter=grassT.minFilter=THREE.LinearFilter;grassT.wrapS=grassT.wrapT=THREE.RepeatWrapping;grassT.needsUpdate=true;
 let tracksWait=0,tracksLow=false;
 function grassPress(x,z){const P=PRESS.px,d=grassT.image.data,k=P/PRESS.span,cx=x*k,cz=z*k,R=PRESS.r*k,v=Math.round(PRESS.press*255);

@@ -1,5 +1,5 @@
 // Shared set-up for the browser checks: starts server.js on a free port, opens headless Chromium
-// and serves three.js r128 from npm in place of cdnjs, so the checks run offline.
+// and blocks everything on the internet, so the checks run offline (three.js is js/three.js, served with the game).
 // Playwright is not a dependency of the game. When it is missing the browser checks are skipped:
 //   npm i --no-save playwright && npx playwright install chromium
 const { spawn } = require('child_process');
@@ -11,7 +11,6 @@ const ROOT = path.join(__dirname, '..');
 let playwright = null;
 try { playwright = require('playwright'); } catch (e) { /* skipped below */ }
 
-const THREE_JS = fs.readFileSync(require.resolve('three/build/three.min.js'));
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -51,7 +50,6 @@ async function openGame(browser, url, { store = {}, seed = 12345, live = false, 
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   await page.route('**/*', route => {
     const u = route.request().url();
-    if (/three(\.min)?\.js$/.test(u)) return route.fulfill({ body: THREE_JS, contentType: 'application/javascript' });
     if (u.startsWith('file:') || u.startsWith('http://127.0.0.1')) return route.continue();
     return route.abort(); // web fonts and anything else on the internet
   });
