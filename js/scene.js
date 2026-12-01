@@ -720,7 +720,24 @@ const grassH=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2*4),GROUND_SE
   grassM=new THREE.DataTexture(new Uint8Array(GRASS.px**2).fill(255),GRASS.px,GRASS.px,THREE.LuminanceFormat);
 grassC.magFilter=grassC.minFilter=grassM.magFilter=grassM.minFilter=THREE.LinearFilter;
 for(const t of[grassH,grassC,grassM])t.needsUpdate=true;
-const grassU={uGH:{value:grassH},uGC:{value:grassC},uGM:{value:grassM},uGP:{value:new THREE.Vector4()},uGW:{value:new THREE.Vector4(0,0,-999,0)}};
+// A car pressing through the grass lays it flat, and it stands up again. PRESS is a small picture of how tall the
+// grass may stand, px points across span metres; it repeats over the land, which never shows because the field is
+// smaller than one repeat and the marks fade. r: how wide a wheel presses (metres), press: how tall the grass is left
+// (a share), back: the seconds it takes to stand up, every: how often the picture is refreshed (seconds).
+const PRESS={px:256,span:128,r:.8,press:.12,back:16,every:.2};
+const grassT=new THREE.DataTexture(new Uint8Array(PRESS.px**2).fill(255),PRESS.px,PRESS.px,THREE.LuminanceFormat);
+grassT.magFilter=grassT.minFilter=THREE.LinearFilter;grassT.wrapS=grassT.wrapT=THREE.RepeatWrapping;grassT.needsUpdate=true;
+let tracksWait=0,tracksLow=false;
+function grassPress(x,z){const P=PRESS.px,d=grassT.image.data,k=P/PRESS.span,cx=x*k,cz=z*k,R=PRESS.r*k,v=Math.round(PRESS.press*255);
+  for(let j=Math.floor(cz-R);j<=Math.ceil(cz+R);j++)for(let i=Math.floor(cx-R);i<=Math.ceil(cx+R);i++){const q=Math.hypot(i+.5-cx,j+.5-cz)/R;if(q>1.3)continue;
+    const n=((j%P)+P)%P*P+((i%P)+P)%P,w=Math.round(v+(255-v)*clamp((q-.6)/.7,0,1));if(w<d[n])d[n]=w}
+  tracksLow=true;grassT.needsUpdate=true}
+function grassRise(dt){if(!tracksLow)return;tracksWait+=dt;if(tracksWait<PRESS.every)return;
+  const d=grassT.image.data,up=Math.max(1,Math.round(255*tracksWait/PRESS.back));let low=false;tracksWait=0;
+  for(let n=0;n<d.length;n++)if(d[n]<255){d[n]=Math.min(255,d[n]+up);low=low||d[n]<255}
+  tracksLow=low;grassT.needsUpdate=true}
+function grassClear(){grassT.image.data.fill(255);tracksLow=false;grassT.needsUpdate=true}
+const grassU={uGH:{value:grassH},uGC:{value:grassC},uGM:{value:grassM},uGP:{value:new THREE.Vector4()},uGW:{value:new THREE.Vector4(0,0,-999,0)},uGT:{value:grassT}};
 const grassField=(()=>{
   if(!detailOK())return null;
   const phone=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,step=GRASS.step[phone?1:0],n=Math.round(GRASS.size/step),S=n*step,rg=mulberry(77);
@@ -732,7 +749,7 @@ const grassField=(()=>{
   m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,grassU,{uSway:swayU});
     const W=GROUND_SEG+1;
     sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
-uniform sampler2D uGH,uGC,uGM;uniform vec4 uGP,uGW;uniform vec2 uSway;attribute vec3 aBlade;varying vec3 vGrass;
+uniform sampler2D uGH,uGC,uGM,uGT;uniform vec4 uGP,uGW;uniform vec2 uSway;attribute vec3 aBlade;varying vec3 vGrass;
 vec4 gAt(vec2 c){return texture2D(uGH,(c+.5)/${W}.);}
 float gY(vec4 t){return(t.r*255.*256.+t.g*255.)/65535.*${(GRASS.hi[1]-GRASS.hi[0]).toFixed(1)}+${GRASS.hi[0].toFixed(1)};}`)
     .replace('#include <begin_vertex>',`float gS=${S.toFixed(3)};vec2 gp=mod(aBlade.xy-uGP.xy,gS)-gS*.5+uGP.xy;
@@ -743,7 +760,7 @@ float gy=gf.x+gf.y<=1.?ya+(yd-ya)*gf.x+(yb-ya)*gf.y:yc+(yb-yc)*(1.-gf.x)+(yd-yc)
 float grow=mix(mix(ta.b,td.b,gf.x),mix(tb.b,tc.b,gf.x),gf.y);
 vec2 gd=abs(gp-uGP.xy)/(gS*.5);
 float gk=smoothstep(.45,.8,grow)*smoothstep(.3,.75,texture2D(uGM,gp/${GROUND_SIZE}.+.5).r)*(1.-smoothstep(.8,1.,max(gd.x,gd.y)))*step(uGW.z+.35,gy);
-float gt=${GRASS.tall.toFixed(2)}*(.55+.9*aBlade.z)*gk*(.75+.5*fract(aBlade.z*7.3+gp.x*.05));
+float gt=${GRASS.tall.toFixed(2)}*(.55+.9*aBlade.z)*gk*texture2D(uGT,gp/${PRESS.span.toFixed(1)}).r*(.75+.5*fract(aBlade.z*7.3+gp.x*.05));
 float bend=position.y*gt;
 vec3 transformed=vec3(gp.x+position.x*${GRASS.wide.toFixed(2)}*uGP.z,gy+bend-.03,gp.y+position.x*${GRASS.wide.toFixed(2)}*uGP.w);
 transformed.xz+=bend*uGW.w*vec2(sin(uSway.x*1.7+gp.x*.21+gp.y*.13),cos(uSway.x*1.3+gp.y*.19));
@@ -757,7 +774,7 @@ function grassRoad(T){
     for(let j=Math.max(0,Math.floor(cz-R));j<=Math.min(P-1,Math.ceil(cz+R));j++)for(let i=Math.max(0,Math.floor(cx-R));i<=Math.min(P-1,Math.ceil(cx+R));i++)if((i-cx)**2+(j-cz)**2<=R*R)d[j*P+i]=0};
   for(let i=0;i<T.n;i++)for(const s of[-1,1]){const e=el?(s<0?el[i]:er[i]):0,reach=T.hw[i]+(e>=2?VERGE*.8:GRASS.clear);
     for(let o=0;o<reach+2;o+=2.4){const q=Math.min(o,reach)*s;dot(T.px[i]+T.nx[i]*q,T.pz[i]+T.nz[i]*q,2.6)}}
-  grassM.needsUpdate=true}
+  grassM.needsUpdate=true;grassClear()}
 // each frame: the square follows the view (cx, cz: what the view looks at), its blades face it, and there is none in the lobby's wide view
 function grassTick(cx,cz,far){
   if(!grassField)return;
