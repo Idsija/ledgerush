@@ -281,7 +281,76 @@ const cactusG=(()=>{
     g.setAttribute(a,new THREE.BufferAttribute(arr,n))}
   for(const p of parts)p.dispose();
   return g})();
-const SHARED_ARENA_GEOS=new Set([turnedPineG,trunkG,rockG,roundTreeG,cactusG,...cragGs]);
+// Small things that grow and lie in a dry land (buildScenery, where the look's dress says cactus): a clump of barrel
+// cactus, round and ribbed, lighter on top, some with a pink flower; and an outcrop of flat slabs of rock lying on one
+// another, light on top and dark at the sides. Dry shrubs are the tufts, larger and grey-green. Each kind is one
+// batch. DRY: how many of each, how far from the road they may be, the sizes of clumps and outcrops, and the colours.
+const DRY={barrels:150,shrubs:420,slabs:44,reach:60,barrel:[.7,1.5],slab:[1,2.4],green:[0x5f8f4e,0xa9c46a],flower:0xf06aa0,shrub:0x8c9660};
+const mergeGs=(parts,cols)=>{const g=new THREE.BufferGeometry(),n=parts.reduce((t,p)=>t+p.attributes.position.count,0),P=new Float32Array(n*3),Nn=new Float32Array(n*3),C=new Float32Array(n*3);let o=0;
+  parts.forEach((p,k)=>{P.set(p.attributes.position.array,o*3);Nn.set(p.attributes.normal.array,o*3);
+    for(let i=0;i<p.attributes.position.count;i++){const c=cols[k](p.attributes.position.getY(i),p.attributes.normal.getY(i));C[(o+i)*3]=c.r;C[(o+i)*3+1]=c.g;C[(o+i)*3+2]=c.b}
+    o+=p.attributes.position.count;p.dispose()});
+  g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setAttribute('normal',new THREE.BufferAttribute(Nn,3));g.setAttribute('color',new THREE.BufferAttribute(C,3));return g};
+const barrelG=(()=>{const parts=[],cols=[],lo=srgb(DRY.green[0]),hi=srgb(DRY.green[1]),pink=srgb(DRY.flower);
+  for(const[x,z,r,fl]of[[0,0,.5,1],[.62,.2,.34,0],[-.3,.55,.3,1],[-.5,-.4,.24,0]]){
+    const b=new THREE.SphereGeometry(r,8,5).toNonIndexed();b.scale(1,1.08,1);b.translate(x,r*.8,z);parts.push(b);
+    cols.push(y=>new THREE.Color().copy(lo).lerp(hi,clamp(y/(r*1.9),0,1)**1.5));
+    if(fl){const f=new THREE.OctahedronGeometry(r*.26).toNonIndexed();f.scale(1,.6,1);f.translate(x+r*.15,r*1.9,z);parts.push(f);cols.push(()=>pink)}}
+  return mergeGs(parts,cols)})();
+const slabG=(()=>{const parts=[],cols=[],rs=mulberry(61);let y=0;
+  for(const[r,h,x,z]of[[1.25,.5,0,0],[1,.42,.22,-.1],[.78,.4,-.12,.18],[.5,.34,.2,.1]]){
+    const b=new THREE.CylinderGeometry(r*(.86+rs()*.1),r,h,6).toNonIndexed();b.scale(1+rs()*.5,1,.75+rs()*.3);b.rotateY(rs()*3);b.rotateZ((rs()-.5)*.14);b.translate(x,y+h/2,z);y+=h*.92;
+    const k=.92+rs()*.16;parts.push(b);cols.push((py,ny)=>new THREE.Color().setScalar(ny>.5?1.22*k:.74*k))}
+  for(const[x,z,r]of[[1.7,.5,.34],[-1.5,-.9,.28],[.6,1.5,.22]]){const b=new THREE.DodecahedronGeometry(r).toNonIndexed();b.scale(1.2,.7,1);b.translate(x,r*.4,z);parts.push(b);cols.push((py,ny)=>new THREE.Color().setScalar(ny>.4?1.15:.78))}
+  const g=mergeGs(parts,cols);g.computeVertexNormals();return g})();
+const dryM=new THREE.MeshLambertMaterial({vertexColors:true});
+// Things on the rough ground beside the road that a car can hit (OBST, set out by buildObstacles with the scenery,
+// the same on every device since it follows from the track). A soft one is a bush, or a small cactus in a dry land:
+// a car goes through it, it bursts apart, and the car loses a little speed. A hard one is a boulder: it stops the
+// car like a wall does, throws it back a little, and a hard hit dents the car where it struck (js/cars.js). All are
+// whole again when a round starts. OBS: r is the size of each for a hit, slow the share of its speed a car keeps
+// through a soft one, every the metres of road per one (on average), bounce how hard a boulder throws back, dent how
+// a hit on one counts against a knock from a car; clear keeps the road by the grid free, `in` is how far from the
+// road the nearest may stand. Battle arenas have none.
+const OBS={soft:{r:.95,slow:.8,every:20},hard:{r:1.3,every:55,bounce:1.25,dent:1.6},clear:45,in:2.4,bank:3.4};
+const bushG=(()=>{const g=new THREE.IcosahedronGeometry(1,1);g.scale(1,.72,1);g.translate(0,.55,0);return g})();
+let OBST=[];const obstB=new Map(),obstM=new THREE.Matrix4(),obstZ=new THREE.Matrix4().makeScale(0,0,0);
+function buildObstacles(T,nearTrack,r){
+  OBST=[];obstB.clear();
+  if(typeof EL==='undefined'||!EL||EL.length!==T.n||(typeof ARENA!=='undefined'&&ARENA))return;
+  const q=new THREE.Quaternion(),eu=new THREE.Euler(),sv=new THREE.Vector3(),pv=new THREE.Vector3();
+  for(let i=OBS.clear;i<T.n-OBS.clear;i++)for(const s of[-1,1]){
+    if((s<0?EL:ER)[i]<2||CROSS[i]||BRIDGE[i])continue;
+    const u=r(),kind=u<SPACING/OBS.hard.every?'hard':u<SPACING/OBS.hard.every+SPACING/OBS.soft.every?'soft':'';if(!kind)continue;
+    const off=T.hw[i]+OBS.in+r()*(VERGE-OBS.in-OBS.bank),x=T.px[i]+T.nx[i]*s*off,z=T.pz[i]+T.nz[i]*s*off;
+    if(nearTrack(x,z,1.2)||OBST.some(o=>Math.hypot(o.x-x,o.z-z)<4.5))continue;
+    OBST.push({x,z,y:T.py[i]-.04,r:OBS[kind].r,hard:kind==='hard',alive:true,i,sc:.8+r()*.45,yaw:r()*6.28})}
+  for(const hard of[false,true]){const list=OBST.filter(o=>o.hard===hard);if(!list.length)continue;
+    const g=hard?rockG:TH.dry?cactusG:bushG,m=hard?rockMat(TH.rock):woodMat(TH.dry?TH.pine[0]:TH.pine[1],.36),im=new THREE.InstancedMesh(g,m,list.length);
+    list.forEach((o,k)=>{const sc=o.sc*(hard?.78:TH.dry?.3:1);q.setFromEuler(eu.set(hard?o.yaw:0,o.yaw,0));sv.set(sc,sc*(hard?.8:1),sc);
+      o.mx=new THREE.Matrix4().compose(pv.set(o.x,o.y+(hard?.45*sc:0),o.z),q,sv);o.im=im;o.k=k;im.setMatrixAt(k,o.mx)});
+    im.castShadow=im.receiveShadow=true;sceneryGroup.add(im)}
+  for(const o of OBST){const b=o.i>>4;if(!obstB.has(b))obstB.set(b,[]);obstB.get(b).push(o)}
+}
+function obstReset(){for(const o of OBST)if(!o.alive){o.alive=true;o.im.setMatrixAt(o.k,o.mx);o.im.instanceMatrix.needsUpdate=true}}
+// A car against the things beside the road. mode 2: the host's physics, all of it. 1: a guest's own car between the
+// host's messages, pushed off a boulder so it does not sink into it. 0: only what shows (a soft thing bursts).
+function obstHit(b,mode,at=b.idx){
+  if(!OBST.length||b.crate||b.falling||!b.alive)return;
+  const nb=(N>>4)+1,b0=(at|0)>>4;
+  for(let d=-1;d<=1;d++){const L=obstB.get(((b0+d)%nb+nb)%nb);if(!L)continue;
+    for(const o of L){if(!o.alive)continue;const dx=b.x-o.x,dz=b.z-o.z,R=o.r+(b.rr||1),d2=dx*dx+dz*dz;if(d2>=R*R||b.y-o.y>1.6)continue;
+      if(!o.hard){o.alive=false;o.im.setMatrixAt(o.k,obstZ);o.im.instanceMatrix.needsUpdate=true;
+        if(typeof burst==='function')burst(o.x,o.z,TH.snow?0xf4f7fa:TH.dry?TH.pine[0]:TH.pine[1],12,9,o.y+.8);
+        if(mode===2){b.vx*=OBS.soft.slow;b.vz*=OBS.soft.slow;if(typeof rumble==='function')rumble(b,.4,120);emit('snd',1,b.x,b.z,7)}
+        continue}
+      if(!mode)continue;
+      const dist=Math.sqrt(d2)||.01,nx=dx/dist,nz=dz/dist,vn=-(b.vx*nx+b.vz*nz);
+      b.x=o.x+nx*R;b.z=o.z+nz*R;
+      if(vn>0){b.vx+=nx*vn*OBS.hard.bounce;b.vz+=nz*vn*OBS.hard.bounce;
+        if(mode===2&&vn>6){bodyHit(b,o.x,o.z,vn*OBS.hard.dent);shake=Math.min(1,shake+vn/40);rumble(b,vn/25,160);emit('snd',1,b.x,b.z,vn);emit('sparks',b.x-nx*(b.rr||1),b.z-nz*(b.rr||1))}}}}
+}
+const SHARED_ARENA_GEOS=new Set([turnedPineG,trunkG,rockG,roundTreeG,cactusG,barrelG,slabG,bushG,...cragGs]);
 function disposeGroup(grp){
   for(const o of[...grp.children]){
     grp.remove(o);
@@ -290,7 +359,7 @@ function disposeGroup(grp){
 }
 const sceneryGroup=new THREE.Group();scene.add(sceneryGroup);
 function buildScenery(T){
-  disposeGroup(sceneryGroup);
+  disposeGroup(sceneryGroup);grassRoad(T);
   const r=mulberry(91+(T.seed||0)*31);
   const nearTrack=(x,z,pad)=>{
     for(let i=0;i<T.n;i+=3){const dx=x-T.px[i],dz=z-T.pz[i],lim=T.hw[i]+pad;if(dx*dx+dz*dz<lim*lim)return true}
@@ -426,6 +495,25 @@ function buildScenery(T){
       stones.forEach(([x,y,z],k)=>{const sc=LITTER.stone[0]+rl()*rl()*(LITTER.stone[1]-LITTER.stone[0]);q.setFromEuler(eu.set(rl()*3,rl()*6,rl()*3));sv.set(sc*(.8+rl()*.5),sc*(.5+rl()*.4),sc*(.8+rl()*.5));
         mx.compose(new THREE.Vector3(x,y+sc*.25,z),q,sv);im.setMatrixAt(k,mx)});
       im.receiveShadow=true;im.castShadow=true;sceneryGroup.add(im)}}
+  // 6. A dry land has its own small things (DRY): clumps of barrel cactus, dry shrubs and outcrops of slab rock,
+  // past the rough ground beside the road and thickest near it.
+  if(dress.cactus){const rd=mulberry(977+(T.seed||0)*19),spots={barrels:[],shrubs:[],slabs:[]},kinds=Object.keys(spots);
+    for(let k=0;k<12000&&kinds.some(n=>spots[n].length<DRY[n]);k++){
+      const i=Math.floor(rd()*T.n),side=rd()<.5?-1:1,kind=kinds[k%3],off=T.hw[i]+VERGE+(kind==='slabs'?4:1.5)+rd()*rd()*DRY.reach,x=T.px[i]+T.nx[i]*side*off,z=T.pz[i]+T.nz[i]*side*off;
+      if(spots[kind].length>=DRY[kind]||nearTrack(x,z,VERGE+(kind==='slabs'?3:1)))continue;
+      const y=hillY(x,z);if(y<waterLevel()+.25||Math.abs(y-T.py[i])>8)continue;
+      if(Math.abs(hillY(x+1.5,z)-y)+Math.abs(hillY(x,z+1.5)-y)>.5)continue; // not on a step or a cliff
+      if(kind!=='shrubs'&&spots[kind].some(p=>Math.hypot(p[0]-x,p[2]-z)<(kind==='slabs'?9:3)))continue;
+      spots[kind].push([x,y,z])}
+    const put=(g,m,list,size,sink,tint)=>{if(!list.length)return;const im=new THREE.InstancedMesh(g,m,list.length),col=new THREE.Color();
+      list.forEach(([x,y,z],k)=>{const sc=size[0]+rd()*(size[1]-size[0]);q.setFromEuler(eu.set(0,rd()*Math.PI*2,0));sv.set(sc,sc*(.85+rd()*.3),sc);
+        mx.compose(new THREE.Vector3(x,y-sink*sc,z),q,sv);im.setMatrixAt(k,mx);if(tint)im.setColorAt(k,col.copy(tint(k)).multiplyScalar(.88+rd()*.24))});
+      im.castShadow=im.receiveShadow=true;sceneryGroup.add(im)};
+    const str=(TH.strata||[TH.rock,TH.rock]).map(c=>srgb(hexMix(c,TH.rock,.2))),shrub=srgb(DRY.shrub),white=srgb(0xffffff);
+    put(barrelG,dryM,spots.barrels,DRY.barrel,.04,()=>white);
+    put(slabG,dryM,spots.slabs,DRY.slab,.08,k=>str[k%2]);
+    put(tuftG,tuftM,spots.shrubs,[1.6,3],.03,()=>shrub)}
+  buildObstacles(T,nearTrack,mulberry(1213+(T.seed||0)*23)); // bushes and boulders a car can hit
   themeDecor(T); // lamps, snow banks and the like for the current theme (js/theme.js)
 }
 // The stepped birch-plywood valley, the cerulean water plane and the gradient sky dome.
@@ -489,10 +577,112 @@ function paintGround(shore,valley,mid,hill){
     cols[i*3]=cTmp.r;cols[i*3+1]=cTmp.g;cols[i*3+2]=cTmp.b;
   }
   groundGeo.attributes.color.needsUpdate=true;
+  // how deep the water is over every point of the land, for the water to draw its shore by (waterCoat below)
+  {const wy=waterLevel(),d=depthTex.image.data;for(let i=0;i<pos.count;i++)d[i]=clamp(Math.round((SEA.above+wy-pos.getY(i))/SEA.span*255),0,255);depthTex.needsUpdate=true}
+  seaU.uSeaBed.value.copy(srgb(hexMix(shore,SEA.tints[0],SEA.bed)));seaU.uSeaIce.value=TH.snow?1:0;
+  // the land's height and colour for the grass field, and where it is green enough and level enough for grass to grow
+  {const h=grassH.image.data,c=grassC.image.data,lin=v=>Math.round(clamp(v,0,1)*255);let green=0;
+    for(let i=0;i<pos.count;i++){const v=Math.round(clamp((pos.getY(i)-GRASS.hi[0])/(GRASS.hi[1]-GRASS.hi[0]),0,1)*65535),r=cols[i*3],g=cols[i*3+1],b=cols[i*3+2],
+        ok=!TH.snow&&!TH.dry&&g>r*1.04&&g>=b*.98&&nor.getY(i)>=.92;
+      h[i*4]=v>>8;h[i*4+1]=v&255;h[i*4+2]=ok?255:0;h[i*4+3]=255;c[i*4]=lin(r);c[i*4+1]=lin(g);c[i*4+2]=lin(b);c[i*4+3]=255;if(ok)green++}
+    grassH.needsUpdate=grassC.needsUpdate=true;grassU.uGW.value.set(green?1:0,0,waterLevel(),grassU.uGW.value.w)}
 }
-const waterMat=new THREE.MeshPhongMaterial({color:srgb(0xffffff),map:waterTex,specular:srgb(0xc6ecff),shininess:70});
+// The water shows how deep it is. Over the shallows it has the colour of the bed, then turns teal and, where it is
+// deep, dark blue. A white line of foam lies where it meets the land, and thin rings of ripples run in to the shore
+// along the lines of equal depth, broken up so they come and go. When it snows, plates of ice lie on it near the shore
+// and drift loose further out. All of it is worked out per pixel from one small picture of the depth (one value per
+// point of the land's grid), so nothing is see-through and it costs a phone two texture reads. Without WebGL 2 the
+// water keeps its plain blue picture. Numbers in SEA: above and span say what depths the picture holds (from `above`
+// metres over the water down to span-above under it); tints are the colours at the depths in `at`, and bed is how
+// much of the first is mixed into the shore's own colour; foam is how wide the white line is, in metres of depth;
+// rings: how many per metre of depth, how fast they run, how deep they still show, how much of each ring is drawn;
+// ice: how deep the solid plates reach, how large a plate is, how much of the open water carries loose ones.
+const SEA={above:3,span:12,tints:[0x63c7bd,0x2f9cc4,0x1a5f93],at:[1.4,6],bed:.62,foam:.22,rings:[1.5,.3,2.6,.26],ice:[2.6,13,.34]};
+const depthTex=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2),GROUND_SEG+1,GROUND_SEG+1,THREE.LuminanceFormat);
+depthTex.magFilter=depthTex.minFilter=THREE.LinearFilter;depthTex.needsUpdate=true;
+const seaU={uSeaD:{value:depthTex},uSeaN:{value:detailTex.ice},uSeaT:{value:0},uSeaIce:{value:0},uSeaBed:{value:new THREE.Color()},
+  uSeaA:{value:srgb(SEA.tints[1])},uSeaB:{value:srgb(SEA.tints[2])}};
+function waterCoat(m){
+  if(!detailOK())return m;
+  m.map=null;
+  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,seaU);
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vSeaW;').replace('#include <project_vertex>','#include <project_vertex>\nvSeaW=(modelMatrix*vec4(transformed,1.)).xyz;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+uniform sampler2D uSeaD,uSeaN;uniform float uSeaT,uSeaIce;uniform vec3 uSeaBed,uSeaA,uSeaB;varying vec3 vSeaW;`)
+      .replace('#include <color_fragment>',`#include <color_fragment>
+float sG=${GROUND_SEG}.,sD=texture2D(uSeaD,(vSeaW.xz/${GROUND_SIZE}.+.5)*sG/(sG+1.)+.5/(sG+1.)).r*${SEA.span.toFixed(1)}-${SEA.above.toFixed(1)};
+vec4 sN=texture2D(uSeaN,vSeaW.xz*.011+vec2(uSeaT*.006,0.)),sM=texture2D(uSeaN,vSeaW.xz/${SEA.ice[1].toFixed(1)});
+vec3 sC=mix(mix(uSeaBed,uSeaA,smoothstep(0.,${SEA.at[0].toFixed(2)},sD)),uSeaB,smoothstep(${SEA.at[0].toFixed(2)},${SEA.at[1].toFixed(2)},sD));
+float sRing=fract(sD*${SEA.rings[0].toFixed(2)}+uSeaT*${SEA.rings[1].toFixed(2)}+sN.a*1.7);
+float sW=max(1.-smoothstep(${(SEA.foam*.6).toFixed(3)},${SEA.foam.toFixed(3)},sD),step(1.-${SEA.rings[3].toFixed(2)}*(.35+sN.b),sRing)*(1.-smoothstep(${(SEA.rings[2]*.3).toFixed(2)},${SEA.rings[2].toFixed(2)},sD))*step(${SEA.foam.toFixed(3)},sD));
+float sP=uSeaIce*smoothstep(.36,.44,sM.a)*max(1.-smoothstep(${(SEA.ice[0]*.6).toFixed(2)},${SEA.ice[0].toFixed(2)},sD),step(1.-${SEA.ice[2].toFixed(2)},texture2D(uSeaN,vSeaW.xz*.004+.3).a*1.25-.1));
+sC=mix(sC,vec3(.86,.92,.96)*(.9+.2*sM.b),sP);
+diffuseColor.rgb*=mix(sC,vec3(1.),sW*(1.-sP));`)};
+  return m}
+const waterMat=waterCoat(new THREE.MeshPhongMaterial({color:srgb(0xffffff),map:waterTex,specular:srgb(0xc6ecff),shininess:70}));
 const water=new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE,GROUND_SIZE,4,4),waterMat);
 water.rotation.x=-Math.PI/2;water.position.y=WATER_Y;water.receiveShadow=true;scene.add(water);
+// Grass stands on the land. A square field of single blades (one triangle each, turned to face the view) moves with
+// the view: a blade that leaves the square on one side comes back in on the other, so the same blades cover whatever
+// land is in sight. Each stands on the land under it, has that land's colour (darker at its foot, lighter at its
+// tip, so the field needs no shadows of its own), bends in the wind of the trees, and is shorter in some patches than
+// in others. None grow where the land is not green (sand, rock, snow, the desert), on the road or its rough ground,
+// in the water, or at the rim of the square, where they shrink away to nothing. The graphics card does all of it from
+// three small pictures: the land's height and colour (one value per point of its grid, made by paintGround) and where
+// the road is (grassRoad, called when a track is built). Needs WebGL 2; without it there is no field.
+// Numbers in GRASS: size is the side of the square in metres and step the distance between blades (phones get the
+// second, wider one); tall and wide are a blade's size, wind how far its tip sways, foot and tip its shade at either
+// end, px the size of the road picture, clear the metres kept bare beside a road that has no rough ground.
+const GRASS={size:104,step:[.42,.6],tall:.6,wide:.42,wind:.16,foot:.56,tip:1.02,px:512,clear:1.2,hi:[-40,220]};
+const grassH=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2*4),GROUND_SEG+1,GROUND_SEG+1,THREE.RGBAFormat),
+  grassC=new THREE.DataTexture(new Uint8Array((GROUND_SEG+1)**2*4),GROUND_SEG+1,GROUND_SEG+1,THREE.RGBAFormat),
+  grassM=new THREE.DataTexture(new Uint8Array(GRASS.px**2).fill(255),GRASS.px,GRASS.px,THREE.LuminanceFormat);
+grassC.magFilter=grassC.minFilter=grassM.magFilter=grassM.minFilter=THREE.LinearFilter;
+for(const t of[grassH,grassC,grassM])t.needsUpdate=true;
+const grassU={uGH:{value:grassH},uGC:{value:grassC},uGM:{value:grassM},uGP:{value:new THREE.Vector4()},uGW:{value:new THREE.Vector4(0,0,-999,0)}};
+const grassField=(()=>{
+  if(!detailOK())return null;
+  const phone=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,step=GRASS.step[phone?1:0],n=Math.round(GRASS.size/step),S=n*step,rg=mulberry(77);
+  const pos=new Float32Array(n*n*9),bl=new Float32Array(n*n*9),nor=new Float32Array(n*n*9);
+  for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++){const x=(i+rg())*step,z=(j+rg())*step,h=rg();
+    for(const[cx,cy]of[[-.5,0],[.5,0],[0,1]]){pos[k]=cx;pos[k+1]=cy;pos[k+2]=0;bl[k]=x;bl[k+1]=z;bl[k+2]=h;nor[k+1]=1;k+=3}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('aBlade',new THREE.BufferAttribute(bl,3));
+  const m=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});
+  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,grassU,{uSway:swayU});
+    const W=GROUND_SEG+1;
+    sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
+uniform sampler2D uGH,uGC,uGM;uniform vec4 uGP,uGW;uniform vec2 uSway;attribute vec3 aBlade;varying vec3 vGrass;
+vec4 gAt(vec2 c){return texture2D(uGH,(c+.5)/${W}.);}
+float gY(vec4 t){return(t.r*255.*256.+t.g*255.)/65535.*${(GRASS.hi[1]-GRASS.hi[0]).toFixed(1)}+${GRASS.hi[0].toFixed(1)};}`)
+    .replace('#include <begin_vertex>',`float gS=${S.toFixed(3)};vec2 gp=mod(aBlade.xy-uGP.xy,gS)-gS*.5+uGP.xy;
+vec2 gg=(gp/${GROUND_SIZE}.+.5)*${GROUND_SEG}.,gi=floor(gg),gf=gg-gi;
+vec4 ta=gAt(gi),tb=gAt(gi+vec2(0.,1.)),tc=gAt(gi+vec2(1.,1.)),td=gAt(gi+vec2(1.,0.));
+float ya=gY(ta),yb=gY(tb),yc=gY(tc),yd=gY(td); // the land is two triangles per square of its grid: stand on the one the blade is over
+float gy=gf.x+gf.y<=1.?ya+(yd-ya)*gf.x+(yb-ya)*gf.y:yc+(yb-yc)*(1.-gf.x)+(yd-yc)*(1.-gf.y);
+float grow=mix(mix(ta.b,td.b,gf.x),mix(tb.b,tc.b,gf.x),gf.y);
+vec2 gd=abs(gp-uGP.xy)/(gS*.5);
+float gk=smoothstep(.45,.8,grow)*smoothstep(.3,.75,texture2D(uGM,gp/${GROUND_SIZE}.+.5).r)*(1.-smoothstep(.8,1.,max(gd.x,gd.y)))*step(uGW.z+.35,gy);
+float gt=${GRASS.tall.toFixed(2)}*(.55+.9*aBlade.z)*gk*(.75+.5*fract(aBlade.z*7.3+gp.x*.05));
+float bend=position.y*gt;
+vec3 transformed=vec3(gp.x+position.x*${GRASS.wide.toFixed(2)}*uGP.z,gy+bend-.03,gp.y+position.x*${GRASS.wide.toFixed(2)}*uGP.w);
+transformed.xz+=bend*uGW.w*vec2(sin(uSway.x*1.7+gp.x*.21+gp.y*.13),cos(uSway.x*1.3+gp.y*.19));
+vGrass=texture2D(uGC,(gg+.5)/${W}.).rgb*mix(${GRASS.foot.toFixed(2)},${GRASS.tip.toFixed(2)},position.y)*(.9+.2*aBlade.z);`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vGrass;').replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vGrass;')};
+  const f=new THREE.Mesh(g,m);f.frustumCulled=false;f.receiveShadow=true;f.visible=false;scene.add(f);return f})();
+// where the road and its rough ground are, for the grass to keep off (called when a track is built)
+function grassRoad(T){
+  const P=GRASS.px,d=grassM.image.data,el=typeof EL!=='undefined'&&EL&&EL.length===T.n?EL:T.el,er=typeof ER!=='undefined'&&ER&&ER.length===T.n?ER:T.er;d.fill(255);
+  const dot=(x,z,r)=>{const cx=(x/GROUND_SIZE+.5)*P-.5,cz=(z/GROUND_SIZE+.5)*P-.5,R=r/GROUND_SIZE*P;
+    for(let j=Math.max(0,Math.floor(cz-R));j<=Math.min(P-1,Math.ceil(cz+R));j++)for(let i=Math.max(0,Math.floor(cx-R));i<=Math.min(P-1,Math.ceil(cx+R));i++)if((i-cx)**2+(j-cz)**2<=R*R)d[j*P+i]=0};
+  for(let i=0;i<T.n;i++)for(const s of[-1,1]){const e=el?(s<0?el[i]:er[i]):0,reach=T.hw[i]+(e>=2?VERGE*.8:GRASS.clear);
+    for(let o=0;o<reach+2;o+=2.4){const q=Math.min(o,reach)*s;dot(T.px[i]+T.nx[i]*q,T.pz[i]+T.nz[i]*q,2.6)}}
+  grassM.needsUpdate=true}
+// each frame: the square follows the view (cx, cz: what the view looks at), its blades face it, and there is none in the lobby's wide view
+function grassTick(cx,cz,far){
+  if(!grassField)return;
+  grassField.visible=grassU.uGW.value.x>0&&!far;if(!grassField.visible)return;
+  const e=camera.matrixWorld.elements,l=Math.hypot(e[0],e[2])||1;grassU.uGP.value.set(cx,cz,e[0]/l,e[2]/l);
+  grassU.uGW.value.w=calmView?0:GRASS.wind*(TH.rain?SWAY.rain:1)}
 const skyGeo=new THREE.SphereGeometry(950,16,10);
 skyGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(skyGeo.attributes.position.count*3),3));
 scene.add(new THREE.Mesh(skyGeo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false,depthWrite:false})));

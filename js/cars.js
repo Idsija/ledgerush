@@ -112,19 +112,29 @@ function carMesh(id,color){
   scene.add(root);
   let hh=1;for(const pn of panels){pn.geometry.computeBoundingBox();hh=Math.max(hh,pn.geometry.boundingBox.max.y)} // how tall the body is
   return{root,rig,body,wheels,front,pivots,hh,wreck:null,ride:B.ride,brakes,shield,spring,contact,scorch,flames,ripple,
-    panels,pipes,size,loose,dmg:{front:0,rear:0},shed:{front:false,rear:false},hits:0,crumple:0,acc:0,pvf:0,jolt:0,puffT:0,sil,silOn:false,mats:[...own.values()],tailIdle:mine(tailIdleM),tailBrake:mine(tailBrakeM)};
+    panels,pipes,size,loose,dmg:{front:0,rear:0,left:0,right:0},engine:0,shed:{front:false,rear:false},hits:0,crumple:0,acc:0,pvf:0,jolt:0,puffT:0,sil,silOn:false,mats:[...own.values()],tailIdle:mine(tailIdleM),tailBrake:mine(tailBrakeM)};
 }
 function disposeCar(m){if(!m||!m.panels)return;for(const mt of m.mats)mt.dispose();for(const p of m.panels)p.geometry.dispose();m.contact.geometry.dispose()}
 // crumple the folded paper body in toward a hit that came from local direction angle a (0 = nose), strength k 0..1
 const crinkle=(x,y,z)=>{const h=Math.sin(x*12.9898+y*78.233+z*37.719)*43758.5453;return(h-Math.floor(h))*2-1};
-// Damage shows. DMG.smoke: from this much crumple (of 1) the engine smokes, more and darker the worse it is. DMG.off:
-// when the knocks an end of the car has taken add up to this, the parts marked loose there (a bumper, a wing, a
-// tailgate; js/blueprints.js) come off and tumble away. Each end counts its own knocks, by where they landed.
-const DMG={smoke:.2,black:.6,off:.35};
+// Damage shows, and it shows where the car was hit. Each of the four sides counts its own knocks (m.dmg), by where
+// they landed, and a knock lighter than DMG.tap only dents. An end: at DMG.hang its loose parts (a bumper, a wing, a
+// tailgate; js/blueprints.js) hang askew, at DMG.off they come off and tumble away. A side: at DMG.bend the wheels on
+// it are bent and stand crooked. The engine (m.engine) is hurt by knocks on the nose in full and by knocks on a side
+// for DMG.side of their strength, never by one on the tail: it smokes from DMG.smoke, black from DMG.black, and
+// burns from DMG.fire. All of it is looks: a battered car drives like a whole one.
+const DMG={tap:.15,hang:.2,off:.35,bend:.3,side:.3,smoke:.4,black:.65,fire:.9,askew:.12,camber:.2};
+const dmgZone=a=>{const f=Math.cos(a);return f>.707?'front':f<-.707?'rear':Math.sin(a)>0?'right':'left'};
 function dentCar(m,a,k){
-  if(!m.panels||m.crumple>=1||k<=0)return;k=Math.min(k,1-m.crumple);m.crumple+=k;
-  {const zone=Math.cos(a)>0?'front':'rear';m.dmg[zone]+=k;if(m.dmg[zone]>=DMG.off&&!m.shed[zone]){m.shed[zone]=true;
-    for(const p of m.loose)if(p.userData.loose===zone&&p.visible){p.visible=false;if(typeof flyPart==='function')flyPart(p,zone==='front'?1:-1)}}}
+  if(!m.panels||k<=0)return;const k0=k;k=Math.min(k,1-m.crumple);m.crumple+=k; // the body only folds so far (crumple), the count of what each part has taken goes on
+  if(k0>=DMG.tap){const zone=dmgZone(a),end=zone==='front'||zone==='rear';m.dmg[zone]+=k0;
+    m.engine=Math.min(1,m.engine+(zone==='front'?k0:end?0:k0*DMG.side));
+    if(end&&!m.shed[zone]){const off=m.dmg[zone]>=DMG.off,sg=zone==='front'?1:-1;if(off)m.shed[zone]=true;
+      for(const p of m.loose)if(p.userData.loose===zone&&p.visible){
+        if(off){p.rotation.set(0,0,0);p.position.y=0;p.visible=false;if(typeof flyPart==='function')flyPart(p,sg)}
+        else if(m.dmg[zone]>=DMG.hang){p.rotation.set(DMG.askew*.5*sg,0,DMG.askew*(Math.sin(a*7+m.hits)>0?1:-1));p.position.y=-.05}}}
+    if(!end&&m.dmg[zone]>=DMG.bend)for(const pv of m.pivots)if(pv.userData.x*(zone==='right'?1:-1)>0)pv.rotation.z=DMG.camber*(zone==='right'?-1:1)}
+  m.jolt=Math.max(m.jolt,.15+k0*.5);if(k<=0)return;
   const lx=Math.sin(a),lz=Math.cos(a),[hw,hd]=m.size,px=lx*hw,pz=lz*hd,R=1.5,amt=.7*k;
   for(const p of m.panels){const at=p.geometry.attributes.position,v=at.array,r=p.geometry.userData.rest;
     for(let i=0;i<v.length;i+=3){const x=r[i],y=r[i+1],z=r[i+2],d=Math.hypot(x-px,z-pz);if(d>=R)continue;
@@ -132,7 +142,7 @@ function dentCar(m,a,k){
     at.needsUpdate=true}
   m.jolt=Math.max(m.jolt,.15+k*.5);
 }
-function undentCar(m){if(!m.panels||!m.crumple)return;m.crumple=0;m.dmg.front=m.dmg.rear=0;m.shed.front=m.shed.rear=false;for(const p of m.loose)p.visible=true;
+function undentCar(m){if(!m.panels||!m.crumple)return;m.crumple=0;m.engine=0;for(const z in m.dmg)m.dmg[z]=0;m.shed.front=m.shed.rear=false;for(const p of m.loose){p.visible=true;p.rotation.set(0,0,0);p.position.y=0}for(const pv of m.pivots)pv.rotation.z=0;
   for(const p of m.panels){const at=p.geometry.attributes.position;at.array.set(p.geometry.userData.rest);at.needsUpdate=true}}
 // A wreck lies the way it landed. A falling car tumbles (js/physics.js); when it hits the ground the part of it that
 // is lowest hits first: the nose, the tail, a side, a corner, the roof or the wheels. The body is crushed in there
@@ -201,8 +211,18 @@ function unwreck(m){if(!m.wreck)return;m.wreck=null;m.rig.position.y=0;for(const
 function bodyHit(b,px,pz,hard){
   if(b.crate||!b.mesh||!b.mesh.panels)return;
   const dx=px-b.x,dz=pz-b.z,s=Math.sin(b.h),c=Math.cos(b.h);
-  b.hitA=Math.atan2(dx*c-dz*s,dx*s+dz*c);b.hitK=clamp((hard-7)/22,0,.45);if(b.hitK>.02)b.hits=(b.hits|0)+1;
+  b.hitA=Math.atan2(dx*c-dz*s,dx*s+dz*c);b.hitK=clamp((hard-7)/22,0,.45);if(b.hitK>.02){b.hits=(b.hits|0)+1;hurtAdd(b,b.hitA,b.hitK)}
 }
+// Damage is felt a little (HURT). The car itself counts what the picture of it shows (dentCar): how hurt its engine
+// is (hurtE) and how much each side has taken (hurtL, hurtR). An engine that smokes loses up to HURT.top of its top
+// speed as it gets worse, and a side with bent wheels pulls the steering that way by HURT.pull of full lock. Never
+// enough to decide a round alone. A guest counts the same from the knocks the host reports, for its own car.
+const HURT={top:.07,pull:.03};
+function hurtAdd(b,a,k){if(k<DMG.tap)return;const z=dmgZone(a);
+  if(z==='front')b.hurtE=Math.min(1,(b.hurtE||0)+k);else if(z==='left'){b.hurtL=(b.hurtL||0)+k;b.hurtE=Math.min(1,(b.hurtE||0)+k*DMG.side)}else if(z==='right'){b.hurtR=(b.hurtR||0)+k;b.hurtE=Math.min(1,(b.hurtE||0)+k*DMG.side)}}
+const hurtTop=b=>1-HURT.top*clamp(((b.hurtE||0)-DMG.smoke)/(1-DMG.smoke),0,1),
+  hurtPull=b=>HURT.pull*(((b.hurtR||0)>=DMG.bend?1:0)-((b.hurtL||0)>=DMG.bend?1:0));
+function hurtReset(b){b.hurtE=b.hurtL=b.hurtR=0}
 // ================= car previews =================
 // A second small renderer draws the real car models: a turntable on each lobby card, and a still thumbnail for the race chips.
 const PV={r:null,scene:new THREE.Scene(),cam:new THREE.PerspectiveCamera(28,1.6,1,80),cars:{},spin:[0,0,0,0],pop:[0,0,0,0],last:[-1,-1,-1,-1],thumbs:{}};

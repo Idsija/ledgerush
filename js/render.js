@@ -129,6 +129,7 @@ function sync(dt){
   for(const c of cars.concat(crates)){
     const m=c.mesh,r=m.root;if(m.sil)showSil(m,r.visible&&state!=='lobby'&&c.alive&&!c.falling&&!c.crashed);if(!r.visible)continue;
     r.position.set(c.x,c.y,c.z);
+    if(c.spec&&state==='race')obstHit(c,0); // a bush a car has gone through bursts on every device
     if(m.panels&&(c.hits|0)!==m.hits){if((c.hits|0)>m.hits&&!c.crashed)dentCar(m,c.hitA||0,c.hitK||0);m.hits=c.hits|0} // crumple after a hard knock
     if(c.crashed){
       const k=Math.min(1,c.crashT/.14),sq=Math.sin(k*Math.PI*.5);
@@ -186,8 +187,10 @@ function sync(dt){
     if(m.spring){m.spring.visible=c.springT>0;if(c.springT>0){const p=1-c.springT/.38;m.spring.scale.set(1,.4+Math.sin(p*Math.PI)*1.5,1)}}
     if(!c.alive||c.falling||c.y-c.gy>.15){c.skL=c.skR=null;continue}
     const fx=Math.sin(c.h),fz=Math.cos(c.h),rx=-fz,rz=fx,S=c.spec,bk=S.len+.45,sd=S.rad-.05;
-    if(m.crumple>=DMG.smoke&&!m.phased&&state!=='lobby'&&!c.crashed&&Math.random()<dt*(5+20*m.crumple)){ // a damaged engine smokes, more and darker the worse it is
-      const z=m.size[1]*.6;puff(c.x+fx*z+(Math.random()-.5)*.7,c.gy+1.2,c.z+fz*z+(Math.random()-.5)*.7,m.crumple>=DMG.black?0x2b2622:0x9a958c,c.vx*.3+(Math.random()-.5)*1.5,2.4+Math.random()*1.6,c.vz*.3+(Math.random()-.5)*1.5,.8+m.crumple*.6,.5+Math.random()*.4,0)}
+    if(m.engine>=DMG.smoke&&!m.phased&&state!=='lobby'&&!c.crashed&&Math.random()<dt*(5+20*m.engine)){ // a hurt engine smokes, more and darker the worse it is, and burns at the last
+      const z=m.size[1]*.6,ex=c.x+fx*z+(Math.random()-.5)*.7,ez=c.z+fz*z+(Math.random()-.5)*.7;
+      puff(ex,c.gy+1.2,ez,m.engine>=DMG.black?0x2b2622:0x9a958c,c.vx*.3+(Math.random()-.5)*1.5,2.4+Math.random()*1.6,c.vz*.3+(Math.random()-.5)*1.5,.8+m.engine*.6,.5+Math.random()*.4,0);
+      if(m.engine>=DMG.fire)puff(ex,c.gy+1,ez,Math.random()<.5?0xff8a1f:0xf7d21c,c.vx*.5+(Math.random()-.5),1.6+Math.random()*1.4,c.vz*.5+(Math.random()-.5),.3,.5,0)}
     if(m.pipes&&!m.phased&&state!=='lobby'){ // exhaust: lazy puffs at idle, a dark stream on the throttle
       const hot=m.acc>12;m.puffT-=dt*(hot?15:Math.abs(c.vf)<3?3.5:1.2);
       if(m.puffT<=0){m.puffT=.7+Math.random()*.6;const p=m.pipes[Math.random()*m.pipes.length|0];
@@ -216,7 +219,7 @@ function sync(dt){
   for(const m of mortars){const f=clamp(m.t/m.T,0,1);m.mark.scale.setScalar(MORTAR_R*(1+.06*Math.sin(roundTime*(12+f*36))));m.mark.rotation.y+=dt*2}
   arsenalSync(dt); // laser sights, flames, mine lights, barrels, airstrike crosshairs and the flash (js/arsenal.js)
   ghostSync();trialHud();
-  waterTex.offset.y=(waterTex.offset.y-dt*.03)%1;
+  waterTex.offset.y=(waterTex.offset.y-dt*.03)%1;seaU.uSeaT.value=(seaU.uSeaT.value+dt)%3600;grassTick(camT.x,camT.z,state==='lobby');
   cloudGroup.rotation.y+=dt*.004;worldTick(dt);
   themeTick(dt);
   updateFx(dt);

@@ -38,7 +38,7 @@ function setPhased(b,on){
 }
 // the look of a car on the road (upright, whole, no scorch or flames) and of a wreck (which keeps the pose it landed in: wreckStart in js/cars.js)
 function resetLook(b){
-  const m=b.mesh;m.root.scale.set(1,1,1);b.inWater=false;if(m.panels){undentCar(m);m.jolt=0}if(m.wreck)unwreck(m);
+  const m=b.mesh;m.root.scale.set(1,1,1);b.inWater=false;if(m.panels){undentCar(m);m.jolt=0}hurtReset(b);if(m.wreck)unwreck(m);
   if(m.rig){m.rig.rotation.set(0,0,0);m.rig.scale.set(1,1,1);m.contact.visible=true;m.contact.position.y=.055;m.contact.scale.setScalar(1);m.scorch.visible=false;m.flames.group.visible=false;m.ripple.visible=false;m.spring.visible=false}
 }
 function wreckLook(b){
@@ -297,7 +297,7 @@ function calmGrid(base){
   return best;
 }
 function startRound(base){
-  base=wrapI(base);
+  base=wrapI(base);obstReset();
   if(base&&!trial)base=calmGrid(base);
   for(let k=0;k<40&&[0,5,10,15].some(d=>CROSS[wrapI(base-d*(START.row*(START.stagger?1.5:1))/15)]);k++)base=wrapI(base+2);
   lastBase=base;const r=START.row,st=START.stagger?r/2:0,spots=[[base,-.4],[base-st,.4],[base-r,-.4],[base-r-st,.4]];

@@ -12,9 +12,10 @@ function dragOf(c){
   return f;
 }
 const boosted=c=>c.boostT>0||c.kickT>0; // a drift boost or a turbo start: the flames, the speed lines and the sound
+const HURT_SIGN=-1; // which way a positive steer turns, as seen from the car's right side
 function drive(c,inp,dt){
   const S=c.spec,fx=Math.sin(c.h),fz=Math.cos(c.h),rx=-fz,rz=fx;
-  c.steer+=(inp.steer-c.steer)*Math.min(1,dt*FEEL.steerRate);
+  c.steer+=(clamp(inp.steer+HURT_SIGN*hurtPull(c)*clamp(Math.abs(c.vf||0)/12,0,1),-1,1)-c.steer)*Math.min(1,dt*FEEL.steerRate); // bent wheels pull to their side (HURT in js/cars.js)
   c.boostT=Math.max(0,c.boostT-dt);c.slickT=Math.max(0,c.slickT-dt);c.knockT=Math.max(0,c.knockT-dt);
   c.shieldT=Math.max(0,c.shieldT-dt);c.springT=Math.max(0,c.springT-dt);
   if(c.y-c.gy>.15){
@@ -25,7 +26,7 @@ function drive(c,inp,dt){
   }
   let vf=c.vx*fx+c.vz*fz,vr=c.vx*rx+c.vz*rz;
   const boosting=c.boostT>0,slick=c.slickT>0,SU=c.bot?botSurfAt(c.idx):surfAt(c.idx); // what the road under the car is made of
-  const fire=c.flameT>0&&(battle||c!==leader),rough=!!c.rough,maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1)*(fire?FLAME.boost:1)*(rough?FEEL.rough:1)*SU.top; // a flamethrower pushes you along a little
+  const fire=c.flameT>0&&(battle||c!==leader),rough=!!c.rough,maxV=S.maxV*(boosting?FEEL.boostSpeed:1)*(slick?.85:1)*(fire?FLAME.boost:1)*(rough?FEEL.rough:1)*SU.top*hurtTop(c); // a flamethrower pushes you along a little
   const top=maxV/Math.sqrt(dragOf(c)); // in a tow, or left behind: the same pull runs out later
   let thr=boosting&&inp.thr>=0?Math.max(inp.thr,.7):inp.thr;
   // the start (TURBO in js/core.js): kickT counts a turbo start down from above zero, a bogged engine up from below
@@ -127,6 +128,8 @@ function trackProg(b,i,drop){
 }
 const SKIP=.35;
 // heights are world heights; gy is the road surface under a body (or the last one it left)
+// a car that hits a wall, a rock ridge or a bank dents where it struck: this much of the knock a car would give at that speed
+const WALL_DENT=1.3;
 function track(b,dt){
   if(b.falling){
     if(b.crashed){b.crashT+=dt;return}
@@ -148,6 +151,7 @@ function track(b,dt){
     if(alt>=0&&circDist(N,alt,sup)>8){sup=alt;lat=(b.x-PX[alt])*NX[alt]+(b.z-PZ[alt])*NZ[alt]} // another stretch of road, not this one a few samples on: round the outside of a bend those see a spot past the edge as still theirs
   }
   const hw=HW[sup];
+  if(b.spec&&!air&&Math.abs(lat)>hw)obstHit(b,2,sup); // bushes and boulders on the rough ground (js/scene.js)
   let onDeck=Math.abs(lat)<=extOf(sup,lat)+.2;
   // held by a wall, the start fence, or the barrier at the far side of a strip of land
   const bar=barrierAt(sup,lat),lim=bar-.35-b.rr-(bar>hw?.9:0),sy=surfY(sup,b.x,b.z);
@@ -155,7 +159,7 @@ function track(b,dt){
     const sg=Math.sign(lat),push=Math.abs(lat)-lim;
     b.x-=NX[sup]*sg*push;b.z-=NZ[sup]*sg*push;
     const vn=(b.vx*NX[sup]+b.vz*NZ[sup])*sg;
-    if(vn>0){b.vx-=NX[sup]*sg*vn*1.35;b.vz-=NZ[sup]*sg*vn*1.35;if(vn>8){shake=Math.min(1,shake+vn/50);rumble(b,vn/30,120);if(!b.crate)emit('snd',1,b.x,b.z,vn)}}
+    if(vn>0){b.vx-=NX[sup]*sg*vn*1.35;b.vz-=NZ[sup]*sg*vn*1.35;if(vn>8){shake=Math.min(1,shake+vn/50);rumble(b,vn/30,120);if(!b.crate){emit('snd',1,b.x,b.z,vn);bodyHit(b,b.x+NX[sup]*sg*b.rr,b.z+NZ[sup]*sg*b.rr,vn*WALL_DENT)}}}
     onDeck=true;
   }
   // teetering on an open edge (TEETER in js/core.js): cars only, on the ground, where nothing holds them in

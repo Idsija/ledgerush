@@ -319,7 +319,7 @@ test.describe('browser', { skip }, () => {
     await page.close();
   });
 
-  test('damage shows: a battered engine smokes, the parts at the end that was hit come off and tumble away, and a fresh round puts them back', async () => {
+  test('damage shows where the car was hit: parts hang and then come off at that end, a side hit bends the wheels there, only a hurt engine smokes, and a fresh round mends it all', async () => {
     const page = await race('classic', [3, 0]);
     const r = await page.evaluate(() => {
       while (state !== 'race') update(STEP);
@@ -328,20 +328,27 @@ test.describe('browser', { skip }, () => {
       const ends = l => [...new Set(l.map(p => p.userData.loose))].sort().join(), gone = () => ends(m.loose.filter(p => !p.visible)); // an end can have parts of several materials
       c.vx = c.vz = 0; m.pipes = null; cars[1].mesh.pipes = null; // no exhaust puffs
       out.fresh = { loose: ends(m.loose), gone: gone(), smoke: smoke() };
-      hit(-1, 10); out.tap = { crumple: m.crumple, gone: gone(), smoke: smoke() };                 // a light knock on the tail
-      hit(-1, 30); out.rear = { crumple: m.crumple, rear: m.dmg.rear, front: m.dmg.front, gone: gone(), flying: flying.length, smoke: smoke() };
-      hit(1, 30); out.front = { crumple: m.crumple, gone: gone(), flying: flying.length };
+      const side = hard => { bodyHit(c, c.x + Math.cos(c.h) * 1.2, c.z - Math.sin(c.h) * 1.2, hard); sync(1 / 60); }, askew = () => ends(m.loose.filter(p => p.visible && p.rotation.z !== 0)), bent = () => m.pivots.filter(p => p.rotation.z !== 0).map(p => Math.sign(p.userData.x)).join();
+      hit(-1, 9); out.tap = { crumple: m.crumple, rear: m.dmg.rear, gone: gone(), askew: askew(), smoke: smoke() };                 // a light knock on the tail
+      hit(-1, 12.5); out.hang = { rear: m.dmg.rear, gone: gone(), askew: askew() };                                                 // a harder one: the rear parts hang
+      hit(-1, 30); out.rear = { rear: m.dmg.rear, front: m.dmg.front, engine: m.engine, gone: gone(), flying: flying.length, smoke: smoke() };
+      side(15); out.side = { zone: dmgZone(c.hitA), dmg: m.dmg.left + m.dmg.right, bent: bent(), engine: m.engine, smoke: smoke() };
+      hit(1, 30); out.front = { engine: m.engine, gone: gone(), flying: flying.length, smoke: smoke() };
       for (let k = 0; k < 140; k++) updateFx(1 / 60); out.landed = flying.length;
-      resetLook(c); out.reset = { crumple: m.crumple, gone: gone(), dmg: m.dmg.front + m.dmg.rear };
+      resetLook(c); out.reset = { crumple: m.crumple, gone: gone(), dmg: m.dmg.front + m.dmg.rear + m.dmg.left + m.dmg.right + m.engine, askew: askew(), bent: bent() };
       return out;
     });
     assert.equal(r.fresh.loose, 'front,rear'); assert.equal(r.fresh.gone, '', 'a whole car has all its parts');
-    assert.ok(r.tap.crumple < r.D.smoke && r.tap.gone === '' && r.tap.smoke <= r.fresh.smoke + 1, `a light knock dents and nothing more (${r.fresh.smoke} puffs before, ${r.tap.smoke} after)`);
+    assert.ok(r.tap.crumple > 0 && r.tap.rear === 0 && r.tap.gone === '' && r.tap.askew === '' && r.tap.smoke <= r.fresh.smoke + 1, `a light knock dents and nothing more (${r.fresh.smoke} puffs before, ${r.tap.smoke} after)`);
+    assert.ok(r.hang.rear >= r.D.hang && r.hang.rear < r.D.off && r.hang.gone === '' && r.hang.askew === 'rear', 'a harder one leaves the rear parts hanging askew');
     assert.ok(r.rear.rear >= r.D.off && r.rear.front === 0 && r.rear.gone === 'rear' && r.rear.flying >= 1, 'a hard hit on the tail knocks the rear part off, and only that');
-    assert.ok(r.rear.crumple >= r.D.smoke && r.rear.smoke > r.fresh.smoke + 12, `and the engine smokes (${r.rear.smoke} puffs in 24 frames, ${r.fresh.smoke} from a whole car)`);
+    assert.ok(r.rear.engine === 0 && r.rear.smoke <= r.fresh.smoke + 1, `however hard the tail is hit, the engine does not smoke (${r.rear.smoke} puffs)`);
+    assert.ok(r.side.zone === 'right' && r.side.dmg >= r.D.bend && r.side.bent === '1,1', `a hard hit on a side bends the wheels there (${r.side.bent})`);
+    assert.ok(r.side.engine > 0 && r.side.engine < r.D.smoke && r.side.smoke <= r.fresh.smoke + 1, 'and hurts the engine a little, not enough to smoke');
     assert.ok(r.front.gone === 'front,rear' && r.front.flying >= 1, 'a hard hit on the nose takes the front part too'); // the rear part has landed by now
+    assert.ok(r.front.engine >= r.D.smoke && r.front.smoke > r.fresh.smoke + 12, `and the engine smokes (${r.front.smoke} puffs in 24 frames, ${r.fresh.smoke} from a whole car)`);
     assert.equal(r.landed, 0, 'the parts that flew off are gone after a moment');
-    assert.deepEqual(r.reset, { crumple: 0, gone: '', dmg: 0 }, 'a fresh car is whole again');
+    assert.deepEqual(r.reset, { crumple: 0, gone: '', dmg: 0, askew: '', bent: '' }, 'a fresh car is whole again');
     assert.deepEqual(page.errors, []);
     await page.close();
   });
@@ -1285,13 +1292,116 @@ test.describe('browser', { skip }, () => {
       return out;
     });
     assert.deepEqual(page.errors, []);
-    assert.equal(r.ok, true); assert.deepEqual(r.names, ['asphalt', 'grass', 'rock', 'sand', 'snow']); assert.equal(r.px, 256);
+    assert.equal(r.ok, true); assert.deepEqual(r.names, ['asphalt', 'dirt', 'grass', 'gravel', 'ice', 'rock', 'sand', 'snow']); assert.equal(r.px, 256);
     assert.ok(r.phong, 'lit per pixel, so the relief shows');
     assert.ok(r.relief > 120, `the asphalt has real relief (${r.relief})`);
     assert.equal(r.day[0], 'grass'); assert.equal(r.desert[0], 'sand'); assert.equal(r.snow[0], 'snow');
     assert.ok(r.day[1] > 500, `tufts beside the road (${r.day[1]})`); assert.ok(r.desert[1] > 0 && r.desert[1] < r.day[1], 'fewer in the desert'); assert.equal(r.snow[1], 0, 'none in the snow');
     assert.ok(r.shineWet > r.shineDry * 2, 'a wet road shines more');
     assert.ok(r.ao[0] === r.ao[1] && r.ao[1] > 0 && r.ao[2], 'the Glow look shades from the depth of the picture');
+    await page.close();
+  });
+
+  test('the road is earth by the look: gravel through grass, dirt in the desert, ice when it snows with grip as on a dry road, and the water knows its depth', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'glow' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const top = () => Object.keys(detailTex).find(k => detailTex[k] === roadU.uDetTop.value), road = () => trackGroup.children.find(o => o.material === roadMat);
+      // how many of the road's corners have the red of a curb
+      const red = () => { const c = road().geometry.attributes.color, q = new THREE.Color(0xd93c2e).convertSRGBToLinear(); let n = 0; for (let i = 0; i < c.count; i++) if (Math.abs(c.getX(i) - q.r) + Math.abs(c.getY(i) - q.g) + Math.abs(c.getZ(i) - q.b) < .01) n++; return n / c.count; };
+      const out = { soft: softRoad, day: top(), deck: !!road().geometry.attributes.aDeck, redDay: red(), shoulder: shoulderAt(40) !== null };
+      setTheme('desert/day/clear'); out.desert = top();
+      setTheme('valley/day/snow'); out.snow = top(); out.snowSurf = surfId; out.snowGrip = SURF.grip;
+      setTheme('valley/day/ice'); out.ice = top(); out.iceSurf = surfId;
+      setTheme('valley/day/clear'); sync(1 / 60);
+      const d = depthTex.image.data; let lo = 255, hi = 0; for (let i = 0; i < d.length; i++) { lo = Math.min(lo, d[i]); hi = Math.max(hi, d[i]); }
+      out.depth = [lo, hi, d.length === (GROUND_SEG + 1) ** 2]; out.sea = [waterMat.map === null, seaU.uSeaIce.value, seaU.uSeaT.value > 0];
+      setTheme('valley/day/snow'); out.seaIce = seaU.uSeaIce.value;
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.soft && r.deck && r.shoulder, 'an earth road with a worn shoulder');
+    assert.equal(r.day, 'gravel'); assert.equal(r.desert, 'dirt'); assert.equal(r.ice, 'ice');
+    assert.equal(r.snow, 'ice', 'the road looks icy when it snows'); assert.equal(r.snowSurf, 'dry'); assert.equal(r.snowGrip, 1, 'and grips as ever');
+    assert.equal(r.iceSurf, 'ice');
+    assert.ok(r.redDay < .04, `curbs only in corners (${(r.redDay * 100).toFixed(1)}% of the road)`);
+    assert.ok(r.depth[0] === 0 && r.depth[1] > 100 && r.depth[2], `the water has land above it and depth below (${r.depth})`);
+    assert.ok(r.sea[0] && r.sea[1] === 0 && r.sea[2], 'the water draws itself from the depth, and moves'); assert.equal(r.seaIce, 1, 'ice plates when it snows');
+    await page.close();
+  });
+
+  test('grass stands in a field that follows the view, off the road and only where the land is green; a dry land has barrel cactus, shrubs and slab rock', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day', 'lr2-look': 'glow' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      sync(1 / 60);
+      const P = GRASS.px, at = (x, z) => grassM.image.data[Math.round((z / GROUND_SIZE + .5) * P - .5) * P + Math.round((x / GROUND_SIZE + .5) * P - .5)];
+      const grow = () => { const d = grassH.image.data; let n = 0; for (let i = 2; i < d.length; i += 4) if (d[i]) n++; return n; };
+      const count = g => sceneryGroup.children.filter(o => o.isInstancedMesh && o.geometry === g).reduce((n, o) => n + o.count, 0);
+      const out = { field: !!grassField, blades: grassField.geometry.attributes.position.count / 3, on: grassField.visible, road: at(PX[60], PZ[60]), far: grassM.image.data.reduce((n, v) => n + (v === 255), 0) / P / P,
+        centre: [grassU.uGP.value.x - camT.x, grassU.uGP.value.y - camT.z], green: grow(), dayDry: [count(barrelG), count(slabG)] };
+      setTheme('valley/day/snow'); sync(1 / 60); out.snow = [grow(), grassField.visible];
+      setTheme('desert/day/clear'); sync(1 / 60); out.desert = [grow(), grassField.visible, count(barrelG), count(slabG)];
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.field && r.blades > 20000 && r.on, `a field of blades (${r.blades})`);
+    assert.equal(r.road, 0, 'none on the road'); assert.ok(r.far > .9 && r.far < 1, `and the road is a small part of the land (${r.far})`);
+    assert.deepEqual(r.centre, [0, 0], 'the field is where the view looks');
+    assert.ok(r.green > 2000, `much of the land is green (${r.green} points)`);
+    assert.deepEqual(r.snow, [0, false], 'no grass in the snow'); assert.deepEqual(r.desert.slice(0, 2), [0, false], 'nor in the desert');
+    assert.deepEqual(r.dayDry, [0, 0]); assert.ok(r.desert[2] > 40 && r.desert[3] > 10, `barrel cactus and slab rock in the desert (${r.desert.slice(2)})`);
+    await page.close();
+  });
+
+  test('damage is felt a little: a smoking engine loses some top speed, bent wheels pull to their side, and a fresh car has neither', async () => {
+    const page = await race('classic', [0], 'practice');
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const c = cars[0], out = { H: HURT };
+      // on the straight, flat out with the wheel let go: where the car ends up to its own right after two seconds, and how fast
+      const run = () => { const i = 60; c.x = PX[i]; c.z = PZ[i]; c.y = c.gy = PY[i]; c.idx = i; c.h = Math.atan2(TX[i], TZ[i]); c.vx = TX[i] * 20; c.vz = TZ[i] * 20; c.w = 0; c.steer = 0; c.falling = false; c.alive = true;
+        const rx = Math.cos(c.h), rz = -Math.sin(c.h), x0 = c.x, z0 = c.z; for (let k = 0; k < 480; k++) { drive(c, { steer: 0, thr: 1, hb: false }, STEP); track(c, STEP); } return { side: (c.x - x0) * rx + (c.z - z0) * rz, v: Math.hypot(c.vx, c.vz) }; };
+      hurtReset(c); out.fresh = run(); out.top0 = hurtTop(c);
+      hurtReset(c); bodyHit(c, c.x + Math.cos(c.h) * 1.2, c.z - Math.sin(c.h) * 1.2, 30); out.zone = dmgZone(c.hitA); out.pull = hurtPull(c); out.right = run();
+      hurtReset(c); bodyHit(c, c.x - Math.cos(c.h) * 1.2, c.z + Math.sin(c.h) * 1.2, 30); out.left = run();
+      hurtReset(c); c.hurtE = 1; out.top1 = hurtTop(c); c.hurtE = DMG.smoke; out.topSmoke = hurtTop(c);
+      hurtReset(c); bodyHit(c, c.x - Math.sin(c.h) * 2.4, c.z - Math.cos(c.h) * 2.4, 40); out.rear = [c.hurtE, hurtPull(c)];
+      resetLook(c); out.reset = [c.hurtE, c.hurtL, c.hurtR];
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(Math.abs(r.fresh.side) < .3 && r.top0 === 1, `a whole car runs straight (${r.fresh.side.toFixed(2)} m)`);
+    assert.ok(r.zone === 'right' && r.pull > 0 && r.right.side > r.fresh.side + 1, `bent wheels on the right pull the car to the right (${r.right.side.toFixed(1)} m in two seconds)`);
+    assert.ok(r.left.side < r.fresh.side - 1, `and on the left to the left (${r.left.side.toFixed(1)} m)`);
+    assert.ok(r.right.side < 12, 'not so much that it cannot be held');
+    assert.ok(Math.abs(r.top1 - (1 - r.H.top)) < 1e-9 && r.topSmoke === 1 && r.H.top <= .1, 'an engine at its worst loses a little top speed, one that only just smokes none');
+    assert.deepEqual(r.rear, [0, 0], 'a knock on the tail hurts neither'); assert.deepEqual(r.reset, [0, 0, 0]);
+    await page.close();
+  });
+
+  test('things beside the road can be hit: a car goes through a bush, which bursts and costs it speed; a boulder stops it and dents it; a new round puts the bushes back', async () => {
+    const page = await race('classic', [0], 'practice', { 'lr2-theme': 'day' });
+    const r = await page.evaluate(() => {
+      while (state !== 'race') update(STEP);
+      const c = cars[0], soft = OBST.find(o => !o.hard), hard = OBST.find(o => o.hard), out = { n: OBST.length, soft: OBST.filter(o => !o.hard).length, hard: OBST.filter(o => o.hard).length };
+      out.onVerge = OBST.every(o => { const lat = Math.abs((o.x - PX[o.i]) * NX[o.i] + (o.z - PZ[o.i]) * NZ[o.i]); return lat > HW[o.i] + 2 && lat < HW[o.i] + VERGE - 2 && (lat > 0) && o.i >= OBS.clear; });
+      // drive at o from the road side, along the road's normal
+      const ram = (o, v) => { const s = Math.sign((o.x - PX[o.i]) * NX[o.i] + (o.z - PZ[o.i]) * NZ[o.i]), nx = NX[o.i] * s, nz = NZ[o.i] * s; c.x = o.x - nx * 3.2; c.z = o.z - nz * 3.2; c.idx = o.i; c.y = c.gy = PY[o.i]; c.vy = 0; c.h = Math.atan2(nx, nz); c.vx = nx * v; c.vz = nz * v; c.falling = false; c.alive = true;
+        let min = 1e9; for (let k = 0; k < 120; k++) { track(c, STEP); min = Math.min(min, Math.hypot(c.x - o.x, c.z - o.z)); } return { min, v: c.vx * nx + c.vz * nz }; };
+      const h0 = c.hits | 0;
+      out.bush = ram(soft, 14); out.bushGone = !soft.alive; out.bushHits = (c.hits | 0) - h0;
+      out.rock = ram(hard, 14); out.rockThere = hard.alive; out.rockHits = (c.hits | 0) - h0; out.zone = dmgZone(c.hitA); out.R = hard.r + c.rr;
+      startRound(0); out.back = soft.alive;
+      setTheme('desert/day/clear'); out.desert = OBST.length;
+      return out;
+    });
+    assert.deepEqual(page.errors, []);
+    assert.ok(r.soft >= 8 && r.hard >= 3 && r.onVerge, `bushes and boulders stand on the rough ground, clear of the grid (${r.soft} and ${r.hard})`);
+    assert.ok(r.bushGone && r.bush.min < 1 && r.bush.v > 8 && r.bush.v < 14 * .9 && r.bushHits === 0, `a car goes through a bush, slower, without a dent (${r.bush.v.toFixed(1)} m/s)`);
+    assert.ok(r.rockThere && r.rock.min > r.R - .05 && r.rock.v < 1, `a boulder stops it (${r.rock.min.toFixed(2)} m, ${r.rock.v.toFixed(1)} m/s)`);
+    assert.ok(r.rockHits === 1 && r.zone === 'front', 'and dents its nose');
+    assert.ok(r.back, 'a new round puts the bush back'); assert.ok(r.desert > 8, 'the desert has its own');
     await page.close();
   });
 

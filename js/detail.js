@@ -16,7 +16,11 @@ const DETAIL={px:256,
   grass:{tile:9,bump:1,shine:0,gloss:.02,patch:.35,tint:[.13,.02,-.12]},
   sand:{tile:15,bump:.9,shine:.01,gloss:.05,patch:.25,tint:[.06,0,-.08]},
   snow:{tile:16,bump:.6,shine:.04,gloss:.2,patch:.16,tint:[-.04,0,.06]},
-  rock:{tile:12,bump:1.3,shine:.01,gloss:.08,patch:0,tint:[.1,0,-.1]}};
+  rock:{tile:12,bump:1.3,shine:.01,gloss:.08,patch:0,tint:[.1,0,-.1]},
+  // what a road is made of when it is not asphalt (ROADS in js/road.js): packed earth, loose gravel, and ice
+  dirt:{tile:8,bump:.8,shine:.006,gloss:.04,patch:.3,tint:[.08,.01,-.07]},
+  gravel:{tile:3.4,bump:1.1,shine:.012,gloss:.07,patch:.22,tint:[.04,0,-.04]},
+  ice:{tile:11,bump:.35,shine:.05,gloss:.3,patch:.2,tint:[-.05,0,.07]}};
 const detailTex=(()=>{
   const N=DETAIL.px,TAU=Math.PI*2,out={};
   const h2=(x,y,s)=>{let n=Math.imul(x|0,374761393)^Math.imul(y|0,668265263)^Math.imul(s|0,1274126177);n=Math.imul(n^n>>>13,1274126177);return((n^n>>>16)>>>0)/4294967296};
@@ -27,6 +31,8 @@ const detailTex=(()=>{
   const sst=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
   // broken stone: cells across the picture, each a block; returns how far a pixel is from the joint between two blocks, and its block's own number
   const cells=(G,s,sx=1,sy=1)=>{const C=N/G,sites=[];for(let j=0;j<G;j++)for(let i=0;i<G;i++)sites.push([(i+.15+.7*h2(i,j,s))*C,(j+.15+.7*h2(i,j,s+1))*C,h2(i,j,s+2)]);
+    if(G>5)return(x,y)=>{let d1=1e9,d2=1e9,id=0;const ci=Math.floor(x/C),cj=Math.floor(y/C); // many cells: only those near the pixel can hold its two nearest
+      for(let b=-2;b<=2;b++)for(let a=-2;a<=2;a++){const q=sites[((cj+b)%G+G)%G*G+((ci+a)%G+G)%G];let dx=Math.abs(x-q[0]),dy=Math.abs(y-q[1]);if(dx>N/2)dx=N-dx;if(dy>N/2)dy=N-dy;const d=Math.sqrt(dx*dx*sx+dy*dy*sy);if(d<d1){d2=d1;d1=d;id=q[2]}else if(d<d2)d2=d}return[d2-d1,id]};
     return(x,y)=>{let d1=1e9,d2=1e9,id=0;for(const q of sites){let dx=Math.abs(x-q[0]),dy=Math.abs(y-q[1]);if(dx>N/2)dx=N-dx;if(dy>N/2)dy=N-dy;const d=Math.sqrt(dx*dx*sx+dy*dy*sy);if(d<d1){d2=d1;d1=d;id=q[2]}else if(d<d2)d2=d}return[d2-d1,id]}};
   // a picture: fn gives [tint, height] for every pixel; `after` may draw on top (m: tints, h: heights)
   const make=(name,fn,after)=>{const m=new Float32Array(N*N),h=new Float32Array(N*N),data=new Uint8Array(N*N*4),q=v=>Math.max(0,Math.min(255,Math.round(v*255)));
@@ -52,6 +58,18 @@ const detailTex=(()=>{
   {const blocks=cells(5,61,.55,1.6);
   make('rock',(x,y)=>{const w=fbm(x,y,4,51,3),s=Math.sin(y/N*TAU*7+(w-.5)*6),f=fbm(x,y,8,53,4),sp=h2(x,y,59),[e,id]=blocks(x+(f-.5)*14,y+(w-.5)*8),ck=sst(1.6,0,e);
     return[.5+.06*s+(f-.5)*.2+(id-.5)*.14+(sp-.5)*.03-ck*.2,(.45+.2*s+(f-.5)*.4+(id-.5)*.3)*(1-ck*.85)]})}
+  // packed earth: smooth where wheels have pressed it, with pebbles standing out of it and a few dry cracks
+  {const blocks=cells(3,71);
+  make('dirt',(x,y)=>{const f=fbm(x,y,6,73,4),g=pn(x,y,N/3,N/3,75),g2=pn(x,y,N/5,N/5,77),sp=h2(x,y,79),peb=sst(.7,.84,g),pit=sst(.72,.86,g2),[e]=blocks(x+(g2-.5)*10,y+(g-.5)*10),ck=e<.9&&fbm(x,y,3,81,2)>.5?1:0;
+    return[.49+(f-.5)*.2+peb*.09-pit*.06+(sp-.5)*.05-ck*.14,ck?.1:.38+(f-.5)*.2+peb*.5-pit*.2+(sp-.5)*.08]})}
+  // gravel: stones of all sizes lying close together, each its own shade, dark in the gaps between them
+  {const big=cells(18,91),small=cells(18,95);
+  make('gravel',(x,y)=>{const[e,id]=big(x,y),[e2,id2]=small((x+N/2)%N,(y+N/3)%N),a=sst(0,3.2,e),b=sst(0,2.4,e2),top=Math.max(a,b*.8),tone=a>b*.8?id:id2,f=fbm(x,y,6,97,3),sp=h2(x,y,99);
+    return[.42+top*.11+(tone-.5)*.14+(f-.5)*.1+(sp-.5)*.04,.12+top*.75+(sp-.5)*.08]})}
+  // ice: smooth and cloudy, with thin cracks and a little frost
+  {const plates=cells(4,101);
+  make('ice',(x,y)=>{const f=fbm(x,y,3,103,4),w=fbm(x,y,6,105,3),sp=h2(x,y,107),[e]=plates(x+(w-.5)*26,y+(f-.5)*26),ck=sst(1.1,0,e),fr=sst(.62,.8,fbm(x,y,10,109,3));
+    return[.5+(f-.5)*.13+ck*.12+fr*.07+(sp>.985?.08:0),.5+(w-.5)*.25-ck*.4+fr*.15]})}
   for(const k in out){const t=new THREE.DataTexture(out[k],N,N,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;
     t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=4;t.needsUpdate=true;out[k]=t}
   return out})();
@@ -63,26 +81,27 @@ function detailUniforms(top,road){const R=DETAIL.rock,u={uDetTop:{value:null},uD
 function setDetail(u,top,shineK=1){const D=DETAIL[top];u.uDetTop.value=detailTex[top];u.uDetP.value.set(D.tile,D.bump,D.patch,0);u.uDetC.value.set(...D.tint);
   u.uDetS.value.set(D.shine*shineK,D.gloss*shineK,DETAIL.rock.shine,DETAIL.rock.gloss)}
 const detailOK=()=>renderer.capabilities.isWebGL2;
-// Coat a Phong material. On a road (uDetR.z) the asphalt goes only on the dark deck: paint, curbs and wooden trim
-// keep most of their own flat colour, and nothing on it gets the rock.
+// Coat a Phong material. On a road (uDetR.z) the surface goes only on the deck (the faces its mesh marks with aDeck):
+// paint, curbs and wooden trim keep most of their own flat colour, and nothing on it gets the rock.
 function detailCoat(m,u,key){
   if(!detailOK())return m;
   m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,u);
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vDetW,vDetN;').replace('#include <project_vertex>',`#include <project_vertex>
+    const road=key==='road'; // a road says with aDeck which of its faces are the driving surface
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vDetW,vDetN;'+(road?'attribute float aDeck;varying float vDeck;':'')).replace('#include <project_vertex>',`#include <project_vertex>${road?'\nvDeck=aDeck;':''}
 #ifdef USE_INSTANCING
   vDetW=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;vDetN=mat3(modelMatrix)*(mat3(instanceMatrix)*objectNormal);
 #else
   vDetW=(modelMatrix*vec4(transformed,1.)).xyz;vDetN=mat3(modelMatrix)*objectNormal;
 #endif`);
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-uniform sampler2D uDetTop,uDetSide;uniform vec4 uDetP,uDetS;uniform vec3 uDetR,uDetC,uDetRC;varying vec3 vDetW,vDetN;`)
+uniform sampler2D uDetTop,uDetSide;uniform vec4 uDetP,uDetS;uniform vec3 uDetR,uDetC,uDetRC;varying vec3 vDetW,vDetN;${road?'varying float vDeck;':''}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
 vec3 dN=normalize(vDetN);float dUp=smoothstep(.55,.85,abs(dN.y)),dSteep=(1.-dUp)*(1.-uDetR.z),dWx=abs(dN.x)/(abs(dN.x)+abs(dN.z)+1e-4);
 vec2 dUv=vDetW.xz/uDetP.x;
 vec4 dTop=texture2D(uDetTop,dUv),dSa=texture2D(uDetSide,vDetW.xy/uDetR.x),dSb=texture2D(uDetSide,vDetW.zy/uDetR.x),dSide=mix(dSa,dSb,dWx);
 vec4 dMid=texture2D(uDetTop,dUv*.19+.37);float dBroad=dMid.a-.5+(texture2D(uDetTop,dUv*.047+.11).a-.5),dH=mix(dTop.a,dSide.a,dSteep);
 vec3 dCol=mix(dTop.b*2.*(1.+dBroad*uDetP.z)*(1.+(dMid.b-.5)*1.1)*(1.+uDetC*dBroad*2.),dSide.b*2.*(1.+uDetRC*(dSide.a-.5)),dSteep);
-float dK=1.-uDetR.z*max(.8*smoothstep(.05,.2,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))),1.-dUp);
+float dK=${road?'mix(.2,1.,vDeck)*dUp':'1.'};
 // which way the fine surface slopes, in the world: the top picture lies along x and z, the rock stands along y
 vec3 dTilt=mix(uDetP.y*vec3(dTop.r-.5,0.,dTop.g-.5),uDetR.y*vec3((dSa.r-.5)*(1.-dWx),dSide.g-.5,(dSb.r-.5)*dWx),dSteep)*2.*dK;
 diffuseColor.rgb*=mix(vec3(1.),dCol,dK);`)
