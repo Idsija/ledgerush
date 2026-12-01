@@ -2989,7 +2989,7 @@ test.describe('browser', { skip }, () => {
   });
 
   test('a car in the open looks the same with its silhouette on', async () => {
-    const page = await race('classic', [0, 1], 'race', { 'lr2-look': 'clean' });
+    const page = await race('classic', [0, 1], 'race');
     const r = await page.evaluate(() => {
       __game.sim(3.5); const a = cars[0]; place(a, 200, 0); leader = a; camT.set(a.x, a.gy, a.z); camD = 50; update(STEP); sync(1 / 60);
       for (const c of cars) if (c !== a) c.mesh.root.visible = false;
